@@ -158,7 +158,7 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
       onClick={(e) => e.stopPropagation()}
       onKeyDown={onListKey}
       style={{ ...(place?.style ?? { top: 0, left: 0 }), visibility: place ? undefined : "hidden" }}
-      className="texo-menu fixed z-50 rounded-lg border border-border bg-surface p-1 shadow-xl"
+      className="texo-menu fixed z-50 rounded-[4px] border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]"
     >
       {items.map((item, i) =>
         item === "divider" ? (
@@ -173,14 +173,14 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
               close(true);
               item.onSelect();
             }}
-            className={`flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm outline-none hover:bg-surface-2 focus-visible:bg-surface-2 ${
+            className={`group flex w-full items-start gap-2 rounded-[3px] px-2 py-1 text-left text-[13px] outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
               item.danger ? "text-danger" : "text-text"
             }`}
           >
-            <span className="mt-0.5 shrink-0 text-muted">{item.icon}</span>
+            <span className="mt-px shrink-0 text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.icon}</span>
             <span>
               <span className="block">{item.label}</span>
-              {item.hint && <span className="block text-xs text-muted">{item.hint}</span>}
+              {item.hint && <span className="block text-xs text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.hint}</span>}
             </span>
           </button>
         ),
@@ -242,7 +242,7 @@ export function ContextMenu({
       data-side="bottom"
       data-align="start"
       style={{ left: pos.x, top: pos.y }}
-      className="texo-menu fixed z-50 min-w-52 rounded-lg border border-border bg-surface p-1 shadow-xl"
+      className="texo-menu fixed z-50 min-w-52 rounded-[4px] border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]"
     >
       {items.map((item, i) =>
         item === "divider" ? (
@@ -256,13 +256,13 @@ export function ContextMenu({
               onClose();
               item.onSelect();
             }}
-            className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-surface-2 ${
+            className={`group flex w-full items-center gap-2 rounded-[3px] px-2 py-1 text-left text-[13px] outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
               item.danger ? "text-danger" : "text-text"
             }`}
           >
-            <span className="shrink-0 text-muted">{item.icon}</span>
+            <span className="shrink-0 text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.icon}</span>
             <span className="flex-1">{item.label}</span>
-            {item.hint && <span className="text-xs text-muted">{item.hint}</span>}
+            {item.hint && <span className="pl-4 text-xs text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.hint}</span>}
           </button>
         ),
       )}
