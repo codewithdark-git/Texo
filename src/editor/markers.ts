@@ -105,7 +105,7 @@ const REF_COMMANDS = /[A-Za-z]*ref/;
 /**
  * Where to squiggle `issue` on `line` (the text of the line TeX named), or
  * null for issues that shouldn't be squiggled at all (layout boxes: they stay
- * in the Issues panel).
+ * in the Problems panel).
  */
 export function markerSpan(issue: Pick<Issue, "severity" | "message" | "context">, line: string): MarkerSpan | null {
   const what = issueKind(issue);
