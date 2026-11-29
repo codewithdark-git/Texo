@@ -1,4 +1,4 @@
-// Tabs: a row of tabs with a pill that slides under the active one. Arrow
+// Tabs: a row of tabs with a line that slides under the active one. Arrow
 // keys, Home and End move between tabs (roving tabindex, so Tab leaves the
 // row), and panels are linked to their tabs for screen readers.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -93,7 +93,7 @@ export function Tabs<T extends string>({ label, items, value, onChange, idPrefix
   };
 
   return (
-    <div ref={row} role="tablist" aria-label={label} onKeyDown={onKeyDown} className={`relative flex items-stretch gap-0.5 ${className}`}>
+    <div ref={row} role="tablist" aria-label={label} onKeyDown={onKeyDown} className={`relative flex items-stretch ${className}`}>
       {items.map((t, i) => {
         const active = i === selected;
         const tab = (
@@ -108,8 +108,8 @@ export function Tabs<T extends string>({ label, items, value, onChange, idPrefix
             tabIndex={active ? 0 : -1}
             data-selected={active ? "" : undefined}
             onClick={() => onChange(t.id)}
-            className={`relative z-10 flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors ${
-              active ? "text-text" : "text-muted hover:text-text"
+            className={`relative z-10 flex min-w-0 items-center justify-center gap-1.5 px-2 py-1 text-[13px] ${
+              active ? "text-strong" : "text-muted hover:text-text"
             }`}
           >
             {t.icon && <span className="shrink-0">{t.icon}</span>}
@@ -125,7 +125,7 @@ export function Tabs<T extends string>({ label, items, value, onChange, idPrefix
           tab
         );
       })}
-      <span aria-hidden="true" style={indicator} className="texo-indicator pointer-events-none absolute inset-y-0 left-0 rounded-md bg-surface-2" />
+      <span aria-hidden="true" style={indicator} className="texo-indicator pointer-events-none absolute bottom-0 left-0 h-px bg-accent" />
     </div>
   );
 }

@@ -44,7 +44,7 @@ export function ProgressRing({ value, size = 16, stroke = 2, label = "Progress",
       viewBox={`0 0 ${size} ${size}`}
       className={`shrink-0 ${tone} ${known ? "" : "texo-ring-indeterminate"} ${className}`}
     >
-      <circle className="texo-ring-track" cx={mid} cy={mid} r={r} fill="none" stroke="var(--border)" strokeWidth={stroke} />
+      <circle className="texo-ring-track" cx={mid} cy={mid} r={r} fill="none" stroke="var(--border-strong)" strokeWidth={stroke} />
       <circle
         className="texo-ring-value"
         cx={mid}
@@ -53,7 +53,6 @@ export function ProgressRing({ value, size = 16, stroke = 2, label = "Progress",
         fill="none"
         stroke="currentColor"
         strokeWidth={stroke}
-        strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={offset}
         // Start at twelve o'clock.

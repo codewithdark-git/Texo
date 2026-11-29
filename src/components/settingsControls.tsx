@@ -1,19 +1,36 @@
-// The small building blocks of the Settings dialog, shared by its sections.
-import type { ReactNode } from "react";
+// The small building blocks of the settings pages, shared by their sections.
+import { isValidElement, type ReactNode } from "react";
+import { Codicon } from "./icons";
+import { SegmentedControl } from "./ui/SegmentedControl";
 
-/** One labelled setting: the name and help on the left, the control on the right. */
+/**
+ * One labelled setting: its name, a line of help, then the control under them.
+ * A lone `Toggle` sits beside the help instead, and the help is part of its
+ * click target.
+ */
 export function Row({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-2.5">
-      <div className="min-w-0">
-        <div className="text-sm">{label}</div>
-        {help && <div className="mt-0.5 text-xs text-muted">{help}</div>}
+  const name = "text-[13px] font-semibold text-strong";
+  if (isValidElement(children) && children.type === Toggle) {
+    return (
+      <div className="py-2.5">
+        {help && <div className={`mb-1 ${name}`}>{label}</div>}
+        <label className="flex items-start gap-2 text-[13px]">
+          {children}
+          <span className={help ? "text-muted" : name}>{help ?? label}</span>
+        </label>
       </div>
-      <div className="shrink-0">{children}</div>
+    );
+  }
+  return (
+    <div className="py-2.5">
+      <div className={name}>{label}</div>
+      {help && <div className="mt-0.5 text-[13px] text-muted">{help}</div>}
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">{children}</div>
     </div>
   );
 }
 
+/** An on/off setting that applies at once, drawn as a tick box. */
 export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <button
@@ -22,35 +39,28 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
       aria-label={label}
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 rounded-full transition ${checked ? "bg-accent" : "bg-surface-2 ring-1 ring-border"}`}
+      className={`flex size-[18px] shrink-0 items-center justify-center rounded-sm border ${
+        checked ? "border-accent bg-accent text-accent-ink" : "border-border-strong bg-input"
+      }`}
     >
-      <span
-        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-4" : ""}`}
-      />
+      {checked && <Codicon name="check" size={14} />}
     </button>
   );
 }
 
-/** A small segmented control. */
+/** One of a few options, all visible. */
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-lg border border-border bg-surface-2/50 p-0.5">
-      {options.map(([v, name]) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          onClick={() => onChange(v)}
-          className={`rounded-md px-2.5 py-1 text-xs ${value === v ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text"}`}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={options.map(([v, name]) => ({ value: v, label: name }))}
+      className="w-fit max-w-full"
+    />
   );
 }
 
 export function Heading({ children }: { children: ReactNode }) {
-  return <h3 className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">{children}</h3>;
+  return <h3 className="mb-1 text-sm font-semibold text-strong">{children}</h3>;
 }

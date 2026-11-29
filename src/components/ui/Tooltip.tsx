@@ -1,7 +1,7 @@
 // A small label that appears when the pointer rests on, or focus reaches, the
 // element it wraps. It waits 400ms so it doesn't flicker past, and Escape
 // hides it.
-import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type FocusEvent, type ReactElement, type ReactNode } from "react";
 import { Kbd } from "./Kbd";
 
 export const TOOLTIP_DELAY_MS = 400;
@@ -37,6 +37,11 @@ export function Tooltip({ content, shortcut, side = "bottom", disabled = false, 
     setOpen(false);
   };
 
+  // A click focuses the button too; its label then must not come back over what the click opened.
+  const showOnKeyboardFocus = (e: FocusEvent<HTMLElement>) => {
+    if (e.target.matches(":focus-visible")) show();
+  };
+
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open) return;
@@ -49,13 +54,13 @@ export function Tooltip({ content, shortcut, side = "bottom", disabled = false, 
   const child = visible && isValidElement(children) ? cloneElement(children, { "aria-describedby": id }) : children;
 
   return (
-    <span className="relative inline-flex" onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide} onPointerDown={hide}>
+    <span className="relative inline-flex" onPointerEnter={show} onPointerLeave={hide} onFocus={showOnKeyboardFocus} onBlur={hide} onPointerDown={hide}>
       {child}
       {visible && (
         <span
           id={id}
           role="tooltip"
-          className={`texo-fade-in pointer-events-none absolute z-50 flex items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-xs whitespace-nowrap text-text shadow-[var(--shadow-pop)] ${SIDES[side]}`}
+          className={`texo-fade-in pointer-events-none absolute z-50 flex items-center gap-1.5 rounded-[3px] border border-border-strong bg-surface px-2 py-1 text-xs whitespace-nowrap text-text shadow-[var(--shadow-pop)] ${SIDES[side]}`}
         >
           {content}
           {shortcut && <Kbd>{shortcut}</Kbd>}

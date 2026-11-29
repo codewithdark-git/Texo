@@ -1,4 +1,4 @@
-// A thin progress bar. With `value` it fills to `value / max` (say, 3 of 12
+// A progress bar, 2 px high. With `value` it fills to `value / max` (say, 3 of 12
 // citations checked); without one it shows a sliding segment.
 import { clamp01 } from "./ProgressRing";
 
@@ -24,12 +24,12 @@ export function ProgressBar({ value, max = 1, label = "Progress", tone = "bg-acc
       aria-valuemax={known ? 100 : undefined}
       aria-valuenow={known ? Math.round(fraction * 100) : undefined}
       aria-valuetext={known && max !== 1 ? `${value} of ${max}` : undefined}
-      className={`h-1 w-full overflow-hidden rounded-full bg-surface-2 ${className}`}
+      className={`h-0.5 w-full overflow-hidden bg-border-strong ${className}`}
     >
       {known ? (
-        <div className={`texo-bar-value h-full rounded-full ${tone}`} style={{ width: `${Math.round(fraction * 1000) / 10}%` }} />
+        <div className={`texo-bar-value h-full ${tone}`} style={{ width: `${Math.round(fraction * 1000) / 10}%` }} />
       ) : (
-        <div className={`texo-bar-indeterminate h-full rounded-full ${tone}`} />
+        <div className={`texo-bar-indeterminate h-full ${tone}`} />
       )}
     </div>
   );
