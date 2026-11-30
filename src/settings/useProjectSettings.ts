@@ -1,30 +1,19 @@
-// The Project settings dialog's data: reads the workspace, compile, history
-// and AI stores and the backend, and hands `ProjectSettingsView` a model.
-// Loaded only when the dialog opens (see ProjectSettingsDialog.tsx). Every
-// change goes through the stores' own actions. Most show their own toasts;
-// the compile store's `setEngine` only records its error, so a failed engine
-// change is toasted here.
+// The data behind This project > General and Compile: reads the workspace,
+// compile, history and library stores and the backend. Every change goes
+// through the stores' own actions. Most show their own toasts; the compile
+// store's `setEngine` only records its error, so a failed engine change is
+// toasted here.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText } from "../lib/api";
-import { memoryApi, profilesApi } from "../lib/agentsApi";
+import { api, errorText, type Engine } from "../lib/api";
 import { libraryApi, type LibraryStatus } from "../lib/libraryApi";
-import { useAiSettings } from "../ai/aiPrefs";
-import { memorySizeText, memoryUsage } from "../ai/settings/agentSettingsLogic";
 import { useHistory } from "../history/historyStore";
-import { toast, useUi } from "../ui";
+import { bibScanSummary, linkedBibFiles, mainDocCandidates, texFilesToScan } from "../project/projectSettingsLogic";
+import { toast } from "../ui";
 import { useCompile } from "../workspace/compileStore";
 import { useWorkspace } from "../workspace/store";
-import { ProjectSettingsView, type ProjectSettingsModel } from "./ProjectSettingsDialog";
-import {
-  AI_SETTINGS_PAGE_KEY,
-  bibScanSummary,
-  linkedBibFiles,
-  mainDocCandidates,
-  texFilesToScan,
-  type AiSettingsPage,
-} from "./projectSettingsLogic";
+import type { ProjectGeneralModel } from "./ProjectSections";
 
-/** Reads the `.tex` files once each (by path and size) and keeps their text for this dialog. */
+/** Reads the `.tex` files once each (by path and size) and keeps their text while the section shows. */
 function useTexContents(project: string) {
   const files = useWorkspace((s) => s.files);
   const [contents, setContents] = useState<Record<string, string> | null>(null);
@@ -67,34 +56,22 @@ function useTexContents(project: string) {
   return { files, contents };
 }
 
-export default function ProjectSettingsConnected({ project, onClose }: { project: string; onClose: () => void }) {
+export function useProjectGeneral(project: string): ProjectGeneralModel {
   const summary = useWorkspace((s) => s.project);
   const { files, contents } = useTexContents(project);
   const history = useHistory((s) => (s.project === project ? s.status : null));
   const historyError = useHistory((s) => (s.project === project ? s.error : null));
-  const aiEnabled = useAiSettings((s) => s.settings.enabled);
 
   const [library, setLibrary] = useState<LibraryStatus | null | "error">(null);
   const [rescanning, setRescanning] = useState(false);
   const [scan, setScan] = useState<{ files: string[]; text: string } | null>(null);
-  const [memorySize, setMemorySize] = useState<string | null>(null);
-  const [projectProfiles, setProjectProfiles] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
     void useHistory.getState().refreshStatus();
-    void useAiSettings.getState().load();
     libraryApi.status().then(
       (s) => live && setLibrary(s),
       () => live && setLibrary("error"),
-    );
-    memoryApi.get(project).then(
-      (m) => live && setMemorySize(memorySizeText(memoryUsage(m.bytes, m.maxBytes))),
-      () => {},
-    );
-    profilesApi.list(project).then(
-      (v) => live && setProjectProfiles(v.profiles.filter((p) => p.source === "project").length),
-      () => {},
     );
     return () => {
       live = false;
@@ -109,7 +86,7 @@ export default function ProjectSettingsConnected({ project, onClose }: { project
     return linkedBibFiles(files, mainDocument, mainDocument ? (contents[mainDocument] ?? null) : null);
   }, [scan, contents, files, mainDocument]);
 
-  const model: ProjectSettingsModel = {
+  return {
     name: summary?.name ?? "",
     path: summary?.path ?? project,
     external: summary?.external ?? false,
@@ -117,19 +94,6 @@ export default function ProjectSettingsConnected({ project, onClose }: { project
     mainCandidates,
     setMainDocument: (path) => {
       if (path !== mainDocument) void useWorkspace.getState().setMainDocument(path);
-    },
-    engine: summary?.engine ?? "pdflatex",
-    setEngine: (engine) => {
-      if (engine === summary?.engine) return;
-      void useCompile
-        .getState()
-        .setEngine(engine)
-        .then(() => {
-          // On failure the store keeps the old engine and only sets `error`.
-          if (useWorkspace.getState().project?.engine !== engine) {
-            toast(useCompile.getState().error ?? "Couldn't change the engine.", "error");
-          }
-        });
     },
     history,
     historyError,
@@ -153,21 +117,21 @@ export default function ProjectSettingsConnected({ project, onClose }: { project
         },
       );
     },
-    aiEnabled,
-    memorySize,
-    projectProfiles,
-    openSettings: (section, aiPage?: AiSettingsPage) => {
-      if (aiPage) {
-        try {
-          localStorage.setItem(AI_SETTINGS_PAGE_KEY, aiPage);
-        } catch {
-          // Settings opens on its last page instead.
-        }
-      }
-      onClose();
-      useUi.getState().openSettings(section);
-    },
   };
+}
 
-  return <ProjectSettingsView model={model} onClose={onClose} />;
+/** The project's engine, and how to change it. */
+export function useProjectEngine(): [Engine, (engine: Engine) => void] {
+  const engine = useWorkspace((s) => s.project?.engine ?? "pdflatex");
+  const setEngine = (next: Engine) => {
+    if (next === engine) return;
+    void useCompile
+      .getState()
+      .setEngine(next)
+      .then(() => {
+        // On failure the store keeps the old engine and only sets `error`.
+        if (useWorkspace.getState().project?.engine !== next) toast(useCompile.getState().error ?? "Couldn't change the engine.", "error");
+      });
+  };
+  return [engine, setEngine];
 }
