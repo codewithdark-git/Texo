@@ -1,6 +1,7 @@
 // App-wide UI state: short confirmation toasts and the global dialogs.
 import { create } from "zustand";
 import type { Template } from "./lib/api";
+import { showSettingsTab, useSettingsPlace } from "./settings/settingsStore";
 
 export type ToastKind = "success" | "info" | "error";
 
@@ -22,7 +23,6 @@ export interface Toast {
 export type GlobalDialog =
   | "shortcuts"
   | "about"
-  | "quickOpen"
   | "settings"
   | "wordCount"
   | "newProject"
@@ -34,8 +34,8 @@ interface UiStore {
   dialog: GlobalDialog;
   /** The template the "newProject" dialog starts on; unset means the last one used. */
   newTemplate?: Template;
-  /** The section the Settings dialog opens on; unset means the first one. */
-  settingsSection?: string;
+  /** Goes up when an AI provider's key is saved or removed, so what depends on one can check again. */
+  keyChanges: number;
   toast: (text: string, kind?: ToastKind, action?: ToastAction) => void;
   /** Starts a toast's exit; it is removed once that has played. */
   dismissToast: (id: number) => void;
@@ -48,11 +48,17 @@ interface UiStore {
    */
   pauseToast: (id: number, reason?: ToastHold) => void;
   resumeToast: (id: number, reason?: ToastHold) => void;
+  /** Shows a global dialog, or (null) closes it. "settings" is `openSettings()`. */
   openDialog: (dialog: GlobalDialog) => void;
   /** Opens the template gallery, optionally with `template` selected. */
   openNewProject: (template?: Template) => void;
-  /** Opens Settings on one section (e.g. "ai"). */
+  /**
+   * Opens Settings: its editor tab with a project open, else a dialog. A
+   * section id from settings/settingsLogic.ts, such as "models" or
+   * "project.general", goes to that section; with none it stays where it was.
+   */
   openSettings: (section?: string) => void;
+  keysChanged: () => void;
 }
 
 let nextId = 1;
@@ -78,6 +84,7 @@ export const useUi = create<UiStore>((set, get) => {
   return {
     toasts: [],
     dialog: null,
+    keyChanges: 0,
     toast: (text, kind = "success", action) => {
       const id = nextId++;
       // Keep at most three on screen; the newest goes at the bottom.
@@ -122,9 +129,13 @@ export const useUi = create<UiStore>((set, get) => {
         startTimer(id);
       }
     },
-    openDialog: (dialog) => set({ dialog, settingsSection: undefined }),
+    openDialog: (dialog) => (dialog === "settings" ? get().openSettings() : set({ dialog })),
     openNewProject: (newTemplate) => set({ dialog: "newProject", newTemplate }),
-    openSettings: (settingsSection) => set({ dialog: "settings", settingsSection }),
+    openSettings: (section) => {
+      useSettingsPlace.getState().ask(section);
+      set({ dialog: showSettingsTab() ? null : "settings" });
+    },
+    keysChanged: () => set((s) => ({ keyChanges: s.keyChanges + 1 })),
   };
 });
 
