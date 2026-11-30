@@ -1,154 +1,402 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import workspace from "./Workspace.tsx?raw";
 import {
-  autoTabAfterCompile,
+  CHAT_MIN,
+  clampChat,
+  clampPanel,
   clampSidebar,
   clampSplit,
   DEFAULT_LAYOUT,
+  EDITOR_MIN,
+  fitColumns,
+  fitPanel,
   LAYOUT_KEY,
+  LAYOUT_V2_KEY,
+  migrateLayout,
+  PANEL_TABS,
   parseLayout,
-  RAIL_WIDTH,
-  RIGHT_TABS,
-  SIDEBAR_ICON_LABELS_MIN,
-  SIDEBAR_LABELS_MIN,
-  SIDEBAR_TABS,
-  sidebarColumn,
-  sidebarTabStyle,
+  PDF_MIN,
+  SIDEBAR_MIN,
   useLayout,
-  type RightTab,
+  VIEWS,
+  VISIBLE_VIEWS,
+  type Columns,
+  type FitState,
+  type Layout,
 } from "./layoutStore";
 
-const reset = () => useLayout.setState({ ...DEFAULT_LAYOUT });
+const reset = () => useLayout.setState({ ...DEFAULT_LAYOUT, asked: null, failing: false, openedByFailure: false });
+const state = () => useLayout.getState();
 
-describe("layout tabs", () => {
-  it("the sidebar has Files, Outline and Search; the right panel has PDF, Issues, Log and History", () => {
-    expect(SIDEBAR_TABS).toEqual(["files", "outline", "search"]);
-    expect(RIGHT_TABS).toEqual(["pdf", "issues", "log", "history"]);
+beforeEach(reset);
+afterEach(() => vi.unstubAllGlobals());
+
+describe("views and defaults", () => {
+  it("has six views, with Extensions hidden until stage 4, and two panel tabs", () => {
+    expect(VIEWS).toEqual(["explorer", "search", "history", "papers", "tasks", "extensions"]);
+    expect(VISIBLE_VIEWS).toEqual(["explorer", "search", "history", "papers", "tasks"]);
+    expect(PANEL_TABS).toEqual(["problems", "output"]);
   });
 
-  it("the sidebar tabs drop their icons, then their labels, as the sidebar narrows", () => {
-    expect(sidebarTabStyle(480)).toBe("full");
-    expect(sidebarTabStyle(SIDEBAR_ICON_LABELS_MIN)).toBe("full");
-    expect(sidebarTabStyle(SIDEBAR_ICON_LABELS_MIN - 1)).toBe("labels");
-    expect(sidebarTabStyle(240)).toBe("labels");
-    expect(sidebarTabStyle(SIDEBAR_LABELS_MIN)).toBe("labels");
-    expect(sidebarTabStyle(SIDEBAR_LABELS_MIN - 1)).toBe("icons");
-    expect(sidebarTabStyle(180)).toBe("icons");
-  });
-});
-
-describe("parseLayout", () => {
-  it("migrates the 1.2 layout JSON", () => {
-    const old = JSON.stringify({ layout: "pdf", sidebar: 300, split: 0.4 });
-    expect(parseLayout(old)).toEqual({ ...DEFAULT_LAYOUT, layout: "pdf", sidebar: 300, split: 0.4 });
-  });
-
-  it("keeps the new fields and replaces anything unexpected with defaults", () => {
-    const saved = { layout: "code", sidebar: 200, collapsed: true, sidebarTab: "outline", rightTab: "log", split: 0.3 };
-    expect(parseLayout(JSON.stringify(saved))).toEqual(saved);
-    expect(parseLayout("not json")).toEqual(DEFAULT_LAYOUT);
-    expect(parseLayout(null)).toEqual(DEFAULT_LAYOUT);
-    expect(parseLayout("[1,2]")).toEqual(DEFAULT_LAYOUT);
-    expect(parseLayout(JSON.stringify({ layout: "wide", sidebar: "x", collapsed: 1, sidebarTab: "nope", rightTab: 3, split: null }))).toEqual(
-      DEFAULT_LAYOUT,
-    );
-  });
-
-  it("sends a History sidebar tab to the right panel", () => {
-    const p = parseLayout(JSON.stringify({ sidebarTab: "history" }));
-    expect(p.sidebarTab).toBe("files");
-    expect(p.rightTab).toBe("history");
-  });
-
-  it("drops a saved Papers tab, sidebar or right panel, for Files and the PDF", () => {
-    const p = parseLayout(JSON.stringify({ layout: "split", collapsed: true, sidebarTab: "outline", rightTab: "papers" }));
-    expect(p).toMatchObject({ sidebarTab: "outline", rightTab: "pdf", collapsed: true, layout: "split" });
-    expect(parseLayout(JSON.stringify({ sidebarTab: "papers", rightTab: "history" }))).toMatchObject({ sidebarTab: "files", rightTab: "history" });
-    expect(parseLayout(JSON.stringify({ sidebarTab: "papers", rightTab: "papers" }))).toMatchObject({ sidebarTab: "files", rightTab: "pdf" });
-  });
-
-  it("clamps saved sizes", () => {
-    expect(parseLayout(JSON.stringify({ sidebar: 20, split: 0.99 }))).toMatchObject({ sidebar: 180, split: 0.8 });
+  it("starts with the Explorer, the editor and the PDF; panel and chat closed", () => {
+    expect(DEFAULT_LAYOUT).toEqual({
+      layout: "split",
+      view: "explorer",
+      sidebar: 272,
+      collapsed: false,
+      split: 0.55,
+      panelOpen: false,
+      panelHeight: 172,
+      panelTab: "problems",
+      chatOpen: false,
+      chatWidth: 320,
+    });
   });
 });
 
 describe("sizes", () => {
-  it("clamps the sidebar to 180–480 and folds it to the 44px rail", () => {
-    expect(clampSidebar(100)).toBe(180);
-    expect(clampSidebar(900)).toBe(480);
-    expect(clampSidebar(250.4)).toBe(250);
-    expect(clampSidebar(Number.NaN)).toBe(240);
-    expect(RAIL_WIDTH).toBe(44);
-    expect(sidebarColumn({ sidebar: 300, collapsed: true })).toBe(44);
-    expect(sidebarColumn({ sidebar: 300, collapsed: false })).toBe(300);
-    expect(sidebarColumn({ sidebar: 9999, collapsed: false })).toBe(480);
-  });
-
-  it("clamps the editor/preview split", () => {
-    expect(clampSplit(0)).toBe(0.2);
-    expect(clampSplit(1)).toBe(0.8);
-    expect(clampSplit(0.5)).toBe(0.5);
+  it("keeps every size inside its limits and falls back on nonsense", () => {
+    expect([clampSidebar(100), clampSidebar(900), clampSidebar(250.4), clampSidebar(Number.NaN)]).toEqual([200, 520, 250, 272]);
+    expect([clampChat(100), clampChat(900), clampChat(300.6), clampChat(Infinity)]).toEqual([260, 640, 301, 320]);
+    expect([clampPanel(10), clampPanel(900), clampPanel(200), clampPanel(Number.NaN)]).toEqual([100, 600, 200, 172]);
+    expect([clampSplit(0), clampSplit(1), clampSplit(0.5), clampSplit(Number.NaN)]).toEqual([0.2, 0.8, 0.5, 0.55]);
   });
 });
 
-describe("autoTabAfterCompile", () => {
-  it("never leaves History", () => {
-    for (const tab of ["history"] as RightTab[]) {
-      expect(autoTabAfterCompile(tab, "failed")).toBe(tab);
-      expect(autoTabAfterCompile(tab, "success")).toBe(tab);
-      expect(autoTabAfterCompile(tab, "other")).toBe(tab);
+describe("migrateLayout", () => {
+  it("carries over the 1.2 layout", () => {
+    expect(migrateLayout('{"layout":"pdf","sidebar":300,"split":0.4}')).toEqual({ ...DEFAULT_LAYOUT, layout: "pdf", sidebar: 300, split: 0.4 });
+  });
+
+  const v13 = (over: object) =>
+    migrateLayout(JSON.stringify({ layout: "split", sidebar: 240, collapsed: false, sidebarTab: "files", rightTab: "pdf", split: 0.55, ...over }));
+
+  it("carries over the 1.3 layout", () => {
+    expect(v13({ layout: "code", sidebar: 310, collapsed: true, split: 0.3 })).toEqual({ ...DEFAULT_LAYOUT, layout: "code", sidebar: 310, collapsed: true, split: 0.3 });
+  });
+
+  it("sends each 1.3 tab to where it lives now", () => {
+    const closed = { panelOpen: false, panelTab: "problems" };
+    expect(v13({ sidebarTab: "files" })).toMatchObject({ view: "explorer", ...closed });
+    expect(v13({ sidebarTab: "outline" })).toMatchObject({ view: "explorer", ...closed });
+    expect(v13({ sidebarTab: "search" })).toMatchObject({ view: "search", ...closed });
+    expect(v13({ rightTab: "history" })).toMatchObject({ view: "history", ...closed });
+    expect(v13({ rightTab: "issues" })).toMatchObject({ view: "explorer", panelOpen: true, panelTab: "problems" });
+    expect(v13({ sidebarTab: "search", rightTab: "log" })).toMatchObject({ view: "search", panelOpen: true, panelTab: "output" });
+  });
+
+  it("sends the older History and Papers tabs somewhere sensible", () => {
+    expect(migrateLayout('{"sidebarTab":"history"}')).toMatchObject({ view: "history" });
+    expect(v13({ sidebarTab: "papers", rightTab: "papers" })).toEqual({ ...DEFAULT_LAYOUT, sidebar: 240 });
+    expect(v13({ sidebarTab: "papers", rightTab: "history" })).toMatchObject({ view: "history" });
+  });
+
+  it("brings saved sizes inside today's limits", () => {
+    expect(v13({ sidebar: 180, split: 0.99 })).toMatchObject({ sidebar: 200, split: 0.8 });
+    expect(v13({ sidebar: 480 }).sidebar).toBe(480);
+  });
+
+  it("replaces anything unexpected with defaults", () => {
+    for (const raw of [null, "", "not json", "[1,2]", "null", "7"]) expect(migrateLayout(raw)).toEqual(DEFAULT_LAYOUT);
+    expect(migrateLayout(JSON.stringify({ layout: "wide", sidebar: "x", collapsed: 1, sidebarTab: "nope", rightTab: 3, split: null }))).toEqual(DEFAULT_LAYOUT);
+  });
+});
+
+describe("parseLayout", () => {
+  const saved = {
+    layout: "code",
+    view: "papers",
+    sidebar: 400,
+    collapsed: true,
+    split: 0.3,
+    panelOpen: true,
+    panelHeight: 240,
+    panelTab: "output",
+    chatOpen: true,
+    chatWidth: 500,
+  };
+
+  it("reads back what was saved, whatever the old key holds", () => {
+    expect(parseLayout(JSON.stringify(saved), '{"layout":"pdf","sidebar":300}')).toMatchObject(saved);
+  });
+
+  it("uses the old layout only when there is no new one", () => {
+    expect(parseLayout(null, '{"layout":"pdf","sidebar":300}')).toMatchObject({ layout: "pdf", sidebar: 300 });
+    expect(parseLayout("broken", '{"layout":"pdf"}')).toMatchObject({ layout: "pdf" });
+    expect(parseLayout("{}", '{"layout":"pdf"}')).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout(null)).toEqual(DEFAULT_LAYOUT);
+  });
+
+  it("replaces bad fields one by one, and a view that isn't on offer", () => {
+    const bad = { view: "outline", sidebar: "x", collapsed: 1, split: null, panelOpen: "yes", panelHeight: 5, panelTab: "log", chatOpen: 1, chatWidth: 9999 };
+    expect(parseLayout(JSON.stringify({ ...saved, ...bad }))).toMatchObject({ ...DEFAULT_LAYOUT, layout: "code", panelHeight: 100, chatWidth: 640 });
+    expect(parseLayout(JSON.stringify({ ...saved, view: "extensions" })).view).toBe("explorer");
+  });
+});
+
+describe("fitColumns", () => {
+  const fit = (width: number, over: Partial<FitState> = {}) => fitColumns(width, { ...DEFAULT_LAYOUT, ...over });
+  const all = { chatOpen: true };
+  const total = (c: Columns) => c.activity + c.sidebar + c.editor + c.pdf + c.chat;
+
+  it("gives everything its own width at 1920", () => {
+    expect(fit(1920, all)).toEqual({ activity: 48, sidebar: 272, editor: 704, pdf: 576, chat: 320 });
+    expect(fit(1920)).toEqual({ activity: 48, sidebar: 272, editor: 880, pdf: 720, chat: 0 });
+  });
+
+  it("shows everything at 1200, with the chat narrowed first and then the side bar", () => {
+    expect(fit(1200)).toEqual({ activity: 48, sidebar: 272, editor: 484, pdf: 396, chat: 0 });
+    expect(fit(1200, all)).toEqual({ activity: 48, sidebar: 272, editor: 320, pdf: 280, chat: 280 });
+    expect(fit(1200, { ...all, sidebar: 400, chatWidth: 500 })).toEqual({ activity: 48, sidebar: 292, editor: 320, pdf: 280, chat: 260 });
+  });
+
+  it("drops only the chat at 860, the smallest window", () => {
+    expect(fit(860, all)).toEqual({ activity: 48, sidebar: 212, editor: 320, pdf: 280, chat: 0 });
+    expect(fit(860)).toEqual(fit(860, all));
+  });
+
+  it("keeps the chat at 860 when something else is closed", () => {
+    expect(fit(860, { ...all, layout: "code" })).toEqual({ activity: 48, sidebar: 232, editor: 320, pdf: 0, chat: 260 });
+    expect(fit(860, { ...all, layout: "pdf" })).toEqual({ activity: 48, sidebar: 272, editor: 0, pdf: 280, chat: 260 });
+    expect(fit(860, { ...all, layout: "code", collapsed: true })).toEqual({ activity: 48, sidebar: 0, editor: 492, pdf: 0, chat: 320 });
+  });
+
+  it("gives way in order as the window narrows: chat, side bar, PDF", () => {
+    const shown = (w: number) => (["chat", "sidebar", "pdf", "editor", "activity"] as const).filter((k) => fit(w, all)[k] > 0);
+    expect(shown(1108)).toEqual(["chat", "sidebar", "pdf", "editor", "activity"]);
+    expect(shown(1107)).toEqual(["sidebar", "pdf", "editor", "activity"]);
+    expect(shown(848)).toEqual(["sidebar", "pdf", "editor", "activity"]);
+    expect(shown(847)).toEqual(["pdf", "editor", "activity"]);
+    expect(shown(648)).toEqual(["pdf", "editor", "activity"]);
+    expect(shown(647)).toEqual(["editor", "activity"]);
+  });
+
+  it("keeps the part that was asked for and lets the others go", () => {
+    // 48 + 320 + 280 + 260 is more than 860, so the PDF goes as well as the side bar.
+    expect(fit(860, { ...all, asked: "chat" })).toEqual({ activity: 48, sidebar: 0, editor: 492, pdf: 0, chat: 320 });
+    expect(fit(1000, { ...all, asked: "chat" })).toEqual({ activity: 48, sidebar: 0, editor: 348, pdf: 284, chat: 320 });
+    expect(fit(800, { ...all, asked: "sidebar" })).toEqual({ activity: 48, sidebar: 272, editor: 480, pdf: 0, chat: 0 });
+  });
+
+  it("never lets the document or the activity bar go", () => {
+    for (const asked of [null, "chat", "sidebar"] as const) {
+      expect(fit(300, { ...all, asked })).toEqual({ activity: 48, sidebar: 0, editor: 252, pdf: 0, chat: 0 });
+      expect(fit(300, { ...all, asked, layout: "pdf" })).toEqual({ activity: 48, sidebar: 0, editor: 0, pdf: 252, chat: 0 });
     }
   });
 
-  it("shows the issues after a failed compile and the PDF again after a good one", () => {
-    expect(autoTabAfterCompile("pdf", "failed")).toBe("issues");
-    expect(autoTabAfterCompile("log", "failed")).toBe("issues");
-    expect(autoTabAfterCompile("issues", "success")).toBe("pdf");
-    expect(autoTabAfterCompile("pdf", "success")).toBe("pdf");
-    // Saving auto-compiles; someone reading the log stays on it.
-    expect(autoTabAfterCompile("log", "success")).toBe("log");
-    expect(autoTabAfterCompile("issues", "other")).toBe("issues");
+  it("fills the window exactly and keeps every column usable, at any width and with any prefs", () => {
+    for (let width = 860; width <= 2600; width += 37) {
+      for (const layout of ["split", "code", "pdf"] as Layout[]) {
+        for (const sidebar of [200, 272, 520]) {
+          for (const split of [0.2, 0.55, 0.8]) {
+            for (const asked of [null, "chat", "sidebar"] as const) {
+              const c = fit(width, { layout, sidebar, split, asked, chatOpen: true, chatWidth: 640 });
+              expect(total(c)).toBe(width);
+              expect(c.activity).toBe(48);
+              expect(c.sidebar === 0 || c.sidebar >= SIDEBAR_MIN).toBe(true);
+              expect(c.chat === 0 || c.chat >= CHAT_MIN).toBe(true);
+              expect(c.editor === 0 || c.editor >= EDITOR_MIN).toBe(true);
+              expect(c.pdf === 0 || c.pdf >= PDF_MIN).toBe(true);
+              expect(c.editor > 0).toBe(layout !== "pdf");
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("doesn't change the prefs it is given", () => {
+    const prefs = Object.freeze({ ...DEFAULT_LAYOUT, chatOpen: true });
+    fitColumns(860, prefs);
+    expect(prefs).toMatchObject({ chatOpen: true, chatWidth: 320, sidebar: 272, layout: "split" });
   });
 });
 
-describe("useLayout", () => {
-  beforeEach(reset);
-
-  it("openRightTab shows the right panel when only the editor is showing", () => {
-    useLayout.getState().setLayout("code");
-    useLayout.getState().openRightTab("history");
-    expect(useLayout.getState()).toMatchObject({ layout: "split", rightTab: "history" });
-    useLayout.getState().setLayout("pdf");
-    useLayout.getState().openRightTab("log");
-    expect(useLayout.getState()).toMatchObject({ layout: "pdf", rightTab: "log" });
-  });
-
-  it("afterCompile follows the tab rule", () => {
-    useLayout.getState().setRightTab("history");
-    useLayout.getState().afterCompile("failed");
-    expect(useLayout.getState().rightTab).toBe("history");
-    useLayout.getState().setRightTab("pdf");
-    useLayout.getState().afterCompile("failed");
-    expect(useLayout.getState().rightTab).toBe("issues");
-  });
-
-  it("folds and unfolds the sidebar; resizing or picking a tab unfolds it", () => {
-    const s = useLayout.getState();
-    s.toggleSidebar();
-    expect(useLayout.getState().collapsed).toBe(true);
-    s.toggleSidebar();
-    expect(useLayout.getState().collapsed).toBe(false);
-    s.setCollapsed(true);
-    s.showSidebarTab("search");
-    expect(useLayout.getState()).toMatchObject({ collapsed: false, sidebarTab: "search" });
-    s.setCollapsed(true);
-    s.setSidebarWidth(1000, false);
-    expect(useLayout.getState()).toMatchObject({ collapsed: false, sidebar: 480 });
+describe("fitPanel", () => {
+  it("leaves some of the editor above the panel in a low window", () => {
+    expect(fitPanel(540, 172)).toBe(172);
+    expect(fitPanel(540, 600)).toBe(363);
+    expect(fitPanel(1080, 600)).toBe(600);
+    expect(fitPanel(200, 600)).toBe(100);
   });
 });
 
-describe("saved layout", () => {
+describe("side bar", () => {
+  it("clicking the view that shows hides the side bar; clicking any view brings it back", () => {
+    state().clickView("search");
+    expect(state()).toMatchObject({ view: "search", collapsed: false });
+    state().clickView("search");
+    expect(state()).toMatchObject({ view: "search", collapsed: true });
+    state().clickView("history");
+    expect(state()).toMatchObject({ view: "history", collapsed: false });
+    state().toggleSidebar();
+    state().clickView("history");
+    expect(state()).toMatchObject({ view: "history", collapsed: false });
+  });
+
+  it("showView never hides it, and ignores a view that isn't on offer", () => {
+    state().showView("tasks");
+    state().showView("tasks");
+    expect(state()).toMatchObject({ view: "tasks", collapsed: false });
+    state().showView("extensions");
+    state().clickView("extensions");
+    expect(state()).toMatchObject({ view: "tasks", collapsed: false });
+  });
+
+  it("toggles, and resizing opens it", () => {
+    state().toggleSidebar();
+    expect(state().collapsed).toBe(true);
+    state().toggleSidebar();
+    expect(state().collapsed).toBe(false);
+    state().toggleSidebar();
+    state().setSidebarWidth(1000, false);
+    expect(state()).toMatchObject({ collapsed: false, sidebar: 520 });
+  });
+});
+
+describe("chat and the PDF", () => {
+  it("opens, closes and resizes the chat", () => {
+    state().toggleChat();
+    expect(state().chatOpen).toBe(true);
+    state().setChatOpen(true);
+    expect(state().chatOpen).toBe(true);
+    state().setChatWidth(10);
+    expect(state().chatWidth).toBe(260);
+    state().toggleChat();
+    expect(state().chatOpen).toBe(false);
+  });
+
+  it("sets the layout and the split", () => {
+    state().setLayout("pdf");
+    state().setSplit(0.95);
+    expect(state()).toMatchObject({ layout: "pdf", split: 0.8 });
+  });
+});
+
+describe("opening a part in a window too narrow for it", () => {
+  const columns = () => fitColumns(860, state());
+  beforeEach(() => vi.stubGlobal("window", { innerWidth: 860 }));
+
+  it("opening the chat really shows it, and closing it brings the rest back", () => {
+    const before = columns();
+    state().toggleChat();
+    expect(columns()).toMatchObject({ sidebar: 0, pdf: 0 });
+    expect(columns().chat).toBeGreaterThan(0);
+    state().toggleChat();
+    expect(state()).toMatchObject({ chatOpen: false, asked: null });
+    expect(columns()).toEqual(before);
+  });
+
+  it("the last part asked for wins", () => {
+    state().setChatOpen(true);
+    state().clickView("explorer");
+    expect(state()).toMatchObject({ collapsed: false, chatOpen: true, view: "explorer" });
+    expect(columns().sidebar).toBeGreaterThan(0);
+    expect(columns().chat).toBe(0);
+    // Open in the prefs but not on screen: the button shows it rather than closing it.
+    state().toggleChat();
+    expect(state().chatOpen).toBe(true);
+    expect(columns().chat).toBeGreaterThan(0);
+    state().toggleSidebar();
+    expect(state().collapsed).toBe(false);
+    expect(columns().sidebar).toBeGreaterThan(0);
+    state().toggleSidebar();
+    expect(state().collapsed).toBe(true);
+  });
+
+  it("asking for the PDF puts the usual order back", () => {
+    state().setChatOpen(true);
+    expect(columns().pdf).toBe(0);
+    state().setLayout("split");
+    expect(columns()).toMatchObject({ chat: 0, pdf: 280 });
+  });
+
+  it("a wide window needs no favours", () => {
+    vi.stubGlobal("window", { innerWidth: 1920 });
+    state().toggleChat();
+    state().showView("search");
+    expect(state().asked).toBeNull();
+  });
+});
+
+describe("panel", () => {
+  it("toggles, opens on a tab and resizes", () => {
+    state().openPanel("output");
+    expect(state()).toMatchObject({ panelOpen: true, panelTab: "output" });
+    state().togglePanel();
+    expect(state()).toMatchObject({ panelOpen: false, panelTab: "output" });
+    state().setPanelHeight(5000);
+    expect(state().panelHeight).toBe(600);
+  });
+
+  it("opens Problems on the first failure in a row only", () => {
+    state().openPanel("output");
+    state().togglePanel();
+    state().afterCompile("failed");
+    expect(state()).toMatchObject({ panelOpen: true, panelTab: "problems" });
+    state().togglePanel();
+    state().afterCompile("failed");
+    expect(state().panelOpen).toBe(false);
+    state().afterCompile("success");
+    state().afterCompile("failed");
+    expect(state().panelOpen).toBe(true);
+  });
+
+  it("a later failure doesn't pull the reader away from Output", () => {
+    state().openPanel("output");
+    state().afterCompile("failed");
+    expect(state().panelTab).toBe("problems");
+    state().openPanel("output");
+    state().afterCompile("failed");
+    expect(state().panelTab).toBe("output");
+  });
+
+  it("success closes the panel only when the failure opened it", () => {
+    state().afterCompile("failed");
+    state().afterCompile("success");
+    expect(state().panelOpen).toBe(false);
+
+    state().openPanel("problems");
+    state().afterCompile("failed");
+    state().afterCompile("success");
+    expect(state().panelOpen).toBe(true);
+    state().togglePanel();
+
+    // Opened by a failure, then used: it is the user's now.
+    state().afterCompile("failed");
+    state().openPanel("output");
+    state().afterCompile("success");
+    expect(state()).toMatchObject({ panelOpen: true, panelTab: "output" });
+  });
+
+  it("a stopped compile changes nothing and doesn't end the row of failures", () => {
+    state().afterCompile("other");
+    expect(state().panelOpen).toBe(false);
+    state().afterCompile("failed");
+    state().togglePanel();
+    state().afterCompile("other");
+    state().afterCompile("failed");
+    expect(state().panelOpen).toBe(false);
+  });
+
+  it("another project starts a new row and leaves the last one's Problems behind", () => {
+    state().afterCompile("failed");
+    state().resetCompileStreak();
+    expect(state().panelOpen).toBe(false);
+    state().afterCompile("failed");
+    expect(state().panelOpen).toBe(true);
+    reset();
+    state().openPanel("output");
+    state().resetCompileStreak();
+    expect(state().panelOpen).toBe(true);
+  });
+});
+
+describe("saving", () => {
   const store = new Map<string, string>();
+  const saved = () => JSON.parse(store.get(LAYOUT_V2_KEY)!);
+  const OLD = JSON.stringify({ layout: "code", sidebar: 320, collapsed: true, sidebarTab: "search", rightTab: "log", split: 0.6 });
+  const fresh = async () => (await import("./layoutStore")).useLayout;
   beforeEach(() => {
     store.clear();
     vi.stubGlobal("localStorage", {
@@ -158,55 +406,60 @@ describe("saved layout", () => {
     });
     vi.resetModules();
   });
-  afterEach(() => vi.unstubAllGlobals());
 
-  it("restores a layout saved with a Papers tab as Files and the PDF", async () => {
-    store.set(LAYOUT_KEY, JSON.stringify({ layout: "split", sidebar: 300, collapsed: false, sidebarTab: "papers", rightTab: "papers", split: 0.5 }));
-    const { useLayout: fresh } = await import("./layoutStore");
-    expect(fresh.getState()).toMatchObject({ sidebarTab: "files", rightTab: "pdf", sidebar: 300 });
+  it("starts from the old layout, saves under the new key and never touches the old one", async () => {
+    store.set(LAYOUT_KEY, OLD);
+    const layout = await fresh();
+    expect(layout.getState()).toMatchObject({ layout: "code", sidebar: 320, collapsed: true, view: "search", panelOpen: true, panelTab: "output", split: 0.6 });
+    expect(store.has(LAYOUT_V2_KEY)).toBe(false);
+    const s = layout.getState();
+    s.showView("papers");
+    s.setLayout("split");
+    s.openPanel("problems");
+    expect(store.get(LAYOUT_KEY)).toBe(OLD);
+    expect(Object.keys(saved()).sort()).toEqual(Object.keys(DEFAULT_LAYOUT).sort());
+
+    s.showView("papers");
+    vi.resetModules();
+    expect((await fresh()).getState()).toMatchObject({ view: "papers", layout: "split", sidebar: 320, collapsed: false });
   });
 
-  it("starts from the 1.2 texo.layout entry and saves back to it", async () => {
-    store.set(LAYOUT_KEY, JSON.stringify({ layout: "code", sidebar: 320, split: 0.6 }));
-    const { useLayout: fresh } = await import("./layoutStore");
-    expect(fresh.getState()).toMatchObject({ layout: "code", sidebar: 320, split: 0.6, collapsed: false, sidebarTab: "files", rightTab: "pdf" });
-    fresh.getState().openRightTab("history");
-    expect(JSON.parse(store.get(LAYOUT_KEY)!)).toMatchObject({ layout: "split", rightTab: "history", sidebar: 320 });
-    fresh.getState().showSidebarTab("outline");
-    expect(JSON.parse(store.get(LAYOUT_KEY)!)).toMatchObject({ sidebarTab: "outline", rightTab: "history" });
-    // A live drag isn't written until release.
-    fresh.getState().setSidebarWidth(400, false);
-    expect(JSON.parse(store.get(LAYOUT_KEY)!).sidebar).toBe(320);
-  });
-});
-
-describe("Workspace shell", () => {
-  /** Strips comments so commented-out JSX doesn't count. */
-  const src = workspace.replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "").replace(/^\s*\/\/.*$/gm, "");
-
-  /** The JSX of the `<section>` that holds the editor. */
-  function editorSection(): string {
-    const at = src.indexOf("<EditorPane");
-    const start = src.lastIndexOf("<section", at);
-    const end = src.indexOf("</section>", at);
-    expect(start).toBeGreaterThanOrEqual(0);
-    expect(end).toBeGreaterThan(at);
-    return src.slice(start, end);
-  }
-
-  it("has the Command Center, the AI button and the composer bar", () => {
-    expect(src).toMatch(/<CommandCenter\b/);
-    expect(src).toMatch(/<AiPanelButton\b/);
-    expect(editorSection()).toMatch(/<AiComposerBar\b/);
+  it("writes a drag on release, not while it moves", async () => {
+    const s = (await fresh()).getState();
+    s.toggleChat();
+    for (const persist of [false, true]) {
+      s.setSidebarWidth(400, persist);
+      s.setSplit(0.4, persist);
+      s.setPanelHeight(300, persist);
+      s.setChatWidth(500, persist);
+      const sizes = { sidebar: 400, split: 0.4, panelHeight: 300, chatWidth: 500 };
+      if (persist) expect(saved()).toMatchObject(sizes);
+      else expect(saved()).toMatchObject({ sidebar: 272, split: 0.55, panelHeight: 172, chatWidth: 320 });
+    }
   });
 
-  it("puts the status bar outside the editor section, below the panes", () => {
-    expect(src).toMatch(/<StatusBar\b/);
-    expect(editorSection()).not.toMatch(/<StatusBar\b/);
-    expect(src.lastIndexOf("<StatusBar")).toBeGreaterThan(src.lastIndexOf("<AiPanel "));
+  it("doesn't remember a panel that only a failure opened, or what a narrow window hid", async () => {
+    vi.stubGlobal("window", { innerWidth: 860 });
+    const s = (await fresh()).getState();
+    s.afterCompile("failed");
+    s.setChatOpen(true);
+    expect(saved()).toMatchObject({ panelOpen: false, chatOpen: true, collapsed: false, layout: "split" });
+    expect(saved()).not.toHaveProperty("asked");
+    s.openPanel("problems");
+    expect(saved().panelOpen).toBe(true);
   });
 
-  it("no longer shows History in the left sidebar", () => {
-    expect(src).not.toMatch(/<HistoryPanel\b/);
+  it("works without storage", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    });
+    const layout = await fresh();
+    layout.getState().showView("history");
+    expect(layout.getState()).toMatchObject({ view: "history", sidebar: 272 });
   });
 });
