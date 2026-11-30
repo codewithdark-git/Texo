@@ -21,7 +21,7 @@ export function InlineConfirm({
     <div
       role="alertdialog"
       aria-label={confirmLabel}
-      className={`mt-2 rounded-lg border px-3 py-2 text-xs ${danger ? "border-danger/40 bg-danger/10" : "border-accent/30 bg-accent/10"}`}
+      className="mt-3 rounded-sm border border-border-strong bg-surface px-3 py-2.5 text-[13px]"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -29,8 +29,8 @@ export function InlineConfirm({
         }
       }}
     >
-      <div className="leading-relaxed">{message}</div>
-      <div className="mt-2 flex justify-end gap-2">
+      <div className="leading-[1.45]">{message}</div>
+      <div className="mt-2.5 flex justify-end gap-2">
         <Button onClick={onCancel}>Cancel</Button>
         <Button autoFocus variant={danger ? "danger" : "primary"} onClick={onConfirm}>
           {confirmLabel}
