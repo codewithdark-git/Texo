@@ -1,7 +1,7 @@
 // One paper in the Papers tab: title, authors, venue and year, the TL;DR or
-// the start of the abstract (with search matches marked), badges for what
-// is known about it, the sources it came from, and its actions. In a narrow
-// sidebar it tightens: less padding, no source chips (the details have
+// the start of the abstract (with search matches marked), what is known
+// about it, the sources it came from, and its actions. In a narrow tab it
+// tightens: less padding, no sources (the details have
 // them), short or icon-only actions, and its menus open across the card.
 // Every text field is rendered as text: nothing from a paper is ever parsed
 // as HTML.
@@ -15,17 +15,17 @@ import {
   Loader2,
   MoreHorizontal,
   Plus,
-  Sparkles,
+  Search,
   Trash2,
-} from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+} from "../components/icons";
+import type { ReactNode } from "react";
 import { Menu, type MenuItem } from "../components/Menu";
 import { Tooltip } from "../components/ui/Tooltip";
 import { authorLine, isUnsavedPaper, type LibraryPaper, type VerifyStatus } from "../lib/libraryApi";
 import { Highlight } from "./highlight";
 import { SOURCE_NAMES, useLibrary } from "./libraryStore";
 
-export type BadgeTone = "accent" | "success" | "warning" | "danger" | "muted" | "info";
+export type BadgeTone = "success" | "warning" | "danger" | "muted";
 
 export interface PaperBadge {
   id: "citations" | "oa" | "preprint" | "saved" | "project" | "verify" | "duplicate";
@@ -73,18 +73,18 @@ export function paperBadges(p: LibraryPaper): PaperBadge[] {
   const oaStatus = p.oa?.status?.toLowerCase();
   if (oaStatus && oaStatus !== "closed") {
     const name = OA_NAMES[oaStatus] ?? oaStatus;
-    badges.push({ id: "oa", label: `OA · ${name}`, tone: "success", title: `Open access (${name.toLowerCase()})${p.oa?.pdfUrl ? ", with a free PDF" : ""}` });
+    badges.push({ id: "oa", label: `OA · ${name}`, tone: "muted", title: `Open access (${name.toLowerCase()})${p.oa?.pdfUrl ? ", with a free PDF" : ""}` });
   } else if (p.oa?.pdfUrl) {
-    badges.push({ id: "oa", label: "PDF", tone: "success", title: "A free PDF is available" });
+    badges.push({ id: "oa", label: "PDF", tone: "muted", title: "A free PDF is available" });
   }
-  if (isPreprint(p)) badges.push({ id: "preprint", label: "Preprint", tone: "info", title: "Not yet peer reviewed, as far as the sources know" });
-  if (p.saved) badges.push({ id: "saved", label: "In library", tone: "accent", title: "Saved in your library" });
+  if (isPreprint(p)) badges.push({ id: "preprint", label: "Preprint", tone: "muted", title: "Not yet peer reviewed, as far as the sources know" });
+  if (p.saved) badges.push({ id: "saved", label: "In library", tone: "muted", title: "Saved in your library" });
   if (p.inProject) {
     const key = p.inProject.citeKey;
     badges.push({
       id: "project",
       label: key ? `In project · ${key}` : "In project",
-      tone: "accent",
+      tone: "muted",
       title: p.inProject.bibFile ? `Cited in ${p.inProject.bibFile}` : "Linked to this project",
     });
     if (p.inProject.inBib) {
@@ -96,23 +96,13 @@ export function paperBadges(p: LibraryPaper): PaperBadge[] {
   return badges;
 }
 
-const TONES: Record<BadgeTone, string> = {
-  accent: "border-accent/25 bg-accent/10 text-accent",
-  success: "border-success/25 bg-success/10 text-success",
-  warning: "border-warning/30 bg-warning/10 text-warning",
-  danger: "border-danger/30 bg-danger/10 text-danger",
-  info: "border-info/25 bg-info/10 text-info",
-  muted: "border-border bg-surface-2/70 text-muted",
-};
+/** Colour is only for how a citation check went. */
+const TONES: Record<BadgeTone, string> = { success: "text-success", warning: "text-warning", danger: "text-danger", muted: "text-muted" };
 
 export function Badge({ badge }: { badge: PaperBadge }) {
   return (
-    <span
-      title={badge.title}
-      data-badge={badge.id}
-      className={`inline-flex h-[18px] max-w-full min-w-0 items-center rounded-full border px-1.5 text-[10.5px] leading-none font-medium whitespace-nowrap ${TONES[badge.tone]}`}
-    >
-      <span className="min-w-0 truncate">{badge.label}</span>
+    <span title={badge.title} data-badge={badge.id} className={`max-w-full min-w-0 truncate text-xs ${TONES[badge.tone]}`}>
+      {badge.label}
     </span>
   );
 }
@@ -120,7 +110,7 @@ export function Badge({ badge }: { badge: PaperBadge }) {
 const SOURCE_SHORT: Record<string, string> = { s2: "S2", arxiv: "arXiv", openalex: "OpenAlex", crossref: "Crossref" };
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-/** A source chip's tooltip: "Semantic Scholar · 1,234 citations · fetched 3 Mar 2026". */
+/** A source's tooltip: "Semantic Scholar · 1,234 citations · fetched 3 Mar 2026". */
 export function sourceTitle(s: LibraryPaper["sources"][number]): string {
   const parts = [SOURCE_NAMES[s.source] ?? s.source];
   if (s.citations !== null && s.citations !== undefined) parts.push(`${full.format(s.citations)} ${s.citations === 1 ? "citation" : "citations"}`);
@@ -131,13 +121,10 @@ export function sourceTitle(s: LibraryPaper["sources"][number]): string {
 export function SourceChips({ paper }: { paper: LibraryPaper }) {
   if (paper.sources.length === 0) return null;
   return (
-    <span className="flex flex-wrap items-center gap-1" aria-label="Sources">
+    <span className="flex flex-wrap items-center gap-x-2" aria-label="Sources">
       {paper.sources.map((s) => (
         <Tooltip key={s.source} content={sourceTitle(s)} side="top">
-          <span
-            data-source={s.source}
-            className="inline-flex h-[18px] items-center rounded-md bg-surface-2 px-1.5 text-[10px] leading-none text-muted"
-          >
+          <span data-source={s.source} className="text-xs text-muted">
             {SOURCE_SHORT[s.source] ?? s.source}
           </span>
         </Tooltip>
@@ -176,14 +163,12 @@ interface PaperCardProps {
   bibFiles: string[];
   /** The keyboard-focused row. */
   active?: boolean;
-  /** Its place in the list, for the staggered entrance. */
-  index?: number;
   /** DOM id, for aria-activedescendant. */
   id?: string;
   onOpen: (paper: LibraryPaper) => void;
 }
 
-export function PaperCard({ paper, bibFiles, active = false, index = 0, id, onOpen }: PaperCardProps) {
+export function PaperCard({ paper, bibFiles, active = false, id, onOpen }: PaperCardProps) {
   const busy = useLibrary((s) => s.busy[paper.uid]);
   const lib = useLibrary.getState;
   const unsaved = isUnsavedPaper(paper);
@@ -197,7 +182,7 @@ export function PaperCard({ paper, bibFiles, active = false, index = 0, id, onOp
   const pdf = pdfUrl(paper);
   if (page) overflow.push({ label: "Open page", icon: <ExternalLink size={14} />, onSelect: () => open(page) });
   if (pdf) overflow.push({ label: "Open PDF", icon: <FileText size={14} />, onSelect: () => open(pdf) });
-  overflow.push({ label: "Find similar", icon: <Sparkles size={14} />, onSelect: () => void lib().findSimilar(paper) });
+  overflow.push({ label: "Find similar", icon: <Search size={14} />, onSelect: () => void lib().findSimilar(paper) });
   if (!unsaved) overflow.push({ label: "Remove from library", icon: <Trash2 size={14} />, danger: true, onSelect: () => lib().askRemove(paper) });
 
   return (
@@ -205,29 +190,27 @@ export function PaperCard({ paper, bibFiles, active = false, index = 0, id, onOp
       id={id}
       role="option"
       aria-selected={active}
-      style={{ "--i": index } as CSSProperties}
-      data-active={active ? "" : undefined}
-      className="group relative rounded-lg border border-transparent px-3 py-2.5 transition-colors @max-[260px]/papers:px-2.5 @max-[260px]/papers:py-2 hover:bg-surface-2/50 data-[active]:border-accent/40 data-[active]:bg-surface-2/60"
+      className={`group relative px-3 py-2 @max-[260px]/papers:px-2.5 @max-[260px]/papers:py-1.5 ${active ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
     >
       <button
         type="button"
         tabIndex={-1}
         onClick={() => onOpen(paper)}
-        className="block w-full text-left text-[13px] leading-snug font-medium text-text hover:text-accent focus-visible:outline-none"
+        className="block w-full text-left text-[13px] leading-snug hover:underline"
       >
-        <span className="line-clamp-2 break-words">{paper.title || "Untitled"}</span>
+        <span className="line-clamp-2 font-semibold break-words">{paper.title || "Untitled"}</span>
       </button>
-      <p className="mt-0.5 truncate text-[11.5px] text-muted" title={paper.authors.join(", ")}>
+      <p className="mt-0.5 truncate text-xs text-muted" title={paper.authors.join(", ")}>
         {authorLine(paper.authors)}
-        {meta && <span className="text-muted/80"> · {meta}</span>}
+        {meta && <span> · {meta}</span>}
       </p>
       {summary && (
-        <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-text/75">
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed">
           {paper.snippet ? <Highlight text={paper.snippet} /> : summary}
         </p>
       )}
       {(badges.length > 0 || paper.sources.length > 0) && (
-        <div className={`mt-1.5 flex flex-wrap items-center gap-1 ${badges.length === 0 ? "@max-[300px]/papers:hidden" : ""}`}>
+        <div className={`mt-1 flex flex-wrap items-center gap-x-3 ${badges.length === 0 ? "@max-[300px]/papers:hidden" : ""}`}>
           {badges.map((b) => (
             <Badge key={b.id} badge={b} />
           ))}
@@ -243,7 +226,7 @@ export function PaperCard({ paper, bibFiles, active = false, index = 0, id, onOp
         actions with Enter (details, which has them all), Ctrl+Enter and C.
       */}
       {/* The menus anchor to the card ([&>div]:static), so they open across its width. */}
-      <div aria-hidden="true" className="mt-1.5 flex items-center gap-0.5 opacity-70 [&>div]:static transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100">
+      <div aria-hidden="true" className="-ml-1.5 mt-1 flex items-center gap-0.5 [&>div]:static">
         <AddToBibButton paper={paper} bibFiles={bibFiles} busy={busy === "bib"} disabled={cited} />
         <Action
           label={paper.saved ? "Saved in your library" : unsaved ? "Not in your library" : "Save to library"}
@@ -251,7 +234,7 @@ export function PaperCard({ paper, bibFiles, active = false, index = 0, id, onOp
           onClick={() => void lib().toggleSave(paper)}
           pressed={paper.saved}
         >
-          {busy === "save" ? <Loader2 size={13} className="animate-spin" /> : paper.saved ? <BookmarkCheck size={13} className="text-accent" /> : <BookmarkPlus size={13} />}
+          {busy === "save" ? <Loader2 size={14} className="animate-spin" /> : paper.saved ? <BookmarkCheck size={14} /> : <BookmarkPlus size={14} />}
           <span className="@max-[300px]/papers:hidden">{paper.saved ? "Saved" : "Save"}</span>
         </Action>
         <Action
@@ -259,11 +242,11 @@ export function PaperCard({ paper, bibFiles, active = false, index = 0, id, onOp
           disabled={!cited}
           onClick={() => void lib().cite(paper)}
         >
-          <Copy size={13} />
+          <Copy size={14} />
           <span className="@max-[300px]/papers:hidden">Cite</span>
         </Action>
         <span className="flex-1" />
-        {busy === "similar" && <Loader2 size={13} className="mr-1 animate-spin text-muted" aria-label="Finding similar papers" />}
+        {busy === "similar" && <Loader2 size={14} className="mr-1 animate-spin text-muted" aria-label="Finding similar papers" />}
         <Menu
           items={overflow}
           trigger={({ open: isOpen, toggle }) => (
@@ -274,7 +257,7 @@ export function PaperCard({ paper, bibFiles, active = false, index = 0, id, onOp
               aria-expanded={isOpen}
               tabIndex={-1}
               onClick={toggle}
-              className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-text"
+              className="rounded-sm p-1 text-muted hover:bg-surface-2 hover:text-text"
             >
               <MoreHorizontal size={14} />
             </button>
@@ -307,7 +290,7 @@ function Action({
       tabIndex={-1}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11.5px] text-muted transition-colors enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
+      className="inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
     >
       {children}
     </button>
@@ -317,10 +300,10 @@ function Action({
 /** "Add to bibliography": straight into the only .bib file, or a menu of them. */
 function AddToBibButton({ paper, bibFiles, busy, disabled }: { paper: LibraryPaper; bibFiles: string[]; busy: boolean; disabled: boolean }) {
   const add = (file?: string) => void useLibrary.getState().addToBibliography(paper, bibFiles, file);
-  const icon = busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />;
+  const icon = busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />;
   const label = disabled ? "Already in the bibliography" : bibFiles.length === 0 ? "Add to a new references.bib" : "Add to bibliography";
   const className =
-    "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11.5px] font-medium text-accent transition-colors enabled:hover:bg-accent/10 disabled:text-muted disabled:opacity-60";
+    "inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-accent enabled:hover:bg-surface-2 disabled:text-muted";
   if (bibFiles.length <= 1 || disabled) {
     return (
       <button type="button" title={label} aria-label={label} tabIndex={-1} disabled={busy || disabled} onClick={() => add()} className={className}>

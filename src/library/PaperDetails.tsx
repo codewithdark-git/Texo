@@ -1,12 +1,13 @@
-// The details drawer: slides over the result list inside the Papers tab with
+// One paper's details, over the result list inside the Papers tab:
 // everything known about one paper: the full abstract and TL;DR, its ids, a
 // BibTeX preview, its references and citing papers (asked for on demand),
 // tags and a note, and the agent runs that found it.
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowLeft, BookmarkCheck, BookmarkPlus, Bot, Copy, ExternalLink, FileText, Loader2, Plus, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowLeft, BookmarkCheck, BookmarkPlus, Bot, Copy, ExternalLink, FileText, Loader2, Plus, X } from "../components/icons";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Menu } from "../components/Menu";
 import { Skeleton } from "../components/ui/Skeleton";
+import { inputClass, textareaClass } from "../components/ui/Input";
 import { errorText } from "../lib/api";
 import { authorLine, isUnsavedPaper, libraryApi, type BibtexForResult, type LibraryPaper, type RelatedKind } from "../lib/libraryApi";
 import { usePresence } from "../lib/motion";
@@ -95,27 +96,27 @@ function DetailsBody({ paper, bibFiles, onClose }: { paper: LibraryPaper; bibFil
 
   return (
     <>
-      <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1.5">
+      <div className="flex h-[35px] shrink-0 items-center gap-1 border-b border-border px-2">
         <button
           ref={back}
           type="button"
           onClick={onClose}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] text-muted hover:bg-surface-2 hover:text-text"
+          className="inline-flex h-[26px] items-center gap-1.5 rounded-sm px-2 text-xs text-muted hover:bg-surface-2 hover:text-text"
         >
           <ArrowLeft size={14} /> Results
         </button>
         <span className="flex-1" />
-        <button type="button" aria-label="Close details" onClick={onClose} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-text">
+        <button type="button" aria-label="Close details" onClick={onClose} className="rounded-sm p-1 text-muted hover:bg-surface-2 hover:text-text">
           <X size={14} />
         </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px] @max-[260px]/papers:px-3">
-        <h2 className="text-[15px] leading-snug font-semibold break-words select-text">{paper.title || "Untitled"}</h2>
-        <p className="mt-1 text-[12px] text-muted select-text">{paper.authors.length > 12 ? authorLine(paper.authors) : paper.authors.join(", ") || "Unknown authors"}</p>
-        {citationLine(paper) && <p className="mt-0.5 text-[12px] text-muted select-text">{citationLine(paper)}</p>}
+        <h2 className="text-base font-semibold break-words text-strong select-text">{paper.title || "Untitled"}</h2>
+        <p className="mt-1 text-xs text-muted select-text">{paper.authors.length > 12 ? authorLine(paper.authors) : paper.authors.join(", ") || "Unknown authors"}</p>
+        {citationLine(paper) && <p className="mt-0.5 text-xs text-muted select-text">{citationLine(paper)}</p>}
 
-        <div className="mt-2 flex flex-wrap items-center gap-1">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3">
           {paperBadges(paper).map((b) => (
             <Badge key={b.id} badge={b} />
           ))}
@@ -126,32 +127,32 @@ function DetailsBody({ paper, bibFiles, onClose }: { paper: LibraryPaper; bibFil
         <div className="relative mt-3 flex flex-wrap gap-1.5 [&>div]:static">
           <BibButton paper={paper} bibFiles={bibFiles} busy={busy === "bib"} />
           <DrawerButton disabled={unsaved || busy === "save"} onClick={() => void lib().toggleSave(paper)} title={unsaved ? "This result isn't in your library" : undefined}>
-            {paper.saved ? <BookmarkCheck size={13} className="text-accent" /> : <BookmarkPlus size={13} />}
+            {paper.saved ? <BookmarkCheck size={14} /> : <BookmarkPlus size={14} />}
             {paper.saved ? "Saved" : "Save"}
           </DrawerButton>
           <DrawerButton disabled={!cited} onClick={() => void lib().cite(paper)} title={cited ? undefined : "Add it to the bibliography first"}>
-            <Copy size={13} /> {cited ? `\\cite{${cited}}` : "Cite"}
+            <Copy size={14} /> {cited ? `\\cite{${cited}}` : "Cite"}
           </DrawerButton>
           {page && (
             <DrawerButton onClick={() => void openUrl(page)}>
-              <ExternalLink size={13} /> Page
+              <ExternalLink size={14} /> Page
             </DrawerButton>
           )}
           {pdf && (
             <DrawerButton onClick={() => void openUrl(pdf)}>
-              <FileText size={13} /> PDF
+              <FileText size={14} /> PDF
             </DrawerButton>
           )}
         </div>
 
         {paper.tldr && (
-          <Section title="TL;DR">
-            <p className="border-l-2 border-accent/50 pl-2.5 leading-relaxed select-text">{paper.tldr}</p>
+          <Section title="In short">
+            <p className="leading-relaxed select-text">{paper.tldr}</p>
           </Section>
         )}
         <Section title="Abstract">
           {paper.abstract ? (
-            <p className="leading-relaxed whitespace-pre-line text-text/90 select-text">{paper.abstract}</p>
+            <p className="leading-relaxed whitespace-pre-line text-text select-text">{paper.abstract}</p>
           ) : (
             <p className="text-muted">No abstract from the sources.</p>
           )}
@@ -171,7 +172,7 @@ function Section({ title, children, action }: { title: string; children: ReactNo
   return (
     <section className="mt-4">
       <div className="mb-1.5 flex items-center gap-2">
-        <h3 className="text-[11px] font-medium tracking-wide text-muted uppercase">{title}</h3>
+        <h3 className="text-[13px] font-semibold text-strong">{title}</h3>
         <span className="flex-1" />
         {action}
       </div>
@@ -187,7 +188,7 @@ function DrawerButton({ children, onClick, disabled, title }: { children: ReactN
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface-2/60 px-2.5 text-[12px] text-text transition-colors enabled:hover:bg-surface-2 disabled:opacity-50"
+      className="inline-flex h-[26px] items-center gap-1.5 rounded-sm border border-border-strong px-2.5 text-[13px] text-text enabled:hover:bg-surface-2 disabled:opacity-50"
     >
       {children}
     </button>
@@ -198,10 +199,10 @@ function BibButton({ paper, bibFiles, busy }: { paper: LibraryPaper; bibFiles: s
   const cited = !!paper.inProject?.citeKey;
   const add = (file?: string) => void useLibrary.getState().addToBibliography(paper, bibFiles, file);
   const className =
-    "inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[12px] font-medium text-accent-ink transition-colors enabled:hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted";
+    "inline-flex h-[26px] items-center gap-1.5 rounded-sm bg-accent px-2.5 text-[13px] text-accent-ink enabled:hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted";
   const content = (
     <>
-      {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+      {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
       {cited ? "In bibliography" : "Add to bibliography"}
     </>
   );
@@ -230,13 +231,13 @@ function Identifiers({ paper }: { paper: LibraryPaper }) {
   if (rows.length === 0) return null;
   return (
     <Section title="Identifiers">
-      <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-[12px]">
+      <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-xs">
         {rows.map((r) => {
           const value = paper.ids[r.key]!;
           return (
             <div key={r.key} className="contents">
               <dt className="text-muted">{r.label}</dt>
-              <dd className="min-w-0 truncate font-mono text-[11.5px] select-text" title={value}>
+              <dd className="min-w-0 truncate font-mono text-xs select-text" title={value}>
                 {r.url ? (
                   <button type="button" onClick={() => void openUrl(r.url!(value))} className="truncate text-left hover:text-accent hover:underline">
                     {value}
@@ -273,14 +274,14 @@ function BibtexPreview({ paper, project, bibFiles }: { paper: LibraryPaper; proj
       title="BibTeX"
       action={
         entry && entry !== "loading" && !("error" in entry) ? (
-          <button type="button" onClick={() => void copy(entry.bibtex, "the BibTeX entry")} className="inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-text">
+          <button type="button" onClick={() => void copy(entry.bibtex, "the BibTeX entry")} className="inline-flex items-center gap-1 text-xs text-muted hover:text-text">
             <Copy size={12} /> Copy
           </button>
         ) : null
       }
     >
       {entry === null && (
-        <button type="button" onClick={() => void load()} className="text-[12px] text-accent hover:underline">
+        <button type="button" onClick={() => void load()} className="text-xs text-accent hover:underline">
           Show the BibTeX entry
         </button>
       )}
@@ -290,13 +291,13 @@ function BibtexPreview({ paper, project, bibFiles }: { paper: LibraryPaper; proj
           <Skeleton lines={4} />
         </div>
       )}
-      {entry && entry !== "loading" && "error" in entry && <p className="text-[12px] text-muted">{entry.error}</p>}
+      {entry && entry !== "loading" && "error" in entry && <p className="text-xs text-muted">{entry.error}</p>}
       {entry && entry !== "loading" && !("error" in entry) && (
-        <div className="texo-fade-in">
-          <pre className="max-h-56 overflow-auto rounded-md border border-border bg-bg px-2.5 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap select-text">{entry.bibtex}</pre>
-          {entry.renamedFrom && <p className="mt-1 text-[11.5px] text-muted">The key {entry.renamedFrom} was taken, so it is {entry.key}.</p>}
+        <div className="">
+          <pre className="max-h-56 overflow-auto rounded-sm border border-border bg-bg px-2.5 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text">{entry.bibtex}</pre>
+          {entry.renamedFrom && <p className="mt-1 text-xs text-muted">The key {entry.renamedFrom} was taken, so it is {entry.key}.</p>}
           {entry.warnings.map((w, i) => (
-            <p key={i} className="mt-1 text-[11.5px] text-warning">
+            <p key={i} className="mt-1 text-xs text-warning">
               {w}
             </p>
           ))}
@@ -329,16 +330,14 @@ function RelatedLists({ paper, project }: { paper: LibraryPaper; project: string
   };
   return (
     <Section title="Related papers">
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-3">
         {RELATED.map((r) => (
           <button
             key={r.kind}
             type="button"
             aria-pressed={kind === r.kind}
             onClick={() => void load(r.kind)}
-            className={`h-6 rounded-full border px-2.5 text-[11.5px] transition-colors ${
-              kind === r.kind ? "border-accent/40 bg-accent/10 text-accent" : "border-border text-muted hover:bg-surface-2 hover:text-text"
-            }`}
+            className={`h-[22px] border-b text-[13px] ${kind === r.kind ? "border-accent text-strong" : "border-transparent text-muted hover:text-text"}`}
           >
             {r.label}
           </button>
@@ -354,20 +353,20 @@ function RelatedLists({ paper, project }: { paper: LibraryPaper; project: string
               <Skeleton className="h-3 w-2/3" />
             </div>
           ) : "error" in list ? (
-            <p className="text-[12px] text-muted">{list.error}</p>
+            <p className="text-xs text-muted">{list.error}</p>
           ) : list.length === 0 ? (
-            <p className="text-[12px] text-muted">Semantic Scholar lists none.</p>
+            <p className="text-xs text-muted">Semantic Scholar lists none.</p>
           ) : (
-            <ul className="texo-stagger flex flex-col">
-              {list.map((p, i) => (
-                <li key={p.uid} style={{ "--i": i } as CSSProperties}>
+            <ul className="flex flex-col">
+              {list.map((p) => (
+                <li key={p.uid}>
                   <button
                     type="button"
                     onClick={() => useLibrary.getState().openDetail(p)}
-                    className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-surface-2"
+                    className="block w-full rounded-sm px-2 py-1.5 text-left hover:bg-surface-2"
                   >
-                    <span className="line-clamp-2 text-[12.5px] leading-snug">{p.title}</span>
-                    <span className="mt-0.5 block truncate text-[11px] text-muted">
+                    <span className="line-clamp-2 leading-snug">{p.title}</span>
+                    <span className="mt-0.5 block truncate text-xs text-muted">
                       {authorLine(p.authors)}
                       {p.year ? ` · ${p.year}` : ""}
                       {p.citations ? ` · ${formatCount(p.citations)} citations` : ""}
@@ -405,9 +404,9 @@ function TagsAndNote({ paper }: { paper: LibraryPaper }) {
     <Section title="Tags and note">
       <div className="flex flex-wrap items-center gap-1">
         {paper.tags.map((t) => (
-          <span key={t} className="inline-flex h-[22px] items-center gap-1 rounded-full bg-surface-2 pr-1 pl-2 text-[11.5px]">
+          <span key={t} className="inline-flex h-5 items-center gap-1 rounded-sm border border-border-strong pr-0.5 pl-1.5 text-xs">
             {t}
-            <button type="button" aria-label={`Remove tag ${t}`} onClick={() => void lib().setTags(paper, paper.tags.filter((x) => x !== t))} className="rounded-full p-0.5 text-muted hover:text-text">
+            <button type="button" aria-label={`Remove tag ${t}`} onClick={() => void lib().setTags(paper, paper.tags.filter((x) => x !== t))} className="rounded-sm p-0.5 text-muted hover:text-text">
               <X size={10} />
             </button>
           </span>
@@ -424,7 +423,7 @@ function TagsAndNote({ paper }: { paper: LibraryPaper }) {
             }
           }}
           onBlur={() => draft.trim() && addTags()}
-          className="h-[22px] min-w-28 flex-1 bg-transparent px-1 text-[12px] placeholder:text-muted/70 focus:outline-none"
+          className={`${inputClass} min-w-28 flex-1`}
         />
       </div>
       <textarea
@@ -434,7 +433,7 @@ function TagsAndNote({ paper }: { paper: LibraryPaper }) {
         rows={3}
         onChange={(e) => setNote(e.target.value)}
         onBlur={() => note !== (paper.note ?? "") && void lib().setNote(paper, note)}
-        className="mt-2 w-full resize-y rounded-md border border-border bg-bg px-2.5 py-1.5 text-[12.5px] leading-relaxed placeholder:text-muted/70 focus:border-accent/60 focus:outline-none"
+        className={`mt-2 resize-y ${textareaClass}`}
       />
     </Section>
   );
@@ -451,10 +450,10 @@ function FoundBy({ paper }: { paper: LibraryPaper }) {
       <ul className="flex flex-col">
         {paper.foundBy.slice(0, 6).map((f) => (
           <li key={f.runId}>
-            <button type="button" onClick={() => show(f.runId)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[12px] hover:bg-surface-2">
-              <Bot size={13} className="shrink-0 text-muted" />
-              <span className="flex-1 truncate">An agent run{f.tool ? ` (${f.tool.replace(/_/g, " ")})` : ""}</span>
-              <span className="shrink-0 text-[11px] text-muted">{date.format(new Date(f.at))}</span>
+            <button type="button" onClick={() => show(f.runId)} className="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-surface-2">
+              <Bot size={14} className="shrink-0 text-muted" />
+              <span className="flex-1 truncate">A background task{f.tool ? ` (${f.tool.replace(/_/g, " ")})` : ""}</span>
+              <span className="shrink-0 text-xs text-muted">{date.format(new Date(f.at))}</span>
             </button>
           </li>
         ))}

@@ -1,9 +1,10 @@
 // The Papers tab's filter popover (years, open access, citations, source)
-// and the row of source chips an online search fills in: a spinner while a
+// and the line of sources an online search fills in: a spinner while a
 // source is asked, its count when it answered, and a plain note when it was
-// busy, failed or is off. A failed source is a chip, never an empty list.
-import { AlertTriangle, Check, Clock, Loader2, MinusCircle, SlidersHorizontal, X } from "lucide-react";
+// busy, failed or is off. A failed source is named, never an empty list.
+import { AlertTriangle, Check, Clock, Codicon, Loader2, MinusCircle, X } from "../components/icons";
 import { useState, type ReactNode } from "react";
+import { inputClass } from "../components/ui/Input";
 import { Popover } from "../components/ui/Popover";
 import { Toggle } from "../components/settingsControls";
 import { useUi } from "../ui";
@@ -14,13 +15,10 @@ const numberOrUndefined = (v: string): number | undefined => {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 };
 
-const inputClass =
-  "h-7 w-full rounded-md border border-border bg-bg px-2 text-[12px] text-text placeholder:text-muted/70 focus:border-accent/60 focus:outline-none";
-
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[11px] text-muted">{label}</span>
+      <span className="text-xs text-muted">{label}</span>
       {children}
     </label>
   );
@@ -45,12 +43,12 @@ export function FilterButton({ filters, onChange }: { filters: PanelFilters; onC
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={`relative inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[12px] transition-colors ${
-            count ? "border-accent/40 bg-accent/10 text-accent" : "border-border text-muted hover:bg-surface-2 hover:text-text"
+          className={`relative inline-flex h-[26px] items-center gap-1 rounded-sm border px-2 text-xs ${
+            count ? "border-accent text-text" : "border-border-strong text-muted hover:bg-surface-2 hover:text-text"
           }`}
         >
-          <SlidersHorizontal size={13} />
-          {count > 0 && <span className="text-[11px] font-medium tabular-nums">{count}</span>}
+          <Codicon name="filter" size={14} />
+          {count > 0 && <span className="text-xs tabular-nums">{count}</span>}
         </button>
       }
     >
@@ -107,14 +105,14 @@ export function FilterButton({ filters, onChange }: { filters: PanelFilters; onC
           </select>
         </Field>
         <div className="flex items-center justify-between">
-          <span className="text-[12px]">Open access only</span>
+          <span className="text-xs">Open access only</span>
           <Toggle label="Open access only" checked={!!filters.oaOnly} onChange={(on) => patch({ oaOnly: on || undefined })} />
         </div>
         <button
           type="button"
           disabled={count === 0}
           onClick={() => onChange({})}
-          className="inline-flex items-center gap-1 self-start rounded-md px-1.5 py-0.5 text-[12px] text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-40"
+          className="inline-flex items-center gap-1 self-start rounded-sm px-1.5 py-0.5 text-xs text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-40"
         >
           <X size={12} /> Clear filters
         </button>
@@ -129,15 +127,15 @@ function ChipIcon({ chip, running }: { chip: SourceChipState | undefined; runnin
   const state = !running && (raw === "pending" || raw === "waiting") ? "skipped" : raw;
   switch (state) {
     case "pending":
-      return <Loader2 size={11} className="animate-spin" />;
+      return <Loader2 size={12} className="animate-spin" />;
     case "waiting":
-      return <Clock size={11} />;
+      return <Clock size={12} />;
     case "ok":
-      return <Check size={11} className="texo-check-draw text-success" />;
+      return <Check size={12} className="texo-check-draw text-success" />;
     case "degraded":
-      return <AlertTriangle size={11} className="text-warning" />;
+      return <AlertTriangle size={12} className="text-warning" />;
     case "skipped":
-      return <MinusCircle size={11} />;
+      return <MinusCircle size={12} />;
     default:
       return null;
   }
@@ -146,14 +144,14 @@ function ChipIcon({ chip, running }: { chip: SourceChipState | undefined; runnin
 /** A chip's count after it answered ("12"), from "12 results". */
 const okCount = (chip: SourceChipState | undefined) => (chip?.state === "ok" && chip.detail ? (/\d+/.exec(chip.detail)?.[0] ?? null) : null);
 
-/** One chip per source during and after an online search. */
+/** One item per source during and after an online search. */
 export function OnlineSources({ sources, running }: { sources: Record<string, SourceChipState>; running: boolean }) {
   const shown = ONLINE_SOURCES.filter((s) => running || sources[s]);
   if (shown.length === 0) return null;
   const openAlexOff = sources.openalex?.state === "skipped" && /key/i.test(sources.openalex.detail ?? "");
   return (
     <div className="flex flex-col gap-1.5">
-      <ul aria-label="Paper sources" className="flex flex-wrap gap-1">
+      <ul aria-label="Paper sources" className="flex flex-wrap gap-x-4 gap-y-1">
         {shown.map((s) => {
           const chip = sources[s];
           const n = okCount(chip);
@@ -163,9 +161,7 @@ export function OnlineSources({ sources, running }: { sources: Record<string, So
               key={s}
               data-state={chip?.state ?? "pending"}
               title={chip?.detail ?? undefined}
-              className={`texo-fade-in inline-flex h-[22px] items-center gap-1 rounded-full border px-2 text-[11px] whitespace-nowrap ${
-                degraded ? "border-warning/30 bg-warning/10 text-warning" : chip?.state === "skipped" ? "border-border text-muted/80" : "border-border bg-surface-2/60 text-muted"
-              }`}
+              className={`inline-flex items-center gap-1 text-xs whitespace-nowrap ${degraded ? "text-warning" : "text-muted"}`}
             >
               <ChipIcon chip={chip} running={running} />
               <span className={chip?.state === "ok" ? "text-text" : undefined}>{chipText(s, chip)}</span>
@@ -175,7 +171,7 @@ export function OnlineSources({ sources, running }: { sources: Record<string, So
         })}
       </ul>
       {openAlexOff && (
-        <p className="text-[11.5px] text-muted">
+        <p className="text-xs text-muted">
           OpenAlex key not set: results come from Semantic Scholar, Crossref and arXiv.{" "}
           <button type="button" onClick={() => useUi.getState().openSettings("ai")} className="text-accent hover:underline">
             Settings
