@@ -4,7 +4,7 @@
 // reviews with weaknesses that jump to their line, and the meta-review).
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleCheck, CircleX, Copy, Loader2, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX, Copy, Loader2, TriangleAlert } from "../../components/icons";
 import {
   agentsApi,
   isFixReport,

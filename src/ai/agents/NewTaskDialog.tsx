@@ -5,7 +5,7 @@
 // the chat (src/ai/chat/readAttachment.ts).
 
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
-import { FileText, Loader2, Paperclip, X } from "lucide-react";
+import { FileText, Loader2, Paperclip, X } from "../../components/icons";
 import { aiApi, type AiModel } from "../../lib/api";
 import type { AgentProfile, RebuttalExtra, StartRequest } from "../../lib/agentsApi";
 import { Button, Modal } from "../../components/Dialog";

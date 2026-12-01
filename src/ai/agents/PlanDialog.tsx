@@ -4,7 +4,7 @@
 // it, then approve to start drafting (agent_respond).
 
 import { useEffect, useState } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2 } from "../../components/icons";
 import { agentsApi, approvePlan, isRebuttalPlan, type RebuttalAction, type RebuttalConcern } from "../../lib/agentsApi";
 import { Button, ConfirmDialog, Modal } from "../../components/Dialog";
 import { toast } from "../../ui";

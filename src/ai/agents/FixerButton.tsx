@@ -1,4 +1,4 @@
-// The fixer agent's side of the Issues panel's "Fix issues" button: starting
+// The fixer agent's side of the Problems panel's "Fix issues" button: starting
 // a fixer run (it compiles a private copy, fixes, checks again, and you review
 // its changes), finding the run that is at work now, and the progress chip
 // that stands in for the button while it runs and leads to its card.
@@ -32,7 +32,7 @@ export function useActiveFixer(project: string | null) {
   return useMemo(() => (project ? activeFixerRun(runsForProject(runs, project)) : null), [runs, project]);
 }
 
-/** Brings a run's card into view in the AI panel's Agents tab. */
+/** Brings a run's card into view in the Background tasks tab. */
 export function focusRun(runId: string) {
   useAiPanel.getState().show("agents");
   useRunFocus.getState().focus(runId);
@@ -46,10 +46,10 @@ export function FixerProgressChip({ label, value, onClick }: { label: string; va
         type="button"
         onClick={onClick}
         aria-label={`${label}. Show the fixer run`}
-        className="texo-fade-in inline-flex h-6 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 pr-2.5 pl-1.5 text-xs text-text transition-colors duration-[var(--dur-2)] hover:bg-accent/20"
+        className="texo-fade-in inline-flex h-6 items-center gap-1.5 rounded-[2px] border border-border px-2 text-xs text-text hover:bg-surface-2"
       >
         <ProgressRing value={value} size={14} label="Fixer progress" />
-        <span className="texo-shimmer truncate">{label}</span>
+        <span className="truncate">{label}</span>
       </button>
     </Tooltip>
   );

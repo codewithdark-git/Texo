@@ -6,7 +6,7 @@
 // as a project memory note afterwards.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileMinus, FilePen, FilePlus, GitMerge, Loader2, TriangleAlert, Undo2, X } from "lucide-react";
+import { FileMinus, FilePen, FilePlus, GitMerge, Loader2, TriangleAlert, Undo2, X } from "../../components/icons";
 import { agentsApi, memoryApi, type ApplyResult, type Changeset, type ChangesetFile, type Decision } from "../../lib/agentsApi";
 import { Button, ConfirmDialog } from "../../components/Dialog";
 import { toast } from "../../ui";

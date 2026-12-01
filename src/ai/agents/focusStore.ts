@@ -1,5 +1,5 @@
-// Which agent run the user asked to look at, from the Command Center, the
-// sidebar's background tasks dock, a toast or a paper's "Found by". Asking
+// Which agent run the user asked to look at, from the list of
+// background tasks, a toast or a paper's "Found by". Asking
 // opens that run's editor tab (or brings it forward); the request stays here
 // too, so a run card in the Agents tab that shows it can flash once, then
 // clears it.
