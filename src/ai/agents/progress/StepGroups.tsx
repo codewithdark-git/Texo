@@ -1,9 +1,9 @@
 // A run's steps, with runs of the same tool folded into one line ("Ran 6
 // paper searches · 14 results"). A group opens to its steps, and a step to
-// its raw output. Steps that found papers show them as cards underneath.
+// its raw output. Steps that found papers list them underneath.
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, MessageSquare, Wrench } from "lucide-react";
+import { ChevronRight, Codicon } from "../../../components/icons";
 import type { Step } from "../../../lib/agentsApi";
 import { PaperStrip } from "../../../library/PaperStrip";
 import { plainSummary } from "../runsStore";
@@ -17,9 +17,9 @@ function stepLine(step: Step): string {
 
 function StepIcon({ step }: { step: Pick<Step, "kind" | "ok" | "notice"> }) {
   return step.kind === "toolCall" ? (
-    <Wrench size={12} className={step.ok ? "text-muted" : "text-danger"} />
+    <Codicon name={step.ok ? "tools" : "error"} size={14} className={step.ok ? "text-muted" : "text-danger"} />
   ) : (
-    <MessageSquare size={12} className={step.notice ? "text-warning" : "text-accent"} />
+    <Codicon name={step.notice ? "warning" : "comment"} size={14} className={step.notice ? "text-warning" : "text-muted"} />
   );
 }
 
@@ -28,26 +28,26 @@ export function StepRow({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
   const detail = step.result || step.text || "";
   return (
-    <li className="text-[12px]">
+    <li>
       <button
         type="button"
         disabled={!detail}
         onClick={() => setOpen((o) => !o)}
         aria-expanded={detail ? open : undefined}
-        className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left transition-colors enabled:hover:bg-surface-2"
+        className="flex w-full items-start gap-1.5 px-1 py-0.5 text-left enabled:hover:bg-surface-2"
       >
         <span className="mt-0.5 shrink-0">
           <StepIcon step={step} />
         </span>
         <span className="min-w-0 flex-1">
-          {step.sub && <span className="mr-1 rounded bg-surface-2 px-1 text-[10px] text-muted">{step.sub}</span>}
-          {step.tool && <span className="mr-1.5 font-mono text-[11px] text-text">{step.tool}</span>}
+          {step.sub && <span className="mr-1 text-muted">{step.sub}:</span>}
+          {step.tool && <span className="mr-1.5 font-mono text-xs">{step.tool}</span>}
           <span className={step.ok ? "text-muted" : "text-danger"}>{stepLine(step)}</span>
         </span>
-        {step.ms > 0 && <span className="shrink-0 text-[10px] tabular-nums text-muted">{ms(step.ms)}</span>}
+        {step.ms > 0 && <span className="shrink-0 text-xs tabular-nums text-muted">{ms(step.ms)}</span>}
       </button>
       {open && detail && (
-        <pre className="texo-fade-in mt-0.5 mb-1 ml-5 max-h-48 overflow-auto rounded bg-bg px-2 py-1 font-mono text-[11px] whitespace-pre-wrap text-text/85 select-text">{detail}</pre>
+        <pre className="mt-0.5 mb-1 ml-6 max-h-48 overflow-auto border border-border bg-bg px-2 py-1 font-mono text-xs whitespace-pre-wrap text-text select-text">{detail}</pre>
       )}
     </li>
   );
@@ -67,7 +67,7 @@ function Group({ group }: { group: StepGroup }) {
       <>
         <StepRow step={group.steps[0]} />
         {papers.length > 0 && (
-          <li className="ml-5 py-0.5">
+          <li className="ml-6 py-0.5">
             <PaperStrip papers={papers} />
           </li>
         )}
@@ -76,30 +76,30 @@ function Group({ group }: { group: StepGroup }) {
   const failed = group.count - group.okCount;
   const totalMs = group.steps.reduce((a, s) => a + s.ms, 0);
   return (
-    <li className="text-[12px]">
+    <li>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left transition-colors hover:bg-surface-2"
+        className="flex w-full items-start gap-1.5 px-1 py-0.5 text-left hover:bg-surface-2"
       >
         <span className="mt-0.5 shrink-0">
           <StepIcon step={{ kind: "toolCall", ok: failed === 0 }} />
         </span>
         <span className="min-w-0 flex-1">
-          {group.sub && <span className="mr-1 rounded bg-surface-2 px-1 text-[10px] text-muted">{group.sub}</span>}
-          {group.tool && <span className="mr-1.5 font-mono text-[11px] text-text">{group.tool}</span>}
+          {group.sub && <span className="mr-1 text-muted">{group.sub}:</span>}
+          {group.tool && <span className="mr-1.5 font-mono text-xs">{group.tool}</span>}
           <span className="text-muted">{group.summary}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 text-[10px] tabular-nums text-muted">
+        <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted">
           {totalMs > 0 && ms(totalMs)}
-          <ChevronRight size={11} className={`transition-transform duration-[var(--dur-2)] ${open ? "rotate-90" : ""}`} />
+          <ChevronRight size={14} className={`transition-transform duration-[var(--dur-2)] ${open ? "rotate-90" : ""}`} />
         </span>
       </button>
       <div className="texo-collapse" data-open={open ? "" : "false"}>
         {/* Kept mounted so it can fold away; out of reach while folded. */}
         <div inert={!open}>
-          <ul className="ml-4 border-l border-border pl-1">
+          <ul className="ml-[10px] border-l border-border pl-2">
             {group.steps.map((s) => (
               <StepRow key={s.n} step={s} />
             ))}
@@ -107,7 +107,7 @@ function Group({ group }: { group: StepGroup }) {
         </div>
       </div>
       {papers.length > 0 && (
-        <div className="ml-5 py-0.5">
+        <div className="ml-6 py-0.5">
           <PaperStrip papers={papers} />
         </div>
       )}
@@ -121,9 +121,9 @@ export function StepGroups({ steps, active, empty }: { steps: Step[]; active: bo
   useEffect(() => {
     if (active) end.current?.scrollIntoView({ block: "nearest" });
   }, [steps.length, active]);
-  if (steps.length === 0) return <p className="px-1 py-1 text-[12px] text-muted">{empty ?? (active ? "Starting…" : "No steps were recorded.")}</p>;
+  if (steps.length === 0) return <p className="py-0.5 text-muted">{empty ?? (active ? "Starting…" : "No steps were recorded.")}</p>;
   return (
-    <ul className="max-h-72 overflow-y-auto">
+    <ul className="-mx-1 max-h-96 overflow-y-auto">
       {groupSteps(steps).map((g) => (
         <Group key={g.key} group={g} />
       ))}

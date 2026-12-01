@@ -36,6 +36,12 @@ export function runFraction(run: FractionRun): number | null {
   return null;
 }
 
+/** How far along a run really is, from its plan or its phases; null when only its step limit could say. */
+export function realFraction(run: FractionRun): number | null {
+  const { plan, phases } = runProgress(run);
+  return plan.length > 0 || phases.length > 0 ? runFraction(run) : null;
+}
+
 // ---------------------------------------------------------------------------
 // Health
 // ---------------------------------------------------------------------------
@@ -262,14 +268,4 @@ export function liveTail(stream: string | undefined, lines = 2): string[] {
     .map((l) => l.replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .slice(-lines);
-}
-
-// ---------------------------------------------------------------------------
-// The sidebar dock
-// ---------------------------------------------------------------------------
-
-/** Runs the dock lists (working ones and ones that wait on the user), at most `max`, and how many more there are. */
-export function dockRows<T extends Pick<RunSummary, "status">>(runs: T[], max = 3): { shown: T[]; more: number } {
-  const live = attentionFirst(runs.filter((r) => isActive(r.status) || r.status === "awaiting_review"));
-  return { shown: live.slice(0, max), more: Math.max(0, live.length - max) };
 }

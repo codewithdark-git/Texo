@@ -1,4 +1,4 @@
-// Static markup of the run card, the Agents tab and the sidebar dock. The
+// Static markup of the run card and the Agents tab. The
 // modules that pull in Monaco or the backend are swapped for stand-ins.
 import { describe, expect, it, vi } from "vitest";
 
@@ -20,7 +20,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { RunProgress, RunSummary } from "../../../lib/agentsApi";
 import { cardView, initialCardView, RunCard } from "../RunCard";
 import { AgentsTab } from "../AgentsTab";
-import { DockList } from "../../dock/AgentTasksDock";
 import { LiveLine } from "./LiveLine";
 import { PhaseStepper } from "./PhaseStepper";
 import { PlanChecklist } from "./PlanChecklist";
@@ -199,24 +198,5 @@ describe("AgentsTab", () => {
     expect(count(html, 'aria-live="polite"')).toBe(1);
     expect(html).toContain("sr-only");
     expect(html).toContain("New task");
-  });
-});
-
-describe("the background tasks dock", () => {
-  it("shows at most 3 rows plus n more", () => {
-    const runs = [1, 2, 3, 4, 5].map((n) => run(String(n)));
-    const html = renderToStaticMarkup(createElement(DockList, { runs, compact: false }));
-    expect(count(html, "<li")).toBe(3);
-    expect(html).toContain("2 more");
-    expect(html).toContain("Run 1");
-    expect(html).not.toContain("Run 4");
-  });
-
-  it("is quiet with nothing running, and one icon with a count in the rail", () => {
-    expect(renderToStaticMarkup(createElement(DockList, { runs: [run("x", { status: "done" })], compact: false }))).toContain("No background tasks");
-    const rail = renderToStaticMarkup(createElement(DockList, { runs: [run("1"), run("2")], compact: true }));
-    expect(rail).toContain('aria-label="2 background tasks"');
-    expect(rail).toContain('role="progressbar"');
-    expect(count(rail, "<li")).toBe(0);
   });
 });
