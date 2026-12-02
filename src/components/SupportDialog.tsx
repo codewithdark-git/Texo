@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ExternalLink, FlaskConical, Heart, Server, Sparkles, Star, Wrench } from "lucide-react";
+import { ExternalLink, FlaskConical, Heart, Server, Sparkles, Star, Wrench } from "./icons";
 import { useUi } from "../ui";
 import { Button, Modal } from "./Dialog";
 import { Tooltip } from "./ui/Tooltip";
@@ -35,33 +35,20 @@ export function SupportButton() {
   );
 }
 
-/**
- * The workspace sidebar footer's button: a heart and "Support Texo". In the
- * folded rail (`compact`) it is the heart alone, with the label in a tooltip;
- * either way it is always on screen.
- */
-export function SupportFooterButton({ compact = false }: { compact?: boolean }) {
+/** The heart at the foot of the workspace's activity bar, which is always on screen. */
+export function SupportActivityButton() {
   const openDialog = useUi((s) => s.openDialog);
-  const button = (
-    <button
-      type="button"
-      onClick={() => openDialog("support")}
-      aria-label="Support Texo"
-      className={`flex h-8 shrink-0 items-center gap-2 rounded-md text-[13px] text-muted transition-colors hover:bg-accent/10 hover:text-accent ${
-        compact ? "w-8 justify-center" : "w-full px-2"
-      }`}
-    >
-      <Heart size={15} className="shrink-0" />
-      {!compact && <span className="truncate">Support Texo</span>}
-    </button>
-  );
-  // The tooltip only matters when the label is hidden; the full button spans the footer.
-  return compact ? (
+  return (
     <Tooltip content="Support Texo" side="right">
-      {button}
+      <button
+        type="button"
+        onClick={() => openDialog("support")}
+        aria-label="Support Texo"
+        className="grid h-12 w-[47px] place-items-center text-muted hover:text-strong"
+      >
+        <Heart size={24} />
+      </button>
     </Tooltip>
-  ) : (
-    button
   );
 }
 
