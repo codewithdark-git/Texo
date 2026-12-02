@@ -1,10 +1,11 @@
-// The chat's message list: your messages with their pictures and context,
+// The chat's message list, as flat blocks named "You" and "Texo": your messages with their pictures and files,
 // answers rendered as Markdown (maths, code with Insert / Copy), the tools an
 // answer used, notices, errors with "Try again", and suggested tasks.
 
-import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AlertTriangle, AtSign, Check, FileText, ListChecks, Loader2, Play, RotateCcw, Square, TextSelect, Wrench } from "lucide-react";
+import { Codicon, FileIcon, Loader2 } from "../../components/icons";
+import { Button } from "../../components/Dialog";
 import type { ChatMessage, ProposedTask, ToolUse } from "../../lib/chatApi";
 import { agentsApi } from "../../lib/agentsApi";
 import { errorText } from "../../lib/api";
@@ -56,72 +57,80 @@ const Markdown = memo(function Markdown({ text, streaming }: { text: string; str
   );
 });
 
-function ContextChips({ message }: { message: ChatMessage }) {
-  const items = message.context ?? [];
-  if (!items.length) return null;
+/** One message: who wrote it, then what it says, with a line under it. */
+function Block({ who, dim, children, ...rest }: { who: "You" | "Texo"; dim?: boolean; children: ReactNode; "aria-live"?: "polite" }) {
   return (
-    <div className="mt-1 flex flex-wrap justify-end gap-1">
-      {items.map((c, i) => (
-        <span key={i} title={c.file} className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[11px] text-muted">
-          {c.kind === "mention" ? <AtSign size={11} /> : c.kind === "selection" ? <TextSelect size={11} /> : <FileText size={11} />}
-          <span className="truncate">
-            {baseName(c.file)}
-            {c.kind === "selection" && c.startLine ? ` (lines ${c.startLine}–${c.endLine ?? c.startLine})` : ""}
-            {c.truncated ? " (start only)" : ""}
-          </span>
-        </span>
-      ))}
+    <div className={`border-b border-border last:border-b-0 ${dim ? "opacity-80" : ""}`} {...rest}>
+      <div className="mx-auto w-full max-w-3xl px-5 py-2.5">
+        <p className="mb-0.5 font-semibold text-strong">{who}</p>
+        {children}
+      </div>
     </div>
   );
 }
 
-function UserMessage({ message, sending }: { message: ChatMessage; sending?: boolean }) {
-  const pictures = (message.attachments ?? []).filter((a) => a.kind === "image" && a.dataUrl);
-  const files = (message.attachments ?? []).filter((a) => a.kind !== "image");
+/** A file that went with your message. */
+function SentFile({ name, title, note }: { name: string; title?: string; note?: string }) {
   return (
-    <div className={`ml-8 flex flex-col items-end ${sending ? "opacity-80" : ""}`}>
+    <li title={title ?? name} className="flex min-h-5 items-center gap-1.5">
+      <FileIcon path={name} />
+      <span className="truncate">
+        {name}
+        {note}
+      </span>
+    </li>
+  );
+}
+
+function UserMessage({ message, sending }: { message: ChatMessage; sending?: boolean }) {
+  const attachments = message.attachments ?? [];
+  const pictures = attachments.filter((a) => a.kind === "image" && a.dataUrl);
+  const files = attachments.filter((a) => a.kind !== "image");
+  const context = message.context ?? [];
+  return (
+    <Block who="You" dim={sending}>
+      {message.text && <div className="select-text whitespace-pre-wrap break-words">{message.text}</div>}
       {pictures.length > 0 && (
-        <div className="mb-1 flex flex-wrap justify-end gap-1">
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
           {pictures.map((a, i) => (
-            <img key={i} src={a.dataUrl} alt={a.name} title={a.name} className="h-16 max-w-28 rounded-md border border-border object-cover" />
+            <img key={i} src={a.dataUrl} alt={a.name} title={a.name} className="h-16 max-w-28 border border-border object-cover" />
           ))}
         </div>
       )}
-      {files.length > 0 && (
-        <div className="mb-1 flex flex-wrap justify-end gap-1">
+      {files.length + context.length > 0 && (
+        <ul aria-label="Sent with it" className="mt-1 text-xs text-muted">
           {files.map((a, i) => (
-            <span key={i} className="inline-flex items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[11px] text-muted">
-              <FileText size={11} /> {a.name}
-              {a.truncated ? " (start only)" : ""}
-            </span>
+            <SentFile key={`f${i}`} name={a.name} note={a.truncated ? " (start only)" : ""} />
           ))}
-        </div>
+          {context.map((c, i) => (
+            <SentFile
+              key={`c${i}`}
+              name={baseName(c.file)}
+              title={c.file}
+              note={`${c.kind === "selection" && c.startLine ? `, lines ${c.startLine} to ${c.endLine ?? c.startLine}` : ""}${c.truncated ? " (start only)" : ""}`}
+            />
+          ))}
+        </ul>
       )}
-      {message.text && <div className="max-w-full select-text whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-accent/15 px-3 py-2">{message.text}</div>}
-      <ContextChips message={message} />
-    </div>
+    </Block>
   );
 }
 
 function ToolList({ tools }: { tools: (ToolUse & { running?: boolean })[] }) {
   if (!tools.length) return null;
   return (
-    <ul className="mb-1.5 space-y-0.5 text-[11px] text-muted">
+    <ul className="mb-1.5 text-xs text-muted">
       {tools.map((t, i) => (
-        <li key={i} className="flex items-center gap-1.5">
-          {t.running ? (
-            <Loader2 size={11} className="animate-spin" />
-          ) : t.ok ? (
-            <Wrench size={11} />
-          ) : (
-            <AlertTriangle size={11} className="text-danger" />
-          )}
+        <li key={i} className="flex min-h-5 items-center gap-1.5" title={t.summary || t.name}>
+          {t.running ? <Loader2 size={14} className="shrink-0 animate-spin" /> : <Codicon name={t.ok ? "check" : "error"} size={14} className={t.ok ? "" : "text-danger"} />}
           <span className="truncate">{t.summary || t.name}</span>
         </li>
       ))}
     </ul>
   );
 }
+
+const Aside = ({ children }: { children: ReactNode }) => <p className="mt-1 text-xs text-muted">{children}</p>;
 
 /** "Run as task": hands the suggestion to the task agent. */
 function TaskCard({ task }: { task: ProposedTask }) {
@@ -153,25 +162,18 @@ function TaskCard({ task }: { task: ProposedTask }) {
     }
   };
   return (
-    <div className="mt-2 rounded-lg border border-accent/30 bg-accent/5 p-2.5">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-medium">
-        <ListChecks size={13} className="text-accent" /> Suggested task
-      </div>
-      <p className="select-text whitespace-pre-wrap text-[13px]">{task.prompt}</p>
-      {task.files.length > 0 && <p className="mt-1 truncate text-[11px] text-muted">Files: {task.files.join(", ")}</p>}
-      <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
-          disabled={state !== "idle"}
-          onClick={() => void run()}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-medium text-accent-ink hover:bg-accent-strong disabled:opacity-60"
-        >
-          {state === "starting" ? <Loader2 size={12} className="animate-spin" /> : state === "started" ? <Check size={12} /> : <Play size={12} />}
+    <section aria-label="Suggested task" className="mt-2.5 border-l-2 border-border-strong pl-3">
+      <p className="text-muted">Suggested task</p>
+      <p className="select-text whitespace-pre-wrap break-words">{task.prompt}</p>
+      {task.files.length > 0 && <p className="mt-0.5 truncate text-xs text-muted">Files: {task.files.join(", ")}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button disabled={state !== "idle"} onClick={() => void run()}>
+          {state === "starting" && <Loader2 size={14} className="animate-spin" />}
           {state === "started" ? "Started" : "Run as task"}
-        </button>
-        <span className="text-[11px] text-muted">Nothing changes until you review it.</span>
+        </Button>
+        <span className="text-xs text-muted">Nothing changes until you review it.</span>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -179,29 +181,29 @@ function AssistantMessage({ message, last }: { message: ChatMessage; last: boole
   const resendLast = useChat((s) => s.resendLast);
   const busy = useChat((s) => (s.current ? !!s.pending[s.current.id] : false));
   return (
-    <div className="mr-2">
+    <Block who="Texo">
       <ToolList tools={message.tools ?? []} />
       {message.text && <Markdown text={message.text} />}
       {message.notices?.map((n, i) => (
-        <p key={i} className="mt-1 text-[11px] text-muted">
-          {n}
-        </p>
+        <Aside key={i}>{n}</Aside>
       ))}
-      {message.stopped && <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted"><Square size={10} /> Stopped</p>}
+      {message.stopped && <Aside>Stopped</Aside>}
       {message.error && (
-        <div role="alert" className="mt-1.5 flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-2 text-[13px]">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-danger" />
-          <span className="flex-1">{message.error.message}</span>
-          {last && (
-            <button type="button" disabled={busy} onClick={() => void resendLast()} className="inline-flex shrink-0 items-center gap-1 text-accent hover:underline disabled:opacity-50">
-              <RotateCcw size={12} /> Try again
-            </button>
-          )}
+        <div role="alert" className="mt-1 flex items-start gap-2">
+          <Codicon name="error" className="mt-0.5 text-danger" />
+          <div className="min-w-0 flex-1">
+            <p className="break-words">{message.error.message}</p>
+            {last && (
+              <button type="button" disabled={busy} onClick={() => void resendLast()} className="text-link hover:underline disabled:opacity-50">
+                Try again
+              </button>
+            )}
+          </div>
         </div>
       )}
       {message.proposedTask && <TaskCard task={message.proposedTask} />}
-      {message.model && <p className="mt-1 text-[10px] text-muted/70">{message.model}</p>}
-    </div>
+      {message.model && <Aside>{message.model}</Aside>}
+    </Block>
   );
 }
 
@@ -210,22 +212,20 @@ function StreamingMessage({ pending }: { pending: PendingAnswer }) {
   // Rendering Markdown on every token is wasteful; let React skip frames under load.
   const text = useDeferredValue(a.text);
   return (
-    <div className="mr-2" aria-live="polite">
+    <Block who="Texo" aria-live="polite">
       <ToolList tools={a.tools} />
       {text ? (
         <Markdown text={text} streaming />
       ) : (
-        <p className="inline-flex items-center gap-1.5 text-[13px] text-muted">
-          <Loader2 size={13} className="animate-spin" /> {pending.stopping ? "Stopping…" : a.tools.some((t) => t.running) ? "Looking things up…" : "Thinking…"}
+        <p className="flex items-center gap-1.5 text-muted">
+          <Loader2 size={14} className="animate-spin" /> {pending.stopping ? "Stopping…" : a.tools.some((t) => t.running) ? "Looking things up…" : "Thinking…"}
         </p>
       )}
       {a.notices.map((n, i) => (
-        <p key={i} className="mt-1 text-[11px] text-muted">
-          {n}
-        </p>
+        <Aside key={i}>{n}</Aside>
       ))}
       {a.proposedTask && <TaskCard task={a.proposedTask} />}
-    </div>
+    </Block>
   );
 }
 
@@ -250,20 +250,17 @@ export function MessageList({ messages, pending }: { messages: ChatMessage[]; pe
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-[13px]"
+      className="min-h-0 flex-1 overflow-y-auto text-[13px]"
     >
-      {/* A readable column in a wide editor area. */}
-      <div className="mx-auto w-full max-w-3xl space-y-4">
-        {messages.map((m, i) =>
-          m.role === "user" ? <UserMessage key={m.id} message={m} /> : <AssistantMessage key={m.id} message={m} last={i === lastAssistant} />,
-        )}
-        {pending && (
-          <>
-            <UserMessage message={pending.user} sending />
-            <StreamingMessage pending={pending} />
-          </>
-        )}
-      </div>
+      {messages.map((m, i) =>
+        m.role === "user" ? <UserMessage key={m.id} message={m} /> : <AssistantMessage key={m.id} message={m} last={i === lastAssistant} />,
+      )}
+      {pending && (
+        <>
+          <UserMessage message={pending.user} sending />
+          <StreamingMessage pending={pending} />
+        </>
+      )}
     </div>
   );
 }

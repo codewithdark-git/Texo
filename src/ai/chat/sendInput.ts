@@ -1,7 +1,6 @@
 // What a composer hands to `useChat.send`: the words, the attachments that
 // have been read, the open file when it is included, unsaved buffers, and a
-// model picked for the chat. Used by the AI Chat bar under the editor (the
-// chat composer) and kept apart so the shape is tested on its own.
+// model picked for the chat. Used by the chat box and kept apart so the shape is tested on its own.
 
 import type { ChatAttachmentInput, ChatCurrentFile } from "../../lib/chatApi";
 import type { DraftAttachment, SendInput } from "./chatStore";
