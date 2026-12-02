@@ -2,7 +2,7 @@
 // with its details and a click to jump to the first finding.
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronRight, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, XCircle } from "../../components/icons";
 import { checklistSummary, sortChecks, type Check, type CheckStatus } from "../../lib/reviewApi";
 import { locationText } from "./reviewLogic";
 

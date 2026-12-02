@@ -3,7 +3,7 @@
 // save it as a profile, and start it in the background.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ListChecks, Loader2, Play, Save, Users } from "lucide-react";
+import { ListChecks, Loader2, Play, Save, Users } from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
 import { Choice, Toggle } from "../../components/settingsControls";
 import { errorText } from "../../lib/api";

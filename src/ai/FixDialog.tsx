@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AlertCircle, Check, CheckCircle2, Copy, Download, Loader2, RotateCcw, Settings, Sparkles, X } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Copy, Download, Loader2, RotateCcw, Settings, Sparkles, X } from "../components/icons";
 import { Button, Modal } from "../components/Dialog";
 import { parseHint } from "../editor/biblatexFix";
 import { aiApi, errorText } from "../lib/api";
@@ -424,7 +424,7 @@ function OutcomeView() {
         <p className="mt-1 text-muted">
           {canRetry(s)
             ? "Try again to ask the AI about what's left. It will see what was already changed."
-            : `Texo stopped after ${MAX_ROUNDS} rounds. Look at the remaining errors in the Issues panel.`}
+            : `Texo stopped after ${MAX_ROUNDS} rounds. Look at the remaining errors in the Problems panel.`}
         </p>
       </div>
     );

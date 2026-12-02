@@ -24,7 +24,7 @@ import {
   ThumbsUp,
   User,
   Wand2,
-} from "lucide-react";
+} from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
 import { api, errorText } from "../../lib/api";
 import { agentsApi, type AgentRun } from "../../lib/agentsApi";

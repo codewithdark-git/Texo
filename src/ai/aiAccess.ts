@@ -1,6 +1,7 @@
 // Whether the AI features can be used right now: AI turned on, a key for
 // the chosen provider, and that provider's privacy notice accepted. Shared by
-// the Chat and Agents tabs; re-checked when the Settings dialog closes.
+// the chat and the background tasks; checked again when a key is added or
+// removed, and when the Settings dialog closes.
 
 import { useCallback, useEffect, useState } from "react";
 import { aiApi, type AiProviderInfo } from "../lib/api";
@@ -14,10 +15,12 @@ export type Access =
   | { state: "notice"; provider: AiProviderInfo }
   | { state: "ready"; provider: AiProviderInfo };
 
-/** Whether the AI can be used now: AI on, a key for the provider, the privacy notice accepted. Re-checked when Settings closes. */
+/** Whether the AI can be used now: AI on, a key for the provider, the privacy notice accepted. */
 export function useAccess(): [Access, () => void] {
   const settings = useAiSettings((s) => s.settings);
   const dialog = useUi((s) => s.dialog);
+  // Settings is a tab beside the chat, so a key can come or go while this shows.
+  const keyChanges = useUi((s) => s.keyChanges);
   const [access, setAccess] = useState<Access>({ state: "loading" });
   const [tick, setTick] = useState(0);
 
@@ -48,7 +51,7 @@ export function useAccess(): [Access, () => void] {
     return () => {
       live = false;
     };
-  }, [dialog, settings.enabled, settings.provider, settings.noticeAccepted.join(","), tick]);
+  }, [dialog, keyChanges, settings.enabled, settings.provider, settings.noticeAccepted.join(","), tick]);
 
   // Stable, so effects that depend on it don't re-run (and re-check) every render (FE-3).
   const recheck = useCallback(() => setTick((t) => t + 1), []);

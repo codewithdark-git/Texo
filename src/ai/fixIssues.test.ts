@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import compilePanel from "../workspace/CompilePanel.tsx?raw";
+import problemsPanel from "../workspace/views/ProblemsPanel.tsx?raw";
 import type { RunStatus } from "../lib/agentsApi";
 import type { Phase } from "../lib/agentsApi";
 import { activeFixerRun, fixerProgress, fixIssuesLabel, fixIssuesState, NO_ERRORS, NOT_COMPILED, WAIT_FOR_COMPILE, type FixCompileStatus, type FixerRun } from "./fixIssues";
@@ -145,16 +145,17 @@ describe("ExplainIssueButton", () => {
   });
 });
 
-describe("CompilePanel's Issues area", () => {
+describe("the Problems panel", () => {
   it("uses the one Fix issues button instead of the two old ones", () => {
-    expect(compilePanel).toContain("<FixIssuesButton");
-    expect(compilePanel).not.toMatch(/<FixAllButton|<FixerAgentButton/);
+    expect(problemsPanel).toContain("<FixIssuesButton");
+    expect(problemsPanel).not.toMatch(/<FixAllButton|<FixerAgentButton/);
   });
 
-  it("still renders Explain & fix on every issue row", () => {
-    const row = compilePanel.slice(compilePanel.indexOf("function IssueRow"), compilePanel.indexOf("function IssueList"));
+  it("offers Explain & fix on every row, the problems by file and the ones that only follow from them", () => {
+    const row = problemsPanel.slice(problemsPanel.indexOf("function ProblemRow"), problemsPanel.indexOf("function FileGroup"));
     expect(row).toContain("<ExplainIssueButton issue={issue} />");
-    expect(compilePanel).toMatch(/main\.map\(\(issue, i\) => \(\s*<IssueRow/);
-    expect(compilePanel).toMatch(/consequences\.map\(\(issue, i\) => \(\s*<IssueRow/);
+    expect(problemsPanel).toMatch(/problemsByFile\(main\)\.map\(\(g\) => \(\s*<FileGroup/);
+    expect(problemsPanel).toMatch(/\{issues\.map\(\(issue, i\) => \(\s*<ProblemRow/);
+    expect(problemsPanel).toMatch(/consequences\.map\(\(issue, i\) => \(\s*<ProblemRow/);
   });
 });
