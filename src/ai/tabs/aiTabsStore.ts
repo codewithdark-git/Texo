@@ -1,14 +1,16 @@
-// The AI tabs in the editor's tab strip: Chat, Agents, Papers (the paper
-// library), and one tab per agent run. They sit after the file tabs; when one of them is active it takes the
-// editor area, and showing a file (a click on its tab, the file tree, Quick
+// The tabs in the editor's tab strip that aren't files: Chat, Agents, Papers
+// (the paper library), Settings, and one tab per agent run. They sit after the
+// file tabs; when one of them is active it takes the editor area, and showing a file (a click on its tab, the file tree, Quick
 // Open, a compile error) puts the file back in front. Open tabs and the
 // active one are remembered per project (localStorage), like file tabs.
 
 import { create } from "zustand";
+import { onShowSettingsTab } from "../../settings/settingsStore";
 import { useLayout } from "../../workspace/layoutStore";
 
-/** "chat", "agents", "papers", or "run:<run id>". */
-export type AiTabId = "chat" | "agents" | "papers" | `run:${string}`;
+const PLAIN_TABS = ["chat", "agents", "papers", "settings"] as const;
+/** One of the tabs there is one of, or "run:<run id>". */
+export type AiTabId = (typeof PLAIN_TABS)[number] | `run:${string}`;
 
 export interface AiTabsState {
   tabs: AiTabId[];
@@ -23,13 +25,13 @@ export const MAX_SAVED_TABS = 24;
 
 export const runTabId = (runId: string): AiTabId => `run:${runId}`;
 
-/** The run a tab shows, or null for Chat, Agents and Papers. */
+/** The run a tab shows, or null for the other tabs. */
 export function runIdOf(tab: AiTabId): string | null {
   return tab.startsWith("run:") ? tab.slice(4) : null;
 }
 
 export function isAiTabId(v: unknown): v is AiTabId {
-  return v === "chat" || v === "agents" || v === "papers" || (typeof v === "string" && /^run:\S{1,200}$/.test(v));
+  return typeof v === "string" && ((PLAIN_TABS as readonly string[]).includes(v) || /^run:\S{1,200}$/.test(v));
 }
 
 export const EMPTY_TABS: AiTabsState = { tabs: [], active: null };
@@ -235,7 +237,14 @@ export function openPapersTab() {
   useAiTabs.getState().open("papers");
 }
 
-/** A file asked to show (the file tree, Quick Open, search, a compile error, its tab) comes in front of any AI tab. */
+// Settings opens as a tab while a project's tabs are loaded.
+onShowSettingsTab(() => {
+  if (useAiTabs.getState().projectKey === null) return false;
+  useAiTabs.getState().open("settings");
+  return true;
+});
+
+/** A file asked to show (the file tree, the palette, search, a compile error, its tab) comes in front of any AI tab. */
 export function showFileInFront() {
   useAiTabs.getState().activate(null);
 }

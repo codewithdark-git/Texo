@@ -20,6 +20,8 @@ import {
 import { useLayout } from "../../workspace/layoutStore";
 import { useRunFocus } from "../agents/focusStore";
 import { useAiPanel } from "../panel/aiPanelStore";
+import { useUi } from "../../ui";
+import { useSettingsPlace } from "../../settings/settingsStore";
 import tabView from "./AiTabView.tsx?raw";
 
 const store = new Map<string, string>();
@@ -170,6 +172,56 @@ describe("the Papers tab", () => {
     expect(tabView).toMatch(/tab === "papers" \? \(\s*<PapersTab project=\{project\} \/>/);
     expect(tabView).toContain("<LibraryPanel project={project} />");
     expect(tabView).toMatch(/max-w-3xl/);
+  });
+});
+
+describe("the Settings tab", () => {
+  beforeEach(() => useUi.setState({ dialog: null }));
+
+  it("is a tab id of its own, named Settings, with no run", () => {
+    expect(isAiTabId("settings")).toBe(true);
+    expect(runIdOf("settings")).toBeNull();
+    expect(tabView).toContain('if (id === "settings") return "Settings";');
+    expect(tabView).toMatch(/tab === "settings" \? \(\s*<SettingsPage project=\{project\} \/>/);
+  });
+
+  it("opens from anywhere while a project is open, and takes the place of a dialog", () => {
+    tabs().load("p1");
+    useUi.setState({ dialog: "about" });
+    useUi.getState().openDialog("settings");
+    expect(tabs()).toMatchObject({ tabs: ["settings"], active: "settings" });
+    expect(useUi.getState().dialog).toBeNull();
+    tabs().open("chat");
+    useUi.getState().openSettings("models");
+    expect(tabs()).toMatchObject({ tabs: ["settings", "chat"], active: "settings" });
+    expect(useSettingsPlace.getState().section.all).toBe("models");
+  });
+
+  it("is a dialog on the projects list", () => {
+    useUi.getState().openSettings();
+    expect(useUi.getState().dialog).toBe("settings");
+    expect(tabs().tabs).toEqual([]);
+    useUi.getState().openDialog(null);
+    expect(useUi.getState().dialog).toBeNull();
+  });
+
+  it("is remembered per project, closes, and isn't closed with the runs", () => {
+    tabs().load("p1");
+    useUi.getState().openSettings();
+    tabs().reset();
+    tabs().load("p1");
+    expect(tabs()).toMatchObject({ tabs: ["settings"], active: "settings" });
+    tabs().pruneRuns(() => false);
+    expect(tabs().tabs).toEqual(["settings"]);
+    expect(tabs().close("settings", ["a.tex"])).toEqual({ kind: "file", path: "a.tex" });
+    expect(tabs().tabs).toEqual([]);
+  });
+
+  it("puts the editor side back when the PDF fills the window", () => {
+    tabs().load("p1");
+    useLayout.setState({ layout: "pdf" });
+    useUi.getState().openSettings();
+    expect(useLayout.getState().layout).toBe("split");
   });
 });
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DENSITY_KEY, finishText, justFinished, openRunTab, parseDensity, showFinished, useAiPanel } from "./aiPanelStore";
+import { DENSITY_KEY, finishText, justFinished, openRunTab, parseDensity, useAiPanel } from "./aiPanelStore";
 import { useAiTabs } from "../tabs/aiTabsStore";
-import { useLayout } from "../../workspace/layoutStore";
+import { DEFAULT_LAYOUT, useLayout } from "../../workspace/layoutStore";
 
 describe("finished runs", () => {
   it("counts only a working run that settles", () => {
@@ -23,7 +23,7 @@ describe("badge", () => {
   beforeEach(() => {
     useAiPanel.setState({ badge: 0, unseen: [], seen: {} });
     useAiTabs.getState().reset();
-    useLayout.setState({ layout: "split" });
+    useLayout.setState({ ...DEFAULT_LAYOUT, asked: null });
   });
 
   it("rises for background finishes and clears when the Agents tab comes forward", async () => {
@@ -56,9 +56,27 @@ describe("badge", () => {
     expect(useAiPanel.getState().badge).toBe(0);
   });
 
-  it("asks the Chat tab to open its list of chats", () => {
-    useAiPanel.getState().showChatList();
-    expect(useAiTabs.getState().active).toBe("chat");
+  it("clears when the side bar's task list comes on screen, and stays quiet while it is", () => {
+    const s = useAiPanel.getState();
+    s.noteRun({ id: "l", status: "running" });
+    s.noteRun({ id: "l", status: "done" });
+    useLayout.getState().showView("search");
+    expect(useAiPanel.getState().badge).toBe(1);
+    useLayout.getState().showView("tasks");
+    expect(useAiPanel.getState()).toMatchObject({ badge: 0, unseen: [] });
+    s.noteRun({ id: "m", status: "running" });
+    expect(s.noteRun({ id: "m", status: "done" })).toBe(false);
+    // Folded away, the list isn't seen.
+    useLayout.getState().toggleSidebar();
+    s.noteRun({ id: "n", status: "running" });
+    expect(s.noteRun({ id: "n", status: "failed" })).toBe(true);
+    useLayout.getState().toggleSidebar();
+    expect(useAiPanel.getState().badge).toBe(0);
+  });
+
+  it("asks the chat on screen for its list of chats without opening a tab", () => {
+    useAiPanel.getState().askForChatList();
+    expect(useAiTabs.getState().active).toBeNull();
     expect(useAiPanel.getState().chatListWanted).toBe(true);
     useAiPanel.setState({ chatListWanted: false });
   });
@@ -116,26 +134,6 @@ describe("badge", () => {
     openRunTab("d");
     expect(useAiPanel.getState().badge).toBe(0);
     expect(useAiTabs.getState().active).toBe("run:d");
-  });
-
-  it("the button opens the one finished run, or the Agents tab for several", async () => {
-    const s = useAiPanel.getState();
-    s.noteRun({ id: "e", status: "running" });
-    s.noteRun({ id: "e", status: "failed" });
-    showFinished();
-    expect(useAiTabs.getState().active).toBe("run:e");
-    expect(useAiPanel.getState().badge).toBe(0);
-    for (const id of ["f", "g"]) {
-      s.noteRun({ id, status: "running" });
-      s.noteRun({ id, status: "done" });
-    }
-    useAiTabs.getState().activate(null);
-    // Still in view: the run tab hides nothing, so move to a file first.
-    expect(useAiPanel.getState().badge).toBe(2);
-    showFinished();
-    await Promise.resolve();
-    expect(useAiTabs.getState().active).toBe("agents");
-    expect(useAiPanel.getState().badge).toBe(0);
   });
 
   it("rises while a tab is open but hidden behind the PDF", () => {
