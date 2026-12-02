@@ -5,22 +5,20 @@ import type { DraftAttachment, SendInput } from "../chat/chatStore";
 import { buildSendInput } from "../chat/sendInput";
 import {
   alreadyAttached,
-  COMPOSER_SHORTCUT,
   composerKey,
   attachableFiles,
   includedFile,
   includeLabel,
-  isComposerShortcut,
   modalOpen,
   MONACO_RESERVED,
   placeholderFor,
   selectionName,
   sendFromBar,
-  shortcutOf,
   suggestFiles,
   type BarChatState,
   type EditorContext,
 } from "./composerLogic";
+import { KEYS } from "../../commands/shortcuts";
 
 // The editor modules load Monaco, which needs a browser; the bar only needs these few calls.
 vi.mock("../../workspace/store", () => ({ useWorkspace: (pick: (s: unknown) => unknown) => pick({ active: null, views: {}, files: [] }) }));
@@ -30,6 +28,7 @@ vi.mock("./barActions", () => ({ attachProjectFile: async () => {}, clearAttachm
 vi.mock("../chat/Composer", () => ({ ModelPicker: () => null }));
 
 import { ComposerBarFor } from "./AiComposerBar";
+import { changeDraft, draftOf, useComposerDraft } from "./draftStore";
 
 describe("buildSendInput", () => {
   /** What Composer.submit built inline before the helper existed. */
@@ -127,10 +126,10 @@ describe("include", () => {
   });
 
   it("says what the message is about", () => {
-    expect(placeholderFor(withSel, true)).toBe("AI Chat: ask about the selection…");
-    expect(placeholderFor(noSel, true)).toBe("AI Chat: ask about main.tex…");
-    expect(placeholderFor(noSel, false)).toBe("AI Chat: ask about your project…");
-    expect(placeholderFor(none, true)).toBe("AI Chat: ask about your project…");
+    expect(placeholderFor(withSel, true)).toBe("Ask about the selection");
+    expect(placeholderFor(noSel, true)).toBe("Ask about main.tex");
+    expect(placeholderFor(noSel, false)).toBe("Ask about your project");
+    expect(placeholderFor(none, true)).toBe("Ask about your project");
   });
 
   it("names a one-line selection", () => {
@@ -187,28 +186,20 @@ describe("keys", () => {
   });
 
   it("uses a shortcut the code editor leaves free", () => {
-    expect(MONACO_RESERVED).not.toContain(COMPOSER_SHORTCUT);
+    expect(MONACO_RESERVED).not.toContain(KEYS["chat.focus"].toLowerCase());
     expect(MONACO_RESERVED).toContain("ctrl+shift+l");
     expect(new Set(MONACO_RESERVED).size).toBe(MONACO_RESERVED.length);
     for (const k of MONACO_RESERVED) expect(k).toBe(k.toLowerCase());
-  });
-
-  it("reads Ctrl+J and nothing else as the shortcut", () => {
-    expect(shortcutOf({ key: "J", ctrlKey: true, shiftKey: true })).toBe("ctrl+shift+j");
-    expect(isComposerShortcut({ key: "j", ctrlKey: true })).toBe(true);
-    expect(isComposerShortcut({ key: "J", ctrlKey: true, shiftKey: true })).toBe(false);
-    expect(isComposerShortcut({ key: "j", ctrlKey: true, altKey: true })).toBe(false);
-    expect(isComposerShortcut({ key: "j" })).toBe(false);
   });
 });
 
 describe("AiComposerBar markup", () => {
   const provider = { id: "openai", label: "OpenAI" } as never;
 
-  it("shows the Set up AI line when AI is off or has no key", () => {
+  it("leads to Settings when AI is off or has no key", () => {
     for (const access of [{ state: "off" as const }, { state: "noKey" as const, provider }]) {
       const html = renderToStaticMarkup(createElement(ComposerBarFor, { access, project: "p" }));
-      expect(html).toContain("Set up AI in Settings");
+      expect(html).toContain("Set up chat in Settings");
       expect(html).not.toContain("<textarea");
     }
   });
@@ -217,18 +208,27 @@ describe("AiComposerBar markup", () => {
     expect(renderToStaticMarkup(createElement(ComposerBarFor, { access: { state: "loading" }, project: "p" }))).toBe("");
   });
 
-  it("shows the one-line bar when ready", () => {
+  it("shows the box when ready", () => {
     const html = renderToStaticMarkup(createElement(ComposerBarFor, { access: { state: "ready", provider }, project: "p" }));
     expect(html).toContain("<textarea");
-    expect(html).toContain('aria-label="Message to AI Chat"');
-    expect(html).toContain("AI Chat: ask about your project…");
+    expect(html).toContain('aria-label="Message"');
+    expect(html).toContain("Ask about your project");
     expect(html).toContain("Ctrl+J");
     expect(html).toContain('aria-label="Send"');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain("texo-collapse");
     expect(html).toContain("Include current file");
     expect(html).toContain('aria-pressed="false"');
-    expect(html).not.toContain("Set up AI");
+    expect(html).not.toContain("Set up chat");
+  });
+});
+
+describe("the chat box's draft", () => {
+  it("is kept per project, apart from the box", () => {
+    changeDraft("p1", () => ({ text: "half a thought" }));
+    changeDraft("p1", (now) => ({ text: `${now.text}, and more` }));
+    const { drafts } = useComposerDraft.getState();
+    expect(draftOf(drafts, "p1")).toEqual({ text: "half a thought, and more", agent: null });
+    expect(draftOf(drafts, "p2").text).toBe("");
   });
 });
 

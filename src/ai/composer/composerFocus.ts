@@ -1,7 +1,7 @@
-// How the rest of the app puts focus (and sometimes words) in the AI Chat bar.
+// How the rest of the app puts focus (and sometimes words) in the chat box.
 // A request waits here until a bar takes it, so it works even when the bar is
-// not on screen yet: the Chat tab opening, the layout switching from "PDF
-// only", or the privacy note still waiting to be read.
+// not on screen yet: the chat opening, or the privacy note still waiting to be
+// read.
 
 import { create } from "zustand";
 
@@ -18,7 +18,7 @@ interface ComposerRequest {
 
 export const useComposerRequest = create<ComposerRequest>(() => ({ seq: 0, focus: false, text: null, notice: false }));
 
-/** Puts focus in the AI Chat bar, now or once it shows. With `text`, the bar's words become `text`. */
+/** Puts focus in the chat box, now or once it shows. With `text`, the bar's words become `text`. */
 export function focusComposer(text?: string): void {
   useComposerRequest.setState((s) => ({ seq: s.seq + 1, focus: true, text: text ?? s.text }));
 }
@@ -53,30 +53,4 @@ export function takeNoticeRequest(): boolean {
   const { notice } = useComposerRequest.getState();
   if (notice) useComposerRequest.setState({ notice: false });
   return notice;
-}
-
-/** How many bars (or setup lines) listen for Ctrl+J right now. */
-let mounted = 0;
-
-/** Counts a bar that listens for Ctrl+J; returns its removal. */
-export function registerComposer(): () => void {
-  mounted += 1;
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    mounted -= 1;
-  };
-}
-
-export function composersMounted(): number {
-  return mounted;
-}
-
-/**
- * Whether Ctrl+J has to bring the bar back itself: no bar is listening
- * because the layout is "PDF only" (the bar lives under the editor).
- */
-export function shortcutNeedsEditor(e: { shortcut: boolean; defaultPrevented: boolean; modal: boolean; mounted: number; layout: string }): boolean {
-  return e.shortcut && !e.defaultPrevented && !e.modal && e.mounted === 0 && e.layout === "pdf";
 }

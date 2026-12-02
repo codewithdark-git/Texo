@@ -1,4 +1,4 @@
-// The agents the AI Chat bar can start, kept apart from React so the rules
+// The agents the chat box can start, kept apart from React so the rules
 // are tested: the list (the built-ins and the user's own profiles), each
 // one's "/slug", the "/" menu as you type, and what Enter does in agent
 // mode: start the run straight away, or open the agent's setup dialog when

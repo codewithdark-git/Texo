@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  composersMounted,
   focusComposer,
   focusNotice,
   queueComposerText,
-  registerComposer,
-  shortcutNeedsEditor,
   takeComposerRequest,
   takeNoticeRequest,
   useComposerRequest,
@@ -37,30 +34,5 @@ describe("asking the bar for focus", () => {
     focusNotice();
     expect(takeNoticeRequest()).toBe(true);
     expect(takeNoticeRequest()).toBe(false);
-  });
-});
-
-describe("Ctrl+J with no bar on screen", () => {
-  const base = { shortcut: true, defaultPrevented: false, modal: false, mounted: 0, layout: "pdf" };
-
-  it("brings the editor side back in the PDF only layout", () => {
-    expect(shortcutNeedsEditor(base)).toBe(true);
-  });
-
-  it("leaves it to a bar that shows, an open dialog, or other keys", () => {
-    expect(shortcutNeedsEditor({ ...base, mounted: 1 })).toBe(false);
-    expect(shortcutNeedsEditor({ ...base, modal: true })).toBe(false);
-    expect(shortcutNeedsEditor({ ...base, defaultPrevented: true })).toBe(false);
-    expect(shortcutNeedsEditor({ ...base, shortcut: false })).toBe(false);
-    expect(shortcutNeedsEditor({ ...base, layout: "split" })).toBe(false);
-  });
-
-  it("counts the bars listening, once each", () => {
-    const before = composersMounted();
-    const off = registerComposer();
-    expect(composersMounted()).toBe(before + 1);
-    off();
-    off();
-    expect(composersMounted()).toBe(before);
   });
 });

@@ -1,4 +1,4 @@
-// Starting an agent from the AI Chat bar: what opens, and what stays in front.
+// Starting an agent from the chat box: what opens, and what stays in front.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => new Promise(() => {})) }));

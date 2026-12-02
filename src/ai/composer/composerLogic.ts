@@ -1,4 +1,4 @@
-// The AI Chat bar's rules, kept apart from React so they can be tested:
+// The chat box's rules, kept apart from React so they can be tested:
 // what "Include <file>" sends, which project files can be attached, what a
 // key press does, and the shortcut that focuses the bar (one the code editor
 // doesn't use).
@@ -61,9 +61,9 @@ export function includedFile(on: boolean, ctx: EditorContext): ChatCurrentFile |
 
 /** The bar's grey hint text: about the selection, the open file when it is included, or the project. */
 export function placeholderFor(ctx: Pick<EditorContext, "file" | "selection">, include: boolean): string {
-  if (include && ctx.file && ctx.selection) return "AI Chat: ask about the selection…";
-  if (include && ctx.file) return `AI Chat: ask about ${fileName(ctx.file)}…`;
-  return "AI Chat: ask about your project…";
+  if (include && ctx.file && ctx.selection) return "Ask about the selection";
+  if (include && ctx.file) return `Ask about ${fileName(ctx.file)}`;
+  return "Ask about your project";
 }
 
 const ATTACHABLE = /\.(tex|ltx|bib|sty|cls|bst|txt|md|markdown|csv|tsv|json|ya?ml|xml|svg|log|py|r|m|png|jpe?g|gif|webp|bmp|pdf)$/i;
@@ -109,21 +109,10 @@ export function composerKey(e: KeyLike): "send" | "newline" | "blur" | null {
   return null;
 }
 
-/** A shortcut written as "ctrl+shift+k": modifiers in this order, then the key, lower case. */
-export function shortcutOf(e: KeyLike): string {
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push("ctrl");
-  if (e.shiftKey) parts.push("shift");
-  if (e.altKey) parts.push("alt");
-  if (e.metaKey) parts.push("meta");
-  parts.push(e.key.toLowerCase());
-  return parts.join("+");
-}
-
 /**
  * The Ctrl shortcuts the code editor (Monaco) binds by default on Windows and
  * Linux, plus the ones Texo adds to it. The bar's shortcut must not be one of
- * them, or it would steal an editing key.
+ * them, or it would take an editing key.
  */
 export const MONACO_RESERVED: readonly string[] = [
   "ctrl+a", "ctrl+c", "ctrl+x", "ctrl+v", "ctrl+z", "ctrl+y", "ctrl+shift+z",
@@ -137,16 +126,7 @@ export const MONACO_RESERVED: readonly string[] = [
   "ctrl+s", "ctrl+alt+j",
 ];
 
-/** Focuses the AI Chat bar from anywhere in the workspace. */
-export const COMPOSER_SHORTCUT = "ctrl+j";
-export const COMPOSER_SHORTCUT_LABEL = "Ctrl+J";
-
-/** Whether a key press is the bar's shortcut. */
-export function isComposerShortcut(e: KeyLike): boolean {
-  return shortcutOf(e) === COMPOSER_SHORTCUT;
-}
-
-/** Whether a modal dialog is open, so Ctrl+J leaves its focus trap alone. */
+/** Whether a modal dialog is open, so shortcuts leave its focus trap alone. */
 export function modalOpen(doc: Pick<Document, "querySelector"> | undefined = typeof document === "undefined" ? undefined : document): boolean {
   return !!doc?.querySelector('[aria-modal="true"]');
 }

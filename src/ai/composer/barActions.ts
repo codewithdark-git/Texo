@@ -1,4 +1,4 @@
-// What the AI Chat bar does outside itself: starting an agent through the
+// What the chat box does outside itself: starting an agent through the
 // same calls the Agents tab uses (startRun, its dialogs), bringing the run's
 // tab into view, listing the custom agents, and attaching a project file.
 
