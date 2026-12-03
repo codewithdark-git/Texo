@@ -1,4 +1,4 @@
-// Fuzzy file matching for Quick Open: the query's characters must appear in
+// Fuzzy file matching for the palette: the query's characters must appear in
 // order; matches at the start of the file name, after a separator, or in a
 // run score higher.
 
