@@ -1,21 +1,22 @@
-// The editor's tab strip: the open files, then the AI tabs (Chat, Agents,
-// Papers, one per agent run), all in one tablist. A click (or Enter) shows a tab; the
-// arrow keys, Home and End move between them; middle-click or × closes one.
-// The Code/Visual toggle sits at the end while a file is in front.
-import { useRef, type KeyboardEvent, type MouseEvent } from "react";
-import { X } from "lucide-react";
+// The editor's tab strip: the open files, then the tabs that aren't files
+// (Chat, Settings, Papers, a background task), all in one tablist. A click (or
+// Enter) shows a tab; the arrow keys, Home and End move between them;
+// middle-click, Delete or the cross closes one.
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
+import { FileIcon, X } from "../components/icons";
 import { nextIndex } from "../components/ui/Tabs";
 import { AI_TAB_PANEL_ID, AiTabLabel, aiTabDomId, aiTabLabel, closeAiTab } from "../ai/tabs/AiTabView";
 import { stripTabs, useAiTabs, type AiTabId, type StripTab } from "../ai/tabs/aiTabsStore";
 import { useRuns } from "../ai/agents/runsStore";
-import { ModeToggle } from "./ModeToggle";
 import { baseName } from "./paths";
 import { holdTabFocus, releaseTabFocus } from "./tabFocus";
 import { useWorkspace } from "./store";
 
 const TAB =
-  "group flex max-w-56 shrink-0 cursor-default items-center gap-1.5 border-r border-border pr-1.5 pl-3 text-[13px] outline-none transition-colors duration-[var(--dur-1)] focus-visible:bg-surface-2 focus-visible:text-text";
-const tabTone = (selected: boolean) => (selected ? "bg-bg text-text shadow-[inset_0_2px_0_var(--accent)]" : "text-muted hover:text-text");
+  "group relative flex max-w-56 shrink-0 cursor-default items-center gap-1.5 border-r border-border pr-1.5 pl-2.5 text-[13px] hover:text-text";
+/** The tab in front runs into the editor below it; the others sit on the strip's bottom line. */
+const tabTone = (selected: boolean) =>
+  selected ? "bg-bg text-strong shadow-[inset_0_1px_0_var(--accent)]" : "text-muted shadow-[inset_0_-1px_0_var(--border)]";
 const fileTabId = (i: number) => `editor-tab-file-${i}`;
 
 /**
@@ -39,13 +40,13 @@ export function TabBar() {
   const list = useRef<HTMLDivElement>(null);
   const all = stripTabs(tabs, aiTabs);
 
-  // With no tabs at all, a slim bar still holds the Code/Visual toggle (it hides itself when there is nothing to switch).
-  if (all.length === 0)
-    return (
-      <div className="flex h-7 shrink-0 items-center justify-end border-b border-border bg-surface/60 empty:hidden">
-        <ModeToggle />
-      </div>
-    );
+  // The tab in front is always in view, however many there are.
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, aiActive, all.length]);
+
+  // Empty, it still lines up with the PDF's strip beside it.
+  if (all.length === 0) return <div className="h-[35px] shrink-0 border-b border-border bg-surface" />;
 
   // Show the folder too when two open files share a name.
   const names = tabs.map(baseName);
@@ -96,22 +97,25 @@ export function TabBar() {
         e.stopPropagation();
         close(t);
       }}
-      className="relative flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-2"
+      className="relative flex size-5 shrink-0 items-center justify-center rounded-[3px] hover:bg-surface-2"
     >
       {dirty ? (
         <>
-          <span className="size-2 rounded-full bg-text/70 group-hover:hidden" />
-          <X size={13} className="hidden group-hover:block" />
+          <span className="size-2 rounded-full bg-current group-hover:hidden" />
+          <X size={16} className="hidden group-hover:block" />
         </>
       ) : (
-        <X size={13} className={sel ? "" : "invisible group-hover:visible group-focus-visible:visible"} />
+        <X size={16} className={sel ? "" : "invisible group-hover:visible group-focus-visible:visible"} />
       )}
     </button>
   );
 
   return (
-    <div className="flex h-9 shrink-0 border-b border-border bg-surface/60">
-      <div ref={list} role="tablist" aria-label="Open tabs" data-editor-tabs="" onKeyDown={onKeyDown} className="flex min-w-0 flex-1 overflow-x-auto">
+    <div className="flex h-[35px] shrink-0 bg-surface shadow-[inset_0_-1px_0_var(--border)]">
+      <div ref={list} role="tablist" aria-label="Open tabs" data-editor-tabs="" onKeyDown={onKeyDown} onWheel={(e) => {
+          // No room for a scrollbar here: the wheel moves the strip sideways.
+          if (!e.shiftKey && e.deltaY) e.currentTarget.scrollLeft += e.deltaY;
+        }} className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
         {all.map((t, i) => {
           const sel = isSelected(t);
           const common = {
@@ -128,6 +132,7 @@ export function TabBar() {
             const fi = tabs.indexOf(t.path);
             return (
               <div key={`f:${t.path}`} id={fileTabId(fi)} title={t.path} {...common} className={`${TAB} ${tabTone(sel)}`}>
+                <FileIcon path={t.path} />
                 <span className="truncate">{label(t.path, fi)}</span>
                 {closeButton(baseName(t.path), t, status[t.path]?.dirty, sel)}
               </div>
@@ -141,7 +146,7 @@ export function TabBar() {
               title={name}
               aria-controls={sel ? AI_TAB_PANEL_ID : undefined}
               {...common}
-              className={`texo-fade-in ${TAB} ${tabTone(sel)} [animation-duration:var(--dur-1)]!`}
+              className={`${TAB} ${tabTone(sel)}`}
             >
               <AiTabLabel id={t.id} />
               {closeButton(name, t, false, sel)}
@@ -149,7 +154,6 @@ export function TabBar() {
           );
         })}
       </div>
-      {!aiActive && <ModeToggle />}
     </div>
   );
 }
