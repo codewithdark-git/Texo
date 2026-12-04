@@ -116,16 +116,71 @@ pub fn write(root: &Path, rel: &str, content: &str) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
+    put(&path, content.as_bytes())
+}
+
+fn put(path: &Path, content: &[u8]) -> AppResult<()> {
     let tmp = path.with_file_name(format!(
         ".{}.texo-tmp",
         path.file_name().unwrap_or_default().to_string_lossy()
     ));
     fs::write(&tmp, content)?;
-    if let Err(err) = fs::rename(&tmp, &path) {
+    if let Err(err) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
         return Err(err.into());
     }
     Ok(())
+}
+
+/// How [`replace`] went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Replaced {
+    Written,
+    /// The file holds something else by now, or is gone.
+    Changed,
+    /// Not UTF-8 text: writing it back would change its encoding.
+    NotText,
+}
+
+/// Writes `content` only if the file still holds `expected` ("Replace in all
+/// files", for files that aren't open). Stricter than [`write`], since the
+/// user hasn't seen the file in an editor: a link that leads out of the
+/// project is refused, and the file's encoding and byte order mark stay.
+pub fn replace(root: &Path, rel: &str, expected: &str, content: &str) -> AppResult<Replaced> {
+    if content.len() as u64 > MAX_TEXT_BYTES {
+        return Err(AppError::msg("Files larger than 5 MiB can't be saved from the editor."));
+    }
+    let path = resolve(root, rel)?;
+    let real = match fs::canonicalize(&path) {
+        Ok(p) => p,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Replaced::Changed),
+        Err(e) => return Err(e.into()),
+    };
+    let real_root = fs::canonicalize(root)?;
+    // As Windows names it, so a short name or a link can't reach .texo either.
+    let inside = real.strip_prefix(&real_root).ok().and_then(|p| p.components().next()).is_some_and(
+        |first| !matches!(first, Component::Normal(name) if name.eq_ignore_ascii_case(META_DIR)),
+    );
+    if !inside || fs::symlink_metadata(&path)?.file_type().is_symlink() {
+        return Err(AppError::msg("That file is a link to another place, so Texo won't change it."));
+    }
+    let bytes = fs::read(&path)?;
+    if bytes.contains(&0) {
+        return Ok(Replaced::NotText);
+    }
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return Ok(Replaced::NotText);
+    };
+    let (mark, text) = match text.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", text),
+    };
+    if text != expected {
+        return Ok(Replaced::Changed);
+    }
+    put(&path, format!("{mark}{content}").as_bytes())?;
+    Ok(Replaced::Written)
 }
 
 pub fn create_file(root: &Path, rel: &str) -> AppResult<()> {
@@ -268,6 +323,59 @@ mod tests {
         assert!(matches!(read(dir.path(), "bom.tex").unwrap(), FileContent::Text { content } if content == "x"));
         // No temp file is left behind.
         assert_eq!(fs::read_dir(dir.path().join("a")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn replace_writes_only_what_the_search_saw() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("proj");
+        fs::create_dir_all(root.join(".texo")).unwrap();
+        let file = |name: &str| root.join(name);
+        fs::write(file("a.tex"), "one\r\ntwo").unwrap();
+        assert_eq!(replace(&root, "a.tex", "one\r\ntwo", "1\r\ntwo").unwrap(), Replaced::Written);
+        assert_eq!(fs::read(file("a.tex")).unwrap(), b"1\r\ntwo");
+        // Changed, or gone, since the search.
+        assert_eq!(replace(&root, "a.tex", "one\r\ntwo", "x").unwrap(), Replaced::Changed);
+        assert_eq!(fs::read(file("a.tex")).unwrap(), b"1\r\ntwo");
+        assert_eq!(replace(&root, "gone.tex", "a", "b").unwrap(), Replaced::Changed);
+        assert!(!file("gone.tex").exists());
+        // Other encodings and binary files stay as they are; a byte order mark is kept.
+        fs::write(file("old.tex"), [b'c', b'a', b'f', 0xE9]).unwrap();
+        assert_eq!(replace(&root, "old.tex", "café", "cafe").unwrap(), Replaced::NotText);
+        fs::write(file("bin.tex"), b"a\0b").unwrap();
+        assert_eq!(replace(&root, "bin.tex", "a\0b", "c").unwrap(), Replaced::NotText);
+        fs::write(file("bom.tex"), "\u{feff}x").unwrap();
+        assert_eq!(replace(&root, "bom.tex", "x", "y").unwrap(), Replaced::Written);
+        assert_eq!(fs::read_to_string(file("bom.tex")).unwrap(), "\u{feff}y");
+        // No temporary file is left behind.
+        assert!(fs::read_dir(&root).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().contains("texo-tmp")));
+    }
+
+    #[test]
+    fn replace_stays_in_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("proj");
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(root.join(".texo")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("a.tex"), "x").unwrap();
+        fs::write(root.join(".texo/notes.md"), "x").unwrap();
+        assert!(replace(&root, "../outside/a.tex", "x", "y").is_err());
+        assert!(replace(&root, ".texo/notes.md", "x", "y").is_err());
+        // A linked folder: a junction on Windows (no special rights needed).
+        #[cfg(windows)]
+        let linked = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(root.join("linked"))
+            .arg(&outside)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, root.join("linked")).is_ok();
+        assert!(linked, "the test couldn't make a link");
+        assert!(replace(&root, "linked/a.tex", "x", "y").is_err());
+        assert_eq!(fs::read_to_string(outside.join("a.tex")).unwrap(), "x");
+        assert_eq!(fs::read_to_string(root.join(".texo/notes.md")).unwrap(), "x");
     }
 
     #[test]
