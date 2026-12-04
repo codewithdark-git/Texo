@@ -37,7 +37,7 @@ import {
   TextQuote,
   Underline,
   Undo2,
-} from "lucide-react";
+} from "../../components/icons";
 import { cssColor, schema, SIZE_SCALE, type Align, type MarkName } from "../core";
 import {
   alignAt,

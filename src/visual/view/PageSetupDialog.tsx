@@ -5,7 +5,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { create } from "zustand";
-import { ChevronDown, ChevronRight, Code2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Code2 } from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
 import {
   FONTS,

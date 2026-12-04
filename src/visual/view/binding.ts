@@ -70,7 +70,7 @@ const SEL_MAP_MAX = 1000;
 const TOAST_EVERY_MS = 3000;
 
 export const REFUSED_MESSAGE =
-  "Visual mode can't make that change safely here. Switch to Code (Ctrl+Shift+E) to edit this part.";
+  "Visual mode can't make that change safely here. Switch to Code (Ctrl+Shift+Y) to edit this part.";
 
 /** Transaction meta: always start a new undo step for this edit. */
 export const NEW_UNDO_STEP = "texo.newUndoStep";

@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from "react";
 import { create } from "zustand";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
 import { tabular, type TabularOp } from "../core";
 

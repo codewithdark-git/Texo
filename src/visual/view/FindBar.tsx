@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "../../components/icons";
 import type { EditorView } from "prosemirror-view";
 import { replaceAll, replaceCurrent, setQuery, step, type FindState } from "./find";
 
