@@ -44,7 +44,7 @@ impl Events for TauriEvents {
     }
 }
 
-/// Reads Settings > AI (provider, key, model), the web settings and the
+/// Reads Settings > Models and keys (provider, key, model), the web settings and the
 /// compiler settings for a run.
 pub struct TauriEnv(pub AppHandle);
 
@@ -61,8 +61,8 @@ impl EnvSource for TauriEnv {
             let ai = app.state::<AiState>();
             let settings = ai.settings();
             let opts = &request.options;
-            // The default models for this kind's role (Settings ▸ AI ▸
-            // Agents, else the spec's NVIDIA / Claude defaults), resolved
+            // The default models for this kind's role (Settings > Chat
+            // and agents, else the spec's NVIDIA / Claude defaults), resolved
             // against the provider's live model list, with the user's own
             // pick as the last fallback.
             let defaults = match app.path().app_config_dir() {
@@ -163,6 +163,23 @@ pub async fn agent_get(state: Shared<'_>, rt: State<'_, AgentRuntime>, project: 
 #[tauri::command]
 pub async fn agent_cancel(rt: State<'_, AgentRuntime>, run_id: String) -> AppResult<bool> {
     Ok(rt.cancel(&run_id))
+}
+
+/// The runs of every project that would stop if Texo closed now.
+#[tauri::command]
+pub async fn agent_active(rt: State<'_, AgentRuntime>) -> AppResult<Vec<RunSummary>> {
+    Ok(rt.active())
+}
+
+/// How long closing waits for stopped runs to save what they did.
+const STOP_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Stops the runs of one project, or (without `project`) of all of them.
+/// Returns how many didn't end in time.
+#[tauri::command]
+pub async fn agent_stop_all(state: Shared<'_>, rt: State<'_, AgentRuntime>, project: Option<String>) -> AppResult<usize> {
+    let dir = project.map(|p| project_dir(&state, &p)).transpose()?;
+    Ok(rt.stop_all(dir.as_deref(), STOP_PATIENCE).await)
 }
 
 /// Answers a run waiting in `awaiting_input` (e.g. an approved plan).

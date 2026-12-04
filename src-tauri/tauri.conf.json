@@ -28,6 +28,10 @@
     "active": true,
     "targets": ["nsis"],
     "externalBin": ["binaries/tectonic"],
+    "resources": {
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../LICENSE": "LICENSE"
+    },
     "category": "Productivity",
     "icon": [
       "icons/32x32.png",

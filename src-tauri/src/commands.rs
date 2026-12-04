@@ -234,6 +234,23 @@ pub async fn write_file(
     Ok(())
 }
 
+/// Writes a file only if it still holds `expected` (see [`fsops::replace`]).
+#[tauri::command]
+pub async fn replace_file(
+    state: Shared<'_>,
+    path: String,
+    file: String,
+    expected: String,
+    content: String,
+) -> AppResult<fsops::Replaced> {
+    let dir = known_project(&lock(&state), &path)?.0;
+    let done = fsops::replace(&dir, &file, &expected, &content)?;
+    if done == fsops::Replaced::Written {
+        crate::history::auto::note_save(&dir);
+    }
+    Ok(done)
+}
+
 #[tauri::command]
 pub async fn create_file(state: Shared<'_>, path: String, file: String) -> AppResult<()> {
     let dir = known_project(&lock(&state), &path)?.0;

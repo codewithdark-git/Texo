@@ -52,7 +52,7 @@ pub trait EnvSource: Send + Sync {
 struct Inner {
     live: Mutex<HashMap<String, Arc<RunShared>>>,
     sem: Arc<Semaphore>,
-    /// The current number of slots (Settings > AI > Agents, 1-5).
+    /// The current number of slots (Settings > Chat and agents, 1-5).
     limit: Mutex<usize>,
     events: Arc<dyn Events>,
     env: Arc<dyn EnvSource>,
@@ -213,6 +213,34 @@ impl AgentRuntime {
                 true
             }
             None => false,
+        }
+    }
+
+    /// The runs that are queued, working or waiting for the user now, in
+    /// every project, oldest first.
+    pub fn active(&self) -> Vec<RunSummary> {
+        let live: Vec<_> = lock(&self.inner.live).values().cloned().collect();
+        let mut runs: Vec<_> = live.iter().map(|sh| sh.snapshot().summary()).filter(|r| r.status.is_active()).collect();
+        runs.sort_by(|a, b| a.started_at.cmp(&b.started_at).then_with(|| a.id.cmp(&b.id)));
+        runs
+    }
+
+    /// Stops every run (of one project, or all) and waits until each has
+    /// written down how it ended, at most `patience`. Returns how many
+    /// hadn't by then; those show as interrupted the next time they are listed.
+    pub async fn stop_all(&self, root: Option<&Path>, patience: Duration) -> usize {
+        let ours = |sh: &RunShared| root.is_none_or(|r| project::same_path(r, &sh.root));
+        let live: Vec<_> = lock(&self.inner.live).values().filter(|sh| ours(sh)).cloned().collect();
+        for sh in &live {
+            sh.cancel.cancel();
+        }
+        let until = std::time::Instant::now() + patience;
+        loop {
+            let left = live.iter().filter(|sh| self.live(&sh.id).is_some()).count();
+            if left == 0 || std::time::Instant::now() >= until {
+                return left;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
         }
     }
 

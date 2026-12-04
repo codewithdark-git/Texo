@@ -288,6 +288,37 @@ fn cancel_stops_a_working_run_and_a_queued_one() {
     assert!(!rt.cancel(&ids[0]), "no longer running");
 }
 
+#[test]
+fn closing_knows_every_projects_runs_and_stops_them() {
+    let ((_a, one), (_b, two)) = (project(), project());
+    let server = MockServer::start((0..5).map(|_| text("late").delay(8000)).collect());
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    assert!(rt.active().is_empty());
+    let a = rt.start(one.clone(), "one".into(), request("plain", "Task A")).unwrap().id;
+    let b = rt.start(two.clone(), "two".into(), request("plain", "Task B")).unwrap().id;
+    for (root, id) in [(&one, &a), (&two, &b)] {
+        wait(&rt, root, id, |r| r.status == RunStatus::Running);
+    }
+    let mut projects: Vec<String> = rt.active().into_iter().map(|r| r.project).collect();
+    projects.sort();
+    assert_eq!(projects, ["one", "two"]);
+
+    // Closing one project leaves the other's run alone.
+    let t = Instant::now();
+    let left = tauri::async_runtime::block_on(rt.stop_all(Some(&one), Duration::from_secs(5)));
+    assert_eq!(left, 0);
+    assert!(t.elapsed() < Duration::from_secs(5));
+    // Its journal already says how it ended, so nothing is lost if Texo exits now.
+    let run = super::journal::load(&one, &a).unwrap();
+    assert_eq!(run.status, RunStatus::Cancelled);
+    assert_eq!(rt.active().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), [b.as_str()]);
+
+    // Closing Texo stops the rest.
+    assert_eq!(tauri::async_runtime::block_on(rt.stop_all(None, Duration::from_secs(5))), 0);
+    assert_eq!(super::journal::load(&two, &b).unwrap().status, RunStatus::Cancelled);
+    assert!(rt.active().is_empty());
+}
+
 /// A kind that plans, pauses for the user, then runs two sub-runs at once.
 struct Paused;
 
