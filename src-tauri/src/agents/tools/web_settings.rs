@@ -1,4 +1,4 @@
-//! Settings > AI > Web: the optional keys (OpenAlex, Semantic Scholar,
+//! Settings > Papers and web: the optional keys (OpenAlex, Semantic Scholar,
 //! Tavily, Brave), the SearXNG address, which web search to use, an optional
 //! contact e-mail for Crossref's polite pool, and which paper sources the
 //! paper search may ask.

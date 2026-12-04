@@ -1,4 +1,4 @@
-//! Small commands behind Settings ▸ AI ▸ Agents and the Review view.
+//! Small commands behind Settings > Chat and agents and the Review view.
 //!
 //! - `agent_kind_tools`: the tools each agent kind can use (the profile
 //!   editor's "Tools" checkboxes).

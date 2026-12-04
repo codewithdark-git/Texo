@@ -595,7 +595,7 @@ async fn s2_get(ctx: &NetCtx, url: reqwest::Url) -> AiResult<Value> {
     let mut req = client.get(url).header(ACCEPT, "application/json");
     if let Some(k) = &ctx.s2_key {
         let mut v = HeaderValue::from_str(k.expose())
-            .map_err(|_| AiError::new(Kind::BadKey, "The saved key can't be used. Replace it in Settings > AI > Web."))?;
+            .map_err(|_| AiError::new(Kind::BadKey, "The saved key can't be used. Replace it in Settings > Papers and web."))?;
         v.set_sensitive(true);
         req = req.header("x-api-key", v);
     }
