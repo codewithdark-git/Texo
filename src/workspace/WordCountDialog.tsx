@@ -1,7 +1,7 @@
 // The detailed word count, opened from the status bar: the whole document
 // (the main file and everything it includes) or just the open file.
 import { useEffect, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy } from "../components/icons";
 import { Button, Modal } from "../components/Dialog";
 import { api } from "../lib/api";
 import {

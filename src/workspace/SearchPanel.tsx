@@ -1,15 +1,16 @@
-// The sidebar's Search panel (Ctrl+Shift+F): finds text across the
-// project's text files. Open files are searched as they are in the editor,
+// Search (Ctrl+Shift+F): finds text across the project's text files. Open files are searched as they are in the editor,
 // so unsaved edits count; everything else is read from disk.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { CaseSensitive, ChevronDown, ChevronRight, Loader2, RefreshCw, Regex, WholeWord } from "lucide-react";
+import { Codicon, FileIcon, Loader2, type CodiconName } from "../components/icons";
+import { inputClass } from "../components/ui/Input";
 import { api, type FileEntry } from "../lib/api";
 import { isHiddenPath } from "../lib/hiddenFiles";
 import { revealSource } from "./EditorPane";
 import { baseName, parentDir } from "./paths";
 import { MAX_HITS, compileQuery, searchFiles, type SearchOptions, type SearchResult } from "./searchCore";
 import { getModel, useWorkspace } from "./store";
+import { IconButton, ViewHeader, noteClass, rowClass } from "./views/ViewHeader";
 
 const TEXT_FILE = /\.(tex|ltx|sty|cls|bib|md|markdown|txt|bbx|cbx)$/i;
 const MAX_SIZE = 2 * 1024 * 1024;
@@ -39,7 +40,7 @@ async function textOf(project: string, path: string): Promise<string | null> {
   }
 }
 
-function OptionToggle({ label, on, onClick, children }: { label: string; on: boolean; onClick: () => void; children: ReactNode }) {
+function OptionToggle({ label, icon, on, onClick }: { label: string; icon: CodiconName; on: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -47,9 +48,9 @@ function OptionToggle({ label, on, onClick, children }: { label: string; on: boo
       title={label}
       aria-pressed={on}
       onClick={onClick}
-      className={`rounded p-0.5 ${on ? "bg-accent/20 text-accent" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+      className={`grid size-5 shrink-0 place-items-center rounded-[3px] ${on ? "bg-selected text-selected-ink" : "text-muted hover:bg-surface-2 hover:text-text"}`}
     >
-      {children}
+      <Codicon name={icon} />
     </button>
   );
 }
@@ -120,78 +121,71 @@ export function SearchPanel({ focusKey }: { focusKey: number }) {
       return next;
     });
 
+  const allOpen = result?.files.some((f) => !collapsed.has(f.path)) ?? true;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-0.5 px-3 pt-2 pb-1">
-        <span className="flex-1 text-xs font-medium tracking-wide text-muted uppercase">Search</span>
-        {busy && <Loader2 size={13} className="animate-spin text-muted" aria-label="Searching" />}
-        <button
-          type="button"
-          aria-label="Search again"
-          title="Search again"
-          onClick={() => setRerun((n) => n + 1)}
-          className="rounded p-1 text-muted hover:bg-surface-2 hover:text-text"
-        >
-          <RefreshCw size={14} />
-        </button>
-      </div>
-      <div className="px-2 pb-2">
-        <div
-          className={`flex items-center gap-0.5 rounded-md border bg-bg pr-1 ${error ? "border-danger" : "border-border focus-within:border-accent"}`}
-        >
+      <ViewHeader
+        title="Search"
+        actions={
+          <>
+            {busy && <Loader2 size={14} className="mr-1 animate-spin text-muted" aria-label="Searching" />}
+            <IconButton label="Search again" icon="refresh" onClick={() => setRerun((n) => n + 1)} />
+            <IconButton
+              label={allOpen ? "Collapse all results" : "Expand all results"}
+              icon={allOpen ? "collapse-all" : "expand-all"}
+              disabled={!result?.files.length}
+              onClick={() => setCollapsed(allOpen ? new Set(result?.files.map((f) => f.path)) : new Set())}
+            />
+          </>
+        }
+      />
+      <div className="shrink-0 px-2 pb-1.5 pl-5">
+        <div className="relative">
           <input
             ref={input}
             value={query}
-            placeholder="Search in project"
+            placeholder="Search"
             aria-label="Search in project"
+            aria-invalid={error ? true : undefined}
             spellCheck={false}
             onChange={(e) => useSearchState.setState({ query: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && setRerun((n) => n + 1)}
-            className="h-7 min-w-0 flex-1 bg-transparent px-2 text-[13px] outline-none"
+            className={`${inputClass} pr-[70px]`}
           />
-          <OptionToggle label="Match case" on={options.caseSensitive} onClick={() => setOption("caseSensitive")}>
-            <CaseSensitive size={15} />
-          </OptionToggle>
-          <OptionToggle label="Match whole word" on={options.wholeWord} onClick={() => setOption("wholeWord")}>
-            <WholeWord size={15} />
-          </OptionToggle>
-          <OptionToggle label="Use regular expression" on={options.regex} onClick={() => setOption("regex")}>
-            <Regex size={15} />
-          </OptionToggle>
+          <div className="absolute inset-y-0 right-[3px] flex items-center gap-0.5">
+            <OptionToggle label="Match case" icon="case-sensitive" on={options.caseSensitive} onClick={() => setOption("caseSensitive")} />
+            <OptionToggle label="Match whole word" icon="whole-word" on={options.wholeWord} onClick={() => setOption("wholeWord")} />
+            <OptionToggle label="Use regular expression" icon="regex" on={options.regex} onClick={() => setOption("regex")} />
+          </div>
         </div>
         {error && (
-          <p role="alert" className="mt-1 px-1 text-xs text-danger">
+          <p role="alert" className="mt-1 text-xs text-danger">
             {error}
           </p>
         )}
         {result && !error && (
-          <p className="mt-1 px-1 text-xs text-muted">
+          <p role="status" className="mt-1.5 text-[13px] text-muted">
             {result.total === 0
               ? "No results."
               : `${result.total.toLocaleString()} result${result.total === 1 ? "" : "s"} in ${result.files.length.toLocaleString()} file${result.files.length === 1 ? "" : "s"}`}
           </p>
         )}
-        {result?.capped && (
-          <p className="mt-1 px-1 text-xs text-amber-400">Showing the first {MAX_HITS.toLocaleString()} results. Refine the search to see the rest.</p>
-        )}
+        {result?.capped && <p className="mt-1 text-xs text-muted">Showing the first {MAX_HITS.toLocaleString()} results. Refine the search to see the rest.</p>}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-1.5 pb-4">
+      <div className="min-h-0 flex-1 overflow-auto pb-[22px]">
         {result?.files.map((file) => {
           const open = !collapsed.has(file.path);
           const dir = parentDir(file.path);
           return (
             <div key={file.path}>
-              <button
-                type="button"
-                onClick={() => toggleFile(file.path)}
-                title={file.path}
-                className="flex w-full items-center gap-1 rounded-md py-[3px] pr-2 pl-1 text-left text-[13px] hover:bg-surface-2"
-              >
-                <span className="shrink-0 text-muted">{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
-                <span className="truncate font-medium">{baseName(file.path)}</span>
-                {dir && <span className="truncate text-xs text-muted">{dir}</span>}
-                <span className="ml-auto shrink-0 rounded-full bg-surface-2 px-1.5 text-[10px] text-muted">{file.hits.length}</span>
+              <button type="button" aria-expanded={open} onClick={() => toggleFile(file.path)} title={file.path} className={`gap-1 pr-2 pl-1 ${rowClass}`}>
+                <Codicon name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
+                <FileIcon path={file.path} />
+                <span className="truncate pl-0.5">{baseName(file.path)}</span>
+                {dir && <span className="truncate pl-1 text-xs text-muted">{dir}</span>}
+                <span className="ml-auto shrink-0 pl-2 text-xs text-muted tabular-nums">{file.hits.length}</span>
               </button>
               {open &&
                 file.hits.map((hit, i) => (
@@ -200,22 +194,19 @@ export function SearchPanel({ focusKey }: { focusKey: number }) {
                     type="button"
                     onClick={() => void revealSource(file.path, hit.line)}
                     title={`Line ${hit.line}, column ${hit.column}`}
-                    className="flex w-full items-baseline gap-2 rounded-md py-[3px] pr-2 pl-6 text-left text-[12px] hover:bg-surface-2"
+                    className={`pr-2 pl-[42px] ${rowClass}`}
                   >
-                    <span className="min-w-0 flex-1 truncate font-mono text-text/85">
+                    <span className="min-w-0 flex-1 truncate">
                       {hit.preview.slice(0, hit.start)}
-                      <mark className="rounded-sm bg-accent/30 text-text">{hit.preview.slice(hit.start, hit.end)}</mark>
+                      <mark className="bg-warning/35 text-text">{hit.preview.slice(hit.start, hit.end)}</mark>
                       {hit.preview.slice(hit.end)}
-                    </span>
-                    <span className="shrink-0 text-[10px] text-muted">
-                      {hit.line}:{hit.column}
                     </span>
                   </button>
                 ))}
             </div>
           );
         })}
-        {!query && <p className="px-3 py-2 text-sm text-muted">Search the text of every .tex, .bib and .md file in the project.</p>}
+        {!query && <p className={noteClass}>Finds text in every .tex, .bib and .md file of the project.</p>}
       </div>
     </div>
   );

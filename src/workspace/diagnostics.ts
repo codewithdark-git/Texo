@@ -1,4 +1,4 @@
-// Pure helpers for the Issues panel's fatal-error diagnostics: the backend
+// Pure helpers for the Problems panel's fatal-error diagnostics: the backend
 // (texlog::diagnose) puts the error that stopped TeX first and flags the
 // citations/references that are only undefined because of it. The panel
 // shows those flagged ones in a collapsed group under the real problems.

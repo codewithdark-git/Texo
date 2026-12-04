@@ -1,5 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, CheckCircle2, FolderCog, Library, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FolderCog, Library, Loader2, RefreshCw } from "./icons";
 import { useApp } from "../store";
 import { AppMenu } from "./AppMenu";
 import { SupportButton } from "./SupportDialog";

@@ -22,7 +22,7 @@ import {
   Search,
   Trash2,
   X,
-} from "lucide-react";
+} from "./icons";
 import { api, errorText, type ProjectSummary, type Template } from "../lib/api";
 import { isMissing } from "../lib/openProject";
 import { TEMPLATES, TemplateThumb } from "../lib/templates";

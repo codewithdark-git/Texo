@@ -1,4 +1,4 @@
-// Which project files the file tree, Quick Open and search leave out by
+// Which project files the file tree, the palette and search leave out by
 // default: dotfiles, LaTeX build artifacts, Texo's temporary files and the
 // clutter operating systems leave behind. Settings > Files can show them.
 import { useSyncExternalStore } from "react";

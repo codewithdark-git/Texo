@@ -1,7 +1,7 @@
 // The template gallery behind "New project…" (the New button, Ctrl+N on the
 // dashboard, the empty dashboard's cards, and the app menu).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check } from "lucide-react";
+import { Check } from "./icons";
 import type { Template } from "../lib/api";
 import { uniqueName } from "../lib/projects";
 import {

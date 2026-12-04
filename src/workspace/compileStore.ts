@@ -72,7 +72,7 @@ function markersFor(issues: Issue[], path: string, model: monaco.editor.ITextMod
     if (i.file !== path || !i.line) continue;
     const line = Math.min(i.line, model.getLineCount());
     // A short span on the line (the cite key, the bad command), never the
-    // whole wrapped paragraph; layout boxes get none and stay in the Issues panel.
+    // whole wrapped paragraph; layout boxes get none and stay in the Problems panel.
     const span = markerSpan(i, model.getLineContent(line));
     if (!span) continue;
     markers.push({

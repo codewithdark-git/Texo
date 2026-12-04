@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FilePlus2, Heart, Info, Keyboard, Monitor, Moon, Settings2, Sun } from "lucide-react";
+import { FilePlus2, Heart, Info, Keyboard, Monitor, Moon, Settings2, Sun } from "./icons";
 import { getThemePref, onThemeChange, setThemePref, type ThemePref } from "../lib/theme";
 import { useUi } from "../ui";
 import { Menu, type MenuItem } from "./Menu";

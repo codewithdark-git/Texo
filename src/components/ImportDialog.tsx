@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, FileArchive, Loader2 } from "lucide-react";
+import { AlertTriangle, FileArchive, Loader2 } from "./icons";
 import { api, errorText, IMPORT_PROGRESS_EVENT, type ArchivePreview, type ImportProgress } from "../lib/api";
 import { uniqueName } from "../lib/projects";
 import { useApp } from "../store";

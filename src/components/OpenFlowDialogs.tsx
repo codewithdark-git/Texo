@@ -4,7 +4,7 @@
 // list?). Rendered once at the app level, over the dashboard or workspace.
 import { useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { FileText, Star } from "lucide-react";
+import { FileText, Star } from "./icons";
 import { api, errorText } from "../lib/api";
 import { describeCandidate, lastKnownPlace } from "../lib/openProject";
 import { useApp, type OpenPrompt } from "../store";
