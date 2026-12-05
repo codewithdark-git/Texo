@@ -93,7 +93,8 @@ describe("toAiError", () => {
     expect(toAiError({ kind: "rateLimited", message: "Wait.", retryAfterSecs: 7 }).retryAfter).toBe(7);
     expect(toAiError({ kind: "noticeRequired", message: "x" }).kind).toBe("noticeRequired");
     expect(toAiError({ kind: "truncated", message: "x" }).kind).toBe("badAnswer");
-    expect(toAiError({ code: "no_key" }).message).toMatch(/Settings > AI/);
+    expect(toAiError({ code: "no_key" }).message).toContain("Settings > Models and keys");
+    expect(toAiError({ kind: "disabled" }).message).toContain("Settings > Chat and agents");
   });
 
   it("guesses from plain strings", () => {
