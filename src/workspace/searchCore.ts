@@ -17,6 +17,12 @@ export interface SearchHit {
   /** Where the match sits in `preview`. */
   start: number;
   end: number;
+  /** Where the match starts in the file's text. */
+  offset: number;
+  /** What matched, and the groups of a regular expression. */
+  text: string;
+  groups: (string | undefined)[];
+  names?: Record<string, string | undefined>;
 }
 
 export interface FileHits {
@@ -34,7 +40,7 @@ export interface SearchResult {
 export const MAX_HITS = 2000;
 
 /** How much of the line before a match the preview keeps. */
-const LEAD = 40;
+const LEAD = 26;
 const PREVIEW_MAX = 160;
 
 function escapeRegex(text: string): string {
@@ -78,7 +84,7 @@ function preview(line: string, start: number, end: number): Pick<SearchHit, "pre
 export function searchText(text: string, re: RegExp, limit = MAX_HITS): SearchHit[] {
   const hits: SearchHit[] = [];
   const lines = text.split("\n");
-  for (let i = 0; i < lines.length && hits.length < limit; i++) {
+  for (let i = 0, lineStart = 0; i < lines.length && hits.length < limit; lineStart += lines[i].length + 1, i++) {
     const line = lines[i].endsWith("\r") ? lines[i].slice(0, -1) : lines[i];
     re.lastIndex = 0;
     let m: RegExpExecArray | null;
@@ -88,7 +94,15 @@ export function searchText(text: string, re: RegExp, limit = MAX_HITS): SearchHi
         if (re.lastIndex > line.length) break;
         continue;
       }
-      hits.push({ line: i + 1, column: m.index + 1, ...preview(line, m.index, m.index + m[0].length) });
+      hits.push({
+        line: i + 1,
+        column: m.index + 1,
+        ...preview(line, m.index, m.index + m[0].length),
+        offset: lineStart + m.index,
+        text: m[0],
+        groups: m.slice(1),
+        ...(m.groups ? { names: { ...m.groups } } : {}),
+      });
     }
   }
   return hits;
