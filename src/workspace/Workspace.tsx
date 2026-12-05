@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openWantedTask } from "../ai/panel/openTask";
+import { mayClose, saveWith } from "../closing/closeGuard";
 import { PromptDialog } from "../components/Dialog";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Codicon } from "../components/icons";
 import { SHOW_PDF_EVENT, type ProjectSummary } from "../lib/api";
 import { useApp } from "../store";
@@ -10,8 +13,9 @@ import { commandForKey, registerCommands, runCommand } from "../commands/registr
 import { useCompile } from "./compileStore";
 import { baseName } from "./paths";
 import { FixDialog } from "../ai/FixDialog";
-import { useRunWatcher } from "../ai/panel/runWatcher";
+import { useFix } from "../ai/fixStore";
 import { AgentDialogs } from "../ai/agents/AgentsTab";
+import { useAgentDialog } from "../ai/agents/dialogStore";
 import { listenChatEvents } from "../ai/chat/chatStore";
 import { AiTabView, aiTabLabel, useAiTabsSync } from "../ai/tabs/AiTabView";
 import { runIdOf, useAiTabs } from "../ai/tabs/aiTabsStore";
@@ -23,7 +27,7 @@ import { useHistory } from "../history/historyStore";
 import { ActivityBar } from "./ActivityBar";
 import { BottomPanel } from "./BottomPanel";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { workspaceCommands } from "./commands";
+import { VIEW_TITLES, workspaceCommands } from "./commands";
 import { EditorPane } from "./EditorPane";
 import {
   ACTIVITY_BAR_WIDTH,
@@ -46,6 +50,7 @@ import {
 } from "./layoutStore";
 import { Palette } from "./Palette";
 import { usePalette } from "./paletteStore";
+import { showReplace } from "./searchState";
 import { Splitter } from "./Splitter";
 import { StatusBar } from "./StatusBar";
 import { useWorkspace } from "./store";
@@ -61,6 +66,9 @@ import { SearchView } from "./views/SearchView";
 import { useTaskCounts } from "./views/taskList";
 import { TasksView } from "./views/TasksView";
 import { IconButton } from "./views/ViewHeader";
+
+// Everything is saved before the project or the window closes (see closeGuard.ts).
+saveWith({ save: (patience) => useWorkspace.getState().saveBeforeClose(patience), discard: () => useWorkspace.getState().discardUnsaved() });
 
 /** The window's size, kept up to date. */
 function useWindowSize(): { width: number; height: number } {
@@ -111,8 +119,11 @@ export function Workspace({ project }: { project: ProjectSummary }) {
   if (columns.chat > 0) chatBuilt.current = true;
 
   const close = async () => {
+    // Unsaved files and tasks at work are asked about first.
+    if (!(await mayClose(project.path))) return;
     useCompile.getState().reset();
-    await useWorkspace.getState().teardown();
+    // A backend that doesn't answer must not keep the project open.
+    await Promise.race([useWorkspace.getState().teardown(), new Promise((r) => setTimeout(r, 5000))]);
     void useApp.getState().refresh().catch(() => {});
     useApp.getState().open(null);
   };
@@ -139,8 +150,11 @@ export function Workspace({ project }: { project: ProjectSummary }) {
   useAiTabsSync(project.id, project.path, ready);
   // Chat answers are heard whatever shows.
   useEffect(() => listenChatEvents(), []);
-  useRunWatcher(project.path);
   useCompileOutcome();
+  // A task asked for from outside (a notification) opens once the tabs are back.
+  useEffect(() => {
+    if (ready) openWantedTask(project.path);
+  }, [ready, project.path]);
 
   // History status for the status bar and the History view; new versions
   // appear after saves (30 s idle), compiles and AI runs, so check now and then.
@@ -186,11 +200,15 @@ export function Workspace({ project }: { project: ProjectSummary }) {
           closeProject: close,
           newFile: () => setNewFile(true),
           focusView: (view) => (view === "search" ? setSearchFocus((n) => n + 1) : focusInView(view)),
+          replaceInFiles: () => {
+            showReplace();
+            setSearchFocus((n) => n + 1);
+          },
         }),
       ),
-    // `close` reads only stores.
+    // `close` reads only stores and the project's folder.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [project.path],
   );
   useEffect(() => () => usePalette.getState().close(), []);
 
@@ -209,14 +227,6 @@ export function Workspace({ project }: { project: ProjectSummary }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  // Save everything before the window closes.
-  useEffect(() => {
-    const pending = getCurrentWindow().onCloseRequested(async () => {
-      await useWorkspace.getState().saveAll();
-    });
-    return () => void pending.then((off) => off());
   }, []);
 
   // Dropping files from File Explorer copies them into the folder under the pointer.
@@ -274,9 +284,17 @@ export function Workspace({ project }: { project: ProjectSummary }) {
 
   return (
     <div className="flex h-full flex-col">
-      {palette && <Palette />}
-      <FixDialog />
-      <AgentDialogs project={project.path} />
+      {palette && (
+        <ErrorBoundary part="The command palette" as="dialog" other={{ label: "Close", run: () => usePalette.getState().close() }}>
+          <Palette />
+        </ErrorBoundary>
+      )}
+      <ErrorBoundary part="This dialog" as="dialog" other={{ label: "Close", run: () => useFix.getState().close() }}>
+        <FixDialog />
+      </ErrorBoundary>
+      <ErrorBoundary part="This dialog" as="dialog" other={{ label: "Close", run: () => useAgentDialog.getState().open(null) }}>
+        <AgentDialogs project={project.path} />
+      </ErrorBoundary>
       {newFile && (
         <PromptDialog
           title="New file"
@@ -290,7 +308,9 @@ export function Workspace({ project }: { project: ProjectSummary }) {
           }}
         />
       )}
-      <TitleBar name={projectName} onBack={() => void close()} sidebar={columns.sidebar > 0} panel={layout.panelOpen} chat={columns.chat > 0} />
+      <ErrorBoundary part="The title bar" as="bar">
+        <TitleBar name={projectName} onBack={() => void close()} sidebar={columns.sidebar > 0} panel={layout.panelOpen} chat={columns.chat > 0} />
+      </ErrorBoundary>
 
       {ws.error && (
         <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-border bg-surface py-1 pr-2 pl-3 text-[13px]">
@@ -301,12 +321,14 @@ export function Workspace({ project }: { project: ProjectSummary }) {
       )}
 
       <div className="relative flex min-h-0 flex-1">
-        <ActivityBar shown={columns.sidebar > 0 ? layout.view : null} onView={layout.clickView} tasks={tasks.running + tasks.needsYou + tasks.unseen} />
+        <ErrorBoundary part="The activity bar" as="bar">
+          <ActivityBar shown={columns.sidebar > 0 ? layout.view : null} onView={layout.clickView} tasks={tasks.running + tasks.needsYou + tasks.unseen} />
+        </ErrorBoundary>
 
         <div data-part="sidebar" style={{ width: columns.sidebar }} className={columns.sidebar > 0 ? "min-h-0 shrink-0 border-r border-border bg-surface" : "hidden"}>
           {[...visited.current].map((view) => (
             <div key={view} data-view={view} className={view === layout.view ? "h-full" : "hidden"}>
-              {views[view]}
+              <ErrorBoundary part={VIEW_TITLES[view]}>{views[view]}</ErrorBoundary>
             </div>
           ))}
         </div>
@@ -314,17 +336,27 @@ export function Workspace({ project }: { project: ProjectSummary }) {
         <div className="relative flex min-w-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1">
             <main aria-label="Editor" style={{ width: columns.editor }} className={columns.editor > 0 ? "flex min-h-0 min-w-0 flex-col" : "hidden"}>
-              <TabBar />
+              <ErrorBoundary part="The tab bar" as="bar">
+                <TabBar />
+              </ErrorBoundary>
               {/* The editor stays mounted (cursor, scroll, undo) while another tab takes its place, and in "PDF only". */}
               <div className={aiTab ? "hidden" : "contents"}>
-                <Breadcrumbs />
-                <EditorPane />
+                <ErrorBoundary part="The editor">
+                  <Breadcrumbs />
+                  <EditorPane />
+                </ErrorBoundary>
               </div>
-              {aiTab && <AiTabView project={project.path} tab={aiTab} />}
+              {aiTab && (
+                <ErrorBoundary key={aiTab} part="This tab">
+                  <AiTabView project={project.path} tab={aiTab} />
+                </ErrorBoundary>
+              )}
             </main>
             {columns.pdf > 0 && (
               <div style={{ width: columns.pdf }} className={`flex min-h-0 min-w-0 ${columns.editor > 0 ? "border-l border-border" : ""}`}>
-                <PdfGroup project={project.path} onClose={columns.editor > 0 ? () => layout.setLayout("code") : undefined} />
+                <ErrorBoundary part="The PDF">
+                  <PdfGroup project={project.path} onClose={columns.editor > 0 ? () => layout.setLayout("code") : undefined} />
+                </ErrorBoundary>
               </div>
             )}
             {columns.editor > 0 && columns.pdf > 0 && (
@@ -353,14 +385,18 @@ export function Workspace({ project }: { project: ProjectSummary }) {
                 onReset={() => set().setPanelHeight(PANEL_DEFAULT)}
                 style={{ top: 0 }}
               />
-              <BottomPanel project={project.path} tab={layout.panelTab} onTab={layout.openPanel} onClose={() => runCommand("view.togglePanel")} />
+              <ErrorBoundary part="The panel">
+                <BottomPanel project={project.path} tab={layout.panelTab} onTab={layout.openPanel} onClose={() => runCommand("view.togglePanel")} />
+              </ErrorBoundary>
             </div>
           )}
         </div>
 
         {chatBuilt.current && (
           <div data-part="chat" style={{ width: columns.chat }} className={columns.chat > 0 ? "min-h-0 shrink-0 border-l border-border bg-surface" : "hidden"}>
-            <ChatSideBar project={project.path} />
+            <ErrorBoundary part="The chat">
+              <ChatSideBar project={project.path} />
+            </ErrorBoundary>
           </div>
         )}
 
@@ -391,7 +427,9 @@ export function Workspace({ project }: { project: ProjectSummary }) {
         )}
       </div>
 
-      <StatusBar project={project.path} />
+      <ErrorBoundary part="The status bar" as="bar">
+        <StatusBar project={project.path} />
+      </ErrorBoundary>
     </div>
   );
 }

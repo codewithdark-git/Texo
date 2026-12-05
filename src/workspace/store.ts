@@ -15,6 +15,8 @@ import { languageFor, monaco } from "../editor/monaco";
 import { baseName, isWithin, joinPath, parentDir, rebase } from "./paths";
 import { toast, trashName } from "../ui";
 import { getEditorPrefs } from "../lib/editorPrefs";
+import { replaceFile } from "../lib/taskApi";
+import { applyEdits, minimalEdit, type ReplaceOutcome, type TextEdit } from "./replaceCore";
 import { setTextMacros } from "../visual/view/macroText";
 
 const AUTOSAVE_MS = 800;
@@ -49,6 +51,12 @@ export interface FileStatus {
   conflict: boolean;
 }
 
+/** A file whose edits aren't on disk, and why. */
+export interface UnsavedFile {
+  path: string;
+  reason: string;
+}
+
 interface WorkspaceStore {
   project: ProjectSummary | null;
   files: FileEntry[];
@@ -70,6 +78,12 @@ interface WorkspaceStore {
   closeTab: (path: string) => Promise<void>;
   save: (path: string) => Promise<void>;
   saveAll: () => Promise<void>;
+  /** Saves everything before closing; resolves, within `patience` ms, with the files that still aren't saved. */
+  saveBeforeClose: (patience?: number) => Promise<UnsavedFile[]>;
+  /** The user gave up what couldn't be saved: the project closes without it. */
+  discardUnsaved: () => void;
+  /** Changes a file if it still holds `expected`: an open one in its editor, another one on disk. */
+  replaceText: (path: string, expected: string, edits: TextEdit[]) => Promise<ReplaceOutcome>;
   resolveConflict: (path: string, keep: "mine" | "disk") => Promise<void>;
   createFile: (dir: string, name: string) => Promise<void>;
   createFolder: (dir: string, name: string) => Promise<void>;
@@ -92,6 +106,18 @@ const models = new Map<string, monaco.editor.ITextModel>();
 const savedVersion = new Map<string, number>();
 const lastWritten = new Map<string, string>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Set for the next close: what isn't saved is given up. */
+let discarding = false;
+/** Why a file's last save failed. */
+const saveErrors = new Map<string, string>();
+/**
+ * Text that couldn't be saved when its project closed without anyone being
+ * asked (a part of the window crashed), per project folder. It comes back when
+ * the project opens again.
+ */
+const leftover = new Map<string, Map<string, { text: string; conflict: boolean }>>();
+/** How the message about a failed save starts. */
+const notSaved = (path: string) => `${path} couldn't be saved.`;
 let unlisten: UnlistenFn | null = null;
 let symbolsTimer: ReturnType<typeof setTimeout> | undefined;
 let filesTimer: ReturnType<typeof setTimeout> | undefined;
@@ -175,12 +201,18 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
   /** Saves and releases the open project (shared by init and teardown). */
   async function closeProject() {
-    if (!get().project) return;
+    const { project } = get();
+    if (!project) return;
     clearTimeout(sessionTimer);
     // Only a fully opened project has a session worth saving.
     if (sessionReady) saveSession();
     sessionReady = false;
-    await get().saveAll();
+    if (discarding) discarding = false;
+    else {
+      await get().saveAll();
+      const unsaved = [...models].filter(([p]) => isDirty(p));
+      if (unsaved.length) leftover.set(project.path, new Map(unsaved.map(([p, m]) => [p, { text: m.getValue(), conflict: !!get().status[p]?.conflict }])));
+    }
     unlisten?.();
     unlisten = null;
     await api.unwatchProject().catch(() => {});
@@ -250,27 +282,30 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     models.delete(path);
     savedVersion.delete(path);
     lastWritten.delete(path);
+    saveErrors.delete(path);
     disposeListeners.forEach((fn) => fn(path));
+  }
+
+  function editModel(model: monaco.editor.ITextModel, edits: TextEdit[]) {
+    const ops = edits.map(({ start, end, text }) => {
+      const from = model.getPositionAt(start);
+      const to = model.getPositionAt(end);
+      return { range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }, text };
+    });
+    model.pushEditOperations([], ops, () => null);
+  }
+
+  /** Replaces only the part that differs, so Visual mode and decorations stay put and an unchanged file makes no edit at all. */
+  function setModelText(model: monaco.editor.ITextModel, text: string) {
+    const edit = minimalEdit(model.getValue(), text);
+    if (edit) editModel(model, [edit]);
   }
 
   /** Replaces the editor text with the disk version, keeping undo history. */
   function applyDiskVersion(path: string, text: string) {
     const model = models.get(path);
     if (!model) return;
-    // Replace only the part that differs, so Visual mode and decorations stay
-    // put and an unchanged file makes no edit at all.
-    const old = model.getValue();
-    if (old !== text) {
-      const max = Math.min(old.length, text.length);
-      let start = 0;
-      while (start < max && old.charCodeAt(start) === text.charCodeAt(start)) start++;
-      let tail = 0;
-      while (tail < max - start && old.charCodeAt(old.length - 1 - tail) === text.charCodeAt(text.length - 1 - tail)) tail++;
-      const from = model.getPositionAt(start);
-      const to = model.getPositionAt(old.length - tail);
-      const range = { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column };
-      model.pushEditOperations([], [{ range, text: text.slice(start, text.length - tail) }], () => null);
-    }
+    setModelText(model, text);
     savedVersion.set(path, model.getAlternativeVersionId());
     // The editor now shows the disk text, not our last write: a later change
     // back to that write must still reload (DS-1).
@@ -291,6 +326,26 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         // Completions just stay as they were.
       }
     }, 400);
+  }
+
+  /** Brings back text that couldn't be saved when this project last closed by itself. */
+  async function restoreLeftover(project: string) {
+    const kept = leftover.get(project);
+    leftover.delete(project);
+    for (const [path, { text, conflict }] of kept ?? []) {
+      await get().openFile(path);
+      const model = models.get(path);
+      if (model) setModelText(model, text);
+      else {
+        // The file is gone from the disk: what was typed is all there is.
+        createModel(path, text, true);
+        set((s) => ({ views: { ...s.views, [path]: { kind: "text" } } }));
+      }
+      if (conflict && isDirty(path)) {
+        clearTimeout(saveTimers.get(path));
+        setStatus(path, { conflict: true });
+      }
+    }
   }
 
   function dropTabs(remove: (path: string) => boolean) {
@@ -399,6 +454,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       const active = session?.active;
       if (active && reopen.includes(active)) await get().openFile(active);
+      if (stale()) return;
+      await restoreLeftover(project.path);
       if (!stale()) sessionReady = true;
     },
 
@@ -458,11 +515,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         lastWritten.set(path, text);
         await api.writeFile(projectPath(), path, text);
         savedVersion.set(path, version);
+        // The message about it, if still up, isn't true any more.
+        if (get().error?.startsWith(notSaved(path))) set({ error: null });
+        saveErrors.delete(path);
         setStatus(path, { dirty: isDirty(path), conflict: false });
         if (isSymbolSource(path)) scheduleSymbols();
         afterChange?.(path);
       } catch (err) {
-        fail(err);
+        saveErrors.set(path, errorText(err));
+        set({ error: `${notSaved(path)} ${errorText(err)}` });
       } finally {
         set((s) => ({ saving: s.saving - 1 }));
       }
@@ -471,6 +532,56 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     saveAll: async () => {
       const dirty = [...models.keys()].filter((p) => isDirty(p) && !get().status[p]?.conflict);
       await Promise.all(dirty.map((p) => get().save(p)));
+    },
+
+    saveBeforeClose: async (patience = 10_000) => {
+      const until = Date.now() + patience;
+      const unsaved = () => [...models.keys()].filter(isDirty);
+      saveErrors.clear();
+      // Again for what was typed while the first save ran.
+      for (let round = 0; round < 3; round++) {
+        if (!unsaved().some((p) => !get().status[p]?.conflict && !saveErrors.has(p))) break;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<true>((r) => (timer = setTimeout(() => r(true), until - Date.now())));
+        const tooLate = await Promise.race([get().saveAll(), late]);
+        clearTimeout(timer);
+        if (tooLate) break;
+      }
+      return unsaved().map((path) => ({
+        path,
+        reason: get().status[path]?.conflict
+          ? "It changed on disk while you had unsaved edits here."
+          : (saveErrors.get(path) ?? "Saving it takes too long."),
+      }));
+    },
+
+    discardUnsaved: () => {
+      discarding = true;
+      // Nothing may be written any more on the way out.
+      for (const path of models.keys()) if (isDirty(path)) clearTimeout(saveTimers.get(path));
+    },
+
+    replaceText: async (path, expected, edits) => {
+      const model = models.get(path);
+      if (model) {
+        if (get().status[path]?.conflict) return { kind: "skipped", why: "conflict" };
+        if (model.getValue() !== expected) return { kind: "skipped", why: "changed" };
+        // One step for Ctrl+Z; saving follows as for typed text.
+        model.pushStackElement();
+        editModel(model, edits);
+        model.pushStackElement();
+        return { kind: "done", after: model.getValue() };
+      }
+      const after = applyEdits(expected, edits);
+      try {
+        const done = await replaceFile(projectPath(), path, expected, after);
+        if (done !== "written") return { kind: "skipped", why: done };
+      } catch (err) {
+        return { kind: "failed", message: errorText(err) };
+      }
+      if (isSymbolSource(path)) scheduleSymbols();
+      afterChange?.(path);
+      return { kind: "done", after };
     },
 
     resolveConflict: async (path, keep) => {

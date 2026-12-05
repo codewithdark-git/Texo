@@ -75,6 +75,8 @@ import { Splitter, splitterKey } from "./Splitter";
 import { languageText, StatusBar, tasksText } from "./StatusBar";
 import { TabBar } from "./TabBar";
 import { TitleBar } from "./TitleBar";
+import appSource from "../App.tsx?raw";
+import mainSource from "../main.tsx?raw";
 import workspaceSource from "./Workspace.tsx?raw";
 import chatTabSource from "../ai/chat/ChatTab.tsx?raw";
 import tabBarSource from "./TabBar.tsx?raw";
@@ -136,7 +138,7 @@ beforeEach(() => {
   useUi.setState({ dialog: null });
   useAgentDialog.setState({ dialog: null });
   usePalette.setState({ open: false, text: "" });
-  off = registerCommands(workspaceCommands({ closeProject: said("closeProject"), newFile: said("newFile"), focusView: said("focusView") }));
+  off = registerCommands(workspaceCommands({ closeProject: said("closeProject"), newFile: said("newFile"), focusView: said("focusView"), replaceInFiles: said("replaceInFiles") }));
 });
 afterAll(() => vi.unstubAllGlobals());
 
@@ -144,7 +146,7 @@ describe("the workspace", () => {
   const src = code(workspaceSource);
 
   it("keeps the editor mounted whatever is in front of it", () => {
-    expect(src).toMatch(/<div className=\{aiTab \? "hidden" : "contents"\}>\s*<Breadcrumbs \/>\s*<EditorPane \/>/);
+    expect(src).toMatch(/<div className=\{aiTab \? "hidden" : "contents"\}>\s*<ErrorBoundary part="The editor">\s*<Breadcrumbs \/>\s*<EditorPane \/>/);
     expect(src).toMatch(/<main [^\n]*columns\.editor > 0 \? "[^"]*" : "hidden"\}>/);
     expect(src.match(/<EditorPane \/>/g)).toHaveLength(1);
     // Nothing between the column and the editor is there only sometimes, nor is the column.
@@ -163,14 +165,33 @@ describe("the workspace", () => {
 
   it("follows the open project: its tabs, tasks, chat, history and compiles, and has the dialogs over any tab", () => {
     expect(src).toMatch(/useAiTabsSync\(project\.id, project\.path, ready\)/);
-    expect(src).toMatch(/useRunWatcher\(project\.path\)/);
+    expect(src).toMatch(/if \(ready\) openWantedTask\(project\.path\)/);
+    // The app watches tasks, so they are heard on the projects list too.
+    expect(code(appSource).match(/useRunWatcher\(project\?\.path \?\? null\)/g)).toHaveLength(1);
     expect(src).toMatch(/listenChatEvents\(\)/);
     expect(src.match(/useCompileOutcome\(\);/g)).toHaveLength(1);
     expect(src).toMatch(/resetCompileStreak\(\)/);
     expect(src).toMatch(/useHistory\.getState\(\)\.setProject\(project\.path\)/);
     expect(src).toMatch(/<AgentDialogs project=\{project\.path\} \/>/);
     expect(src).toMatch(/<FixDialog \/>/);
-    expect(src).toMatch(/onCloseRequested/);
+  });
+
+  it("asks before the window, the project or a switch of projects closes anything", () => {
+    expect(src).toMatch(/if \(!\(await mayClose\(project\.path\)\)\) return;\s*useCompile/);
+    expect(src).toMatch(/^saveWith\(\{ save: .*saveBeforeClose\(patience\), discard: .*discardUnsaved\(\) \}\);$/m);
+    expect(code(appSource)).toMatch(/mayClose\(shown\.path\)\.then/);
+    const main = code(mainSource);
+    expect(main).toMatch(/^guardWindowClose\(\);$/m);
+    // After a crash of the whole app, the question can still be drawn.
+    expect(main).toMatch(/<\/ErrorBoundary>\s*<CloseDialog \/>/);
+  });
+
+  it("keeps a crash to the part it is in", () => {
+    for (const part of ["TitleBar", "ActivityBar", "TabBar", "Breadcrumbs", "AiTabView", "PdfGroup", "BottomPanel", "ChatSideBar", "StatusBar", "Palette", "FixDialog", "AgentDialogs"])
+      expect(src, part).toMatch(new RegExp(`<ErrorBoundary [^\\n]*>\\s*<${part}\\b`));
+    expect(src).toMatch(/<ErrorBoundary part=\{VIEW_TITLES\[view\]\}>\{views\[view\]\}<\/ErrorBoundary>/);
+    for (const part of ["Suspense", "Dashboard", "GlobalDialogs", "OpenFlowDialogs"]) expect(code(appSource), part).toMatch(new RegExp(`<ErrorBoundary [^\\n]*>\\s*<${part}\\b`));
+    expect(code(mainSource)).toMatch(/<ErrorBoundary part="Texo">\s*<App \/>/);
   });
 
   it("has the status bar under everything, and no box to write in under the editor", () => {
@@ -311,6 +332,13 @@ describe("commands", () => {
       runCommand(id);
       expect(usePalette.getState(), id).toMatchObject({ open: true, text });
     }
+  });
+
+  it("replace in all files from the search view", () => {
+    useLayout.setState({ collapsed: true });
+    runCommand("edit.replaceInFiles");
+    expect(useLayout.getState()).toMatchObject({ view: "search", collapsed: false });
+    expect(at.calls).toContain("replaceInFiles");
   });
 
   it("compile, and change how", () => {

@@ -34,6 +34,8 @@ export interface ShellActions {
   newFile: () => void;
   /** Puts focus in a side bar view that has just been shown. */
   focusView: (view: View) => void;
+  /** Puts focus in the search of all files, with its replace box open. */
+  replaceInFiles: () => void;
 }
 
 export const VIEW_TITLES: Record<View, string> = {
@@ -192,6 +194,15 @@ export function workspaceCommands(shell: ShellActions): Command[] {
     { id: "edit.redo", category: "Edit", title: "Redo", when: () => fileInFront() !== null, run: edit("redo") },
     { id: "edit.find", category: "Edit", title: "Find", when: () => fileInFront() !== null, run: edit("find") },
     { id: "edit.replace", category: "Edit", title: "Replace", when: () => fileInFront() !== null, run: edit("replace") },
+    {
+      id: "edit.replaceInFiles",
+      category: "Edit",
+      title: "Replace in all files",
+      run: () => {
+        layout().showView("search");
+        shell.replaceInFiles();
+      },
+    },
     { id: "edit.comment", category: "Edit", title: "Comment or uncomment lines", when: codeInFront, run: inCode("editor.action.commentLine") },
     { id: "edit.wordWrap", category: "Edit", title: "Word wrap", run: () => setEditorPrefs({ wordWrap: !getEditorPrefs().wordWrap }) },
 
@@ -362,6 +373,7 @@ export const MENUS: MenuDef[] = [
       { id: "edit.find", keys: "Ctrl+F" },
       { id: "edit.replace", keys: "Ctrl+H" },
       { id: "view.search", title: "Find in all files" },
+      "edit.replaceInFiles",
       "divider",
       { id: "edit.comment", keys: "Ctrl+/" },
       { id: "edit.wordWrap", keys: "Alt+Z" },

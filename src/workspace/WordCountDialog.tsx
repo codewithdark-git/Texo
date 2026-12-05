@@ -125,24 +125,18 @@ export function WordCountDialog({ onClose }: { onClose: () => void }) {
   ];
 
   return (
-    <Modal title="Word count" onClose={onClose} wide>
-      <div className="mb-4 flex items-center gap-3">
-        <div role="radiogroup" aria-label="What to count" className="flex rounded-lg border border-border bg-surface-2/50 p-0.5">
+    <Modal title="Word count" onClose={onClose}>
+      <div className="mb-3 flex items-center gap-3">
+        <div role="radiogroup" aria-label="What to count" className="flex gap-4">
           {scopes.map(([value, name, enabled]) => (
-            <button
+            <label
               key={value}
-              type="button"
-              role="radio"
-              aria-checked={scope === value}
-              disabled={!enabled}
               title={enabled ? undefined : value === "document" ? "This project has no main document" : "Open a .tex or .md file"}
-              onClick={() => setScope(value)}
-              className={`rounded-md px-3 py-1 text-sm disabled:opacity-40 ${
-                scope === value ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text"
-              }`}
+              className={`flex items-center gap-1.5 text-[13px] ${enabled ? "" : "opacity-50"}`}
             >
+              <input type="radio" name="word-count-scope" checked={scope === value} disabled={!enabled} onChange={() => setScope(value)} />
               {name}
-            </button>
+            </label>
           ))}
         </div>
         <span className="min-w-0 truncate text-xs text-muted" title={label}>
@@ -151,52 +145,51 @@ export function WordCountDialog({ onClose }: { onClose: () => void }) {
       </div>
 
       {loading && !report ? (
-        <p className="py-8 text-center text-sm text-muted">Counting…</p>
+        <p className="py-4 text-[13px] text-muted">Counting…</p>
       ) : !report ? (
-        <p className="py-8 text-center text-sm text-muted">Open a .tex or .md file, or set a main document, to count its words.</p>
+        <p className="py-4 text-[13px] text-muted">Open a .tex or .md file, or set a main document, to count its words.</p>
       ) : (
         <div className={loading ? "opacity-60" : ""}>
-          <div className="mb-4 flex items-baseline gap-2">
-            <span className="text-3xl font-semibold tabular-nums">{report.words.toLocaleString()}</span>
-            <span className="text-sm text-muted">words</span>
-          </div>
-          {report.totals && (
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {METRICS.map(([key, name]) => (
-                <div key={key} className="rounded-lg border border-border bg-surface-2/40 px-3 py-2">
-                  <dt className="text-[11px] text-muted">{name}</dt>
-                  <dd className="text-base font-medium tabular-nums">{report.totals![key].toLocaleString()}</dd>
+          <dl className="text-[13px]">
+            <div className="flex justify-between border-b border-border py-1 font-semibold text-strong">
+              <dt>Words</dt>
+              <dd className="tabular-nums">{report.words.toLocaleString()}</dd>
+            </div>
+            {report.totals &&
+              METRICS.map(([key, name]) => (
+                <div key={key} className="flex h-[22px] items-center justify-between border-b border-border">
+                  <dt>{name}</dt>
+                  <dd className="tabular-nums">{report.totals![key].toLocaleString()}</dd>
                 </div>
               ))}
-            </dl>
-          )}
+          </dl>
           {report.files.length > 1 && (
-            <div className="mt-4 max-h-48 overflow-auto rounded-lg border border-border">
+            <div className="mt-4 max-h-48 overflow-auto rounded-sm border border-border">
               <table className="w-full text-left text-[13px]">
-                <thead className="sticky top-0 bg-surface text-xs text-muted">
+                <thead className="sticky top-0 bg-surface text-muted">
                   <tr>
-                    <th className="px-3 py-1.5 font-medium">File</th>
-                    <th className="px-3 py-1.5 text-right font-medium">Words</th>
-                    <th className="px-3 py-1.5 text-right font-medium">Formulas</th>
-                    <th className="px-3 py-1.5 text-right font-medium">Figures</th>
-                    <th className="px-3 py-1.5 text-right font-medium">Tables</th>
+                    <th className="px-3 h-[22px] font-normal">File</th>
+                    <th className="px-3 h-[22px] text-right font-normal">Words</th>
+                    <th className="px-3 h-[22px] text-right font-normal">Formulas</th>
+                    <th className="px-3 h-[22px] text-right font-normal">Figures</th>
+                    <th className="px-3 h-[22px] text-right font-normal">Tables</th>
                   </tr>
                 </thead>
                 <tbody>
                   {report.files.map((f) => (
                     <tr key={f.path} className="border-t border-border">
-                      <td className="max-w-0 truncate px-3 py-1 font-mono text-xs" title={f.path}>
+                      <td className="max-w-0 truncate h-[22px] px-3 font-mono text-xs" title={f.path}>
                         {f.path}
                       </td>
                       {f.stats ? (
                         <>
-                          <td className="px-3 py-1 text-right tabular-nums">{totalWords(f.stats).toLocaleString()}</td>
-                          <td className="px-3 py-1 text-right tabular-nums">{(f.stats.inlineMath + f.stats.displayMath).toLocaleString()}</td>
-                          <td className="px-3 py-1 text-right tabular-nums">{f.stats.figures}</td>
-                          <td className="px-3 py-1 text-right tabular-nums">{f.stats.tables}</td>
+                          <td className="h-[22px] px-3 text-right tabular-nums">{totalWords(f.stats).toLocaleString()}</td>
+                          <td className="h-[22px] px-3 text-right tabular-nums">{(f.stats.inlineMath + f.stats.displayMath).toLocaleString()}</td>
+                          <td className="h-[22px] px-3 text-right tabular-nums">{f.stats.figures}</td>
+                          <td className="h-[22px] px-3 text-right tabular-nums">{f.stats.tables}</td>
                         </>
                       ) : (
-                        <td colSpan={4} className="px-3 py-1 text-right text-xs text-amber-400">
+                        <td colSpan={4} className="h-[22px] px-3 text-right text-warning">
                           Not found
                         </td>
                       )}
@@ -209,7 +202,7 @@ export function WordCountDialog({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      <div className="mt-5 flex items-center gap-2">
+      <div className="mt-4 flex items-center gap-2">
         <p className="flex-1 text-xs text-muted">Counted from the source; the PDF may differ.</p>
         <Button onClick={() => void copy()} disabled={!report}>
           <Copy size={14} /> Copy
