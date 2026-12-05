@@ -18,30 +18,30 @@ export function AppMenu({ align = "right" }: { align?: "left" | "right" }) {
   useEffect(() => onThemeChange(() => setPref(getThemePref())), []);
 
   const items: (MenuItem | "divider")[] = [
-    { label: "New project…", icon: <FilePlus2 size={15} />, onSelect: () => openNewProject() },
+    { label: "New project…", icon: <FilePlus2 size={16} />, onSelect: () => openNewProject() },
     "divider",
     ...THEMES.map(([value, label, Icon]) => ({
       label,
-      icon: <Icon size={15} />,
-      hint: pref === value ? "✓" : undefined,
+      icon: <Icon size={16} />,
+      hint: pref === value ? "In use" : undefined,
       onSelect: () => setThemePref(value),
     })),
     "divider",
     {
       label: "Settings…",
-      icon: <Settings2 size={15} />,
+      icon: <Settings2 size={16} />,
       hint: "Ctrl+,",
       onSelect: () => openDialog("settings"),
     },
     {
       label: "Keyboard shortcuts",
-      icon: <Keyboard size={15} />,
+      icon: <Keyboard size={16} />,
       hint: "Ctrl+Shift+/",
       onSelect: () => openDialog("shortcuts"),
     },
-    { label: "About Texo", icon: <Info size={15} />, onSelect: () => openDialog("about") },
+    { label: "About Texo", icon: <Info size={16} />, onSelect: () => openDialog("about") },
     "divider",
-    { label: "Support Texo", icon: <Heart size={15} />, onSelect: () => openDialog("support") },
+    { label: "Support Texo", icon: <Heart size={16} />, onSelect: () => openDialog("support") },
   ];
 
   return (
@@ -53,7 +53,7 @@ export function AppMenu({ align = "right" }: { align?: "left" | "right" }) {
           aria-label="Settings and help"
           title="Settings and help"
           onClick={toggle}
-          className={`rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-text ${open ? "bg-surface-2 text-text" : ""}`}
+          className={`grid h-[22px] w-7 place-items-center rounded-[4px] hover:bg-surface-2 hover:text-text ${open ? "bg-surface-2 text-text" : "text-muted"}`}
         >
           <Settings2 size={16} />
         </button>

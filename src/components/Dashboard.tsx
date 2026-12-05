@@ -1,38 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   BookOpen,
+  Codicon,
   Copy,
-  FileArchive,
   FileDown,
-  FileText,
   FolderOpen,
-  FolderInput,
   FolderSearch,
   Info,
-  LayoutGrid,
-  List,
-  MoreHorizontal,
   Pencil,
-  Plus,
   Search,
   Trash2,
   X,
 } from "./icons";
 import { api, errorText, type ProjectSummary, type Template } from "../lib/api";
 import { isMissing } from "../lib/openProject";
-import { TEMPLATES, TemplateThumb } from "../lib/templates";
+import { CATEGORIES, TEMPLATES } from "../lib/templates";
 import { filterProjects, formatDate, formatRelative, sortProjects, type SortKey } from "../lib/projects";
 import { useApp } from "../store";
 import { Button, ConfirmDialog, Modal, PromptDialog } from "./Dialog";
 import { ImportDialog, isArchivePath } from "./ImportDialog";
 import { ContextMenu, Menu } from "./Menu";
 import { fileManagerName, toast, trashName, useUi } from "../ui";
-import { Sidebar } from "./Sidebar";
+import { IconButton, noteClass } from "../workspace/views/ViewHeader";
+import { AppMenu } from "./AppMenu";
+import { EngineState, Sidebar, type StartAction } from "./Sidebar";
 
 type DialogState =
   | { kind: "import"; file: string | null }
@@ -160,28 +157,28 @@ export function Dashboard() {
           {
             label: "Find folder…",
             hint: "Show Texo where the project is now",
-            icon: <FolderSearch size={15} />,
+            icon: <FolderSearch size={16} />,
             onSelect: () => app.open(p),
           },
           {
             label: "Remove from list",
             hint: "Doesn't delete any files",
-            icon: <X size={15} />,
+            icon: <X size={16} />,
             onSelect: () => void app.forget(p),
           },
         ]
       : [
-        { label: "Open", icon: <BookOpen size={15} />, onSelect: () => app.open(p) },
-        { label: "Rename", icon: <Pencil size={15} />, onSelect: () => setDialog({ kind: "rename", project: p }) },
-        { label: "Duplicate", icon: <Copy size={15} />, onSelect: () => void app.duplicate(p) },
+        { label: "Open", icon: <BookOpen size={16} />, onSelect: () => app.open(p) },
+        { label: "Rename", icon: <Pencil size={16} />, onSelect: () => setDialog({ kind: "rename", project: p }) },
+        { label: "Duplicate", icon: <Copy size={16} />, onSelect: () => void app.duplicate(p) },
         {
           label: `Show in ${fileManagerName}`,
-          icon: <FolderOpen size={15} />,
+          icon: <FolderOpen size={16} />,
           onSelect: () => void revealItemInDir(p.path),
         },
         {
           label: "Export as .zip…",
-          icon: <FileDown size={15} />,
+          icon: <FileDown size={16} />,
           // Ask about the PDF only when there is one to include.
           onSelect: () => (p.outputPdf ? setDialog({ kind: "export", project: p }) : void exportZip(p, false)),
         },
@@ -191,133 +188,114 @@ export function Dashboard() {
               {
                 label: "Remove from list",
                 hint: "Keeps the folder on disk",
-                icon: <X size={15} />,
+                icon: <X size={16} />,
                 onSelect: () => void app.forget(p),
               },
             ]
           : []),
         {
           label: `Move to ${trashName}`,
-          icon: <Trash2 size={15} />,
+          icon: <Trash2 size={16} />,
           danger: true,
           onSelect: () => setDialog({ kind: "delete", project: p }),
         },
         ];
 
-  const newMenu = (
-    <Menu
-      trigger={({ toggle }) => (
-        <Button variant="primary" onClick={toggle}>
-          <Plus size={16} /> New
-        </Button>
-      )}
-      items={[
-        {
-          label: "New project…",
-          hint: "Papers, thesis, slides, notes, letters and more (Ctrl+N)",
-          icon: <FileText size={15} />,
-          onSelect: () => openNewProject(),
-        },
-        {
-          label: "Open a .tex file…",
-          hint: "Opens the folder it's in and compiles that file",
-          icon: <FolderOpen size={15} />,
-          onSelect: () => void openTexFile(),
-        },
-        {
-          label: "Import .zip or .tar.gz…",
-          hint: "Bring a project from another editor (Ctrl+Shift+O)",
-          icon: <FileArchive size={15} />,
-          onSelect: () => setDialog({ kind: "import", file: null }),
-        },
-      ]}
-    />
-  );
+  const start: StartAction[] = [
+    { label: "New project…", icon: "new-file", keys: "Ctrl+N", onSelect: () => openNewProject() },
+    { label: "Open folder…", icon: "folder-opened", keys: "Ctrl+O", onSelect: () => void openFolder() },
+    {
+      label: "Open .tex file…",
+      icon: "file-code",
+      hint: "Opens the folder it's in and compiles that file",
+      onSelect: () => void openTexFile(),
+    },
+    {
+      label: "Import .zip or .tar.gz…",
+      icon: "file-zip",
+      keys: "Ctrl+Shift+O",
+      hint: "Bring a project from another editor",
+      onSelect: () => setDialog({ kind: "import", file: null }),
+    },
+  ];
 
   return (
-    <div className="flex h-full">
-      <Sidebar onChangeRoot={async () => {
-        const path = await pickFolder("Choose where new projects are saved");
-        if (path) await app.setProjectsRoot(path);
-      }} />
+    <div className="flex h-full flex-col">
+      <header className="flex h-[35px] shrink-0 items-center gap-2 border-b border-border bg-surface px-2">
+        <div className="flex flex-1 items-center">
+          <span className="px-1.5 font-[Cambria,Georgia,serif] text-sm font-semibold text-strong">Texo</span>
+        </div>
+        <div className="relative w-[min(460px,40vw)]">
+          <Search size={14} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted" />
+          <input
+            ref={search}
+            value={app.query}
+            onChange={(e) => app.setQuery(e.target.value)}
+            placeholder="Search projects (Ctrl+F)"
+            aria-label="Search projects"
+            className="h-6 w-full rounded-[5px] border border-border-strong bg-surface pr-2 pl-7 text-[13px]"
+          />
+        </div>
+        <div className="flex flex-1 justify-end">
+          <AppMenu />
+        </div>
+      </header>
 
-      <main className="relative flex min-w-0 flex-1 flex-col">
-        {dragging && (
-          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent/10 text-sm font-medium text-text">
-            Drop a project folder to open it, or a .zip to import it
-          </div>
-        )}
-        <header className="flex items-center gap-3 border-b border-border px-6 py-4">
-          <h1 className="text-lg font-semibold">Projects</h1>
-          <div className="relative ml-4 max-w-sm flex-1">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-            <input
-              ref={search}
-              value={app.query}
-              onChange={(e) => app.setQuery(e.target.value)}
-              placeholder="Search projects  (Ctrl+F)"
-              aria-label="Search projects"
-              className="h-8 w-full rounded-lg border border-border bg-surface pr-3 pl-9 outline-none focus:border-accent"
-            />
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <div className="flex rounded-lg border border-border bg-surface p-0.5">
-              {(["list", "grid"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-label={mode === "list" ? "List view" : "Grid view"}
-                  aria-pressed={app.viewMode === mode}
-                  onClick={() => app.setViewMode(mode)}
-                  className={`rounded-md p-1.5 ${app.viewMode === mode ? "bg-surface-2 text-text" : "text-muted hover:text-text"}`}
-                >
-                  {mode === "list" ? <List size={15} /> : <LayoutGrid size={15} />}
-                </button>
-              ))}
+      <div className="flex min-h-0 flex-1">
+        <Sidebar start={start} />
+
+        <main className="relative flex min-w-0 flex-1 flex-col bg-bg">
+          {dragging && (
+            <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border border-accent bg-bg/90">
+              Drop a project folder to open it, or a .zip to import it
             </div>
-            <Button onClick={openFolder}>
-              <FolderInput size={16} /> Open folder
-            </Button>
-            {newMenu}
-          </div>
-        </header>
-
-        {app.notice && (
-          <div role="status" className="mx-6 mt-4 flex items-start gap-3 rounded-lg border border-accent/40 bg-accent/10 px-4 py-2.5 text-sm">
-            <Info size={15} className="mt-0.5 shrink-0 text-accent" />
-            <span className="flex-1">{app.notice}</span>
-            <button type="button" aria-label="Dismiss" onClick={app.dismissNotice} className="text-muted hover:text-text">
-              <X size={15} />
-            </button>
-          </div>
-        )}
-        {app.error && (
-          <div role="alert" className="mx-6 mt-4 flex items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 px-4 py-2.5 text-sm">
-            <span className="flex-1">{app.error}</span>
-            <button type="button" aria-label="Dismiss" onClick={app.dismissError} className="text-muted hover:text-text">
-              <X size={15} />
-            </button>
-          </div>
-        )}
-
-        <section className="min-h-0 flex-1 overflow-auto px-6 py-4">
-          {app.loading ? (
-            <p className="text-muted">Loading projects…</p>
-          ) : app.projects.length === 0 ? (
-            <EmptyState
-              onPick={(template) => openNewProject(template)}
-              onOpen={openFolder}
-              onImport={() => setDialog({ kind: "import", file: null })}
-            />
-          ) : visible.length === 0 ? (
-            <p className="py-16 text-center text-muted">No projects match “{app.query}”.</p>
-          ) : app.viewMode === "list" ? (
-            <ProjectTable projects={visible} actionsFor={actionsFor} onContext={onContext} />
-          ) : (
-            <ProjectGrid projects={visible} actionsFor={actionsFor} onContext={onContext} />
           )}
-        </section>
-      </main>
+          <div className="flex h-[35px] shrink-0 items-center gap-0.5 pr-2 pl-5">
+            <h1 className="min-w-0 flex-1 truncate text-[13px] text-strong">Projects</h1>
+            {app.projects.length > 0 && (
+              <>
+                <IconButton label="List" icon="list-unordered" pressed={app.viewMode === "list"} onClick={() => app.setViewMode("list")} />
+                <IconButton label="First pages" icon="layout" pressed={app.viewMode === "grid"} onClick={() => app.setViewMode("grid")} />
+              </>
+            )}
+          </div>
+
+          {app.notice && (
+            <Message role="status" icon={<Info size={14} className="text-info" />} onDismiss={app.dismissNotice}>
+              {app.notice}
+            </Message>
+          )}
+          {app.error && (
+            <Message role="alert" icon={<AlertCircle size={14} className="text-danger" />} onDismiss={app.dismissError}>
+              {app.error}
+            </Message>
+          )}
+
+          <section className="min-h-0 flex-1 overflow-auto pb-5">
+            {app.loading ? (
+              <p className={noteClass}>Loading projects…</p>
+            ) : app.projects.length === 0 ? (
+              <EmptyState
+                onPick={(template) => openNewProject(template)}
+                onOpen={() => void openFolder()}
+                onImport={() => setDialog({ kind: "import", file: null })}
+              />
+            ) : visible.length === 0 ? (
+              <p className={noteClass}>No projects match “{app.query}”.</p>
+            ) : app.viewMode === "list" ? (
+              <ProjectTable projects={visible} actionsFor={actionsFor} onContext={onContext} />
+            ) : (
+              <ProjectGrid projects={visible} actionsFor={actionsFor} onContext={onContext} />
+            )}
+          </section>
+        </main>
+      </div>
+
+      <footer className="flex h-[22px] shrink-0 items-center gap-1 overflow-hidden border-t border-border bg-surface px-3 text-xs whitespace-nowrap text-muted">
+        <EngineState />
+        <span className="flex-1" />
+        <span>{app.projects.length === 1 ? "1 project" : `${app.projects.length} projects`}</span>
+      </footer>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={actionsFor(menu.project)} onClose={closeMenu} />}
       {dialog?.kind === "import" && <ImportDialog file={dialog.file} onClose={() => setDialog(null)} />}
@@ -342,7 +320,7 @@ export function Dashboard() {
           title={`Move project to the ${trashName}?`}
           message={
             <>
-              <strong className="text-text">{dialog.project.name}</strong> and all its files will be moved to the{" "}
+              <strong className="font-semibold text-strong">{dialog.project.name}</strong> and all its files will be moved to the{" "}
               {trashName}. You can restore them from there.
             </>
           }
@@ -359,20 +337,24 @@ export function Dashboard() {
   );
 }
 
+/** One line of news above the list, until it is dismissed. */
+function Message({ role, icon, onDismiss, children }: { role: "status" | "alert"; icon: ReactNode; onDismiss: () => void; children: ReactNode }) {
+  return (
+    <div role={role} className="flex shrink-0 items-start gap-2 border-y border-border py-1.5 pr-2 pl-5">
+      <span className="mt-0.5">{icon}</span>
+      <span className="min-w-0 flex-1 break-words">{children}</span>
+      <IconButton label="Dismiss" icon="close" onClick={onDismiss} className="-my-0.5" />
+    </div>
+  );
+}
+
 type Actions = (p: ProjectSummary) => Parameters<typeof Menu>[0]["items"];
 
 function RowMenu({ project, actionsFor }: { project: ProjectSummary; actionsFor: Actions }) {
   return (
     <Menu
       trigger={({ open, toggle }) => (
-        <button
-          type="button"
-          aria-label={`Actions for ${project.name}`}
-          onClick={toggle}
-          className={`rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-text ${open ? "bg-surface-2 text-text" : ""}`}
-        >
-          <MoreHorizontal size={16} />
-        </button>
+        <IconButton label={`Actions for ${project.name}`} title="Actions" icon="ellipsis" onClick={toggle} className={open ? "text-text" : ""} />
       )}
       items={actionsFor(project)}
     />
@@ -383,11 +365,11 @@ function SortHeader({ label, sortKey, className = "" }: { label: string; sortKey
   const { sortKey: active, sortDir, setSort } = useApp();
   const Arrow = sortDir === "asc" ? ArrowUp : ArrowDown;
   return (
-    <th className={`py-2 font-normal ${className}`}>
+    <th className={`font-normal ${className}`} aria-sort={active === sortKey ? (sortDir === "asc" ? "ascending" : "descending") : undefined}>
       <button
         type="button"
         onClick={() => setSort(sortKey)}
-        className={`inline-flex items-center gap-1 hover:text-text ${active === sortKey ? "text-text" : ""}`}
+        className={`inline-flex h-[22px] items-center gap-1 hover:text-text ${active === sortKey ? "text-text" : ""}`}
       >
         {label}
         {active === sortKey && <Arrow size={12} />}
@@ -397,6 +379,13 @@ function SortHeader({ label, sortKey, className = "" }: { label: string; sortKey
 }
 
 type OnContext = (e: React.MouseEvent, project: ProjectSummary) => void;
+
+/** The folder the project's own folder is in. */
+function parentFolder(path: string): string {
+  const parent = path.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]*$/, "");
+  // A drive or the root keeps its slash: "C:\", "/".
+  return /^(\w:)?$/.test(parent) ? path.slice(0, parent.length + 1) : parent;
+}
 
 function ProjectTable({
   projects,
@@ -408,55 +397,60 @@ function ProjectTable({
   onContext: OnContext;
 }) {
   const open = useApp((s) => s.open);
+  // What gives way first on a narrow window: the file count and the date made, then the folder.
+  const extra = "@max-2xl:hidden";
   return (
-    <table className="w-full table-fixed border-collapse text-sm">
-      <thead className="text-left text-xs text-muted">
-        <tr className="border-b border-border">
-          <SortHeader label="Name" sortKey="name" className="pl-2" />
-          <SortHeader label="Last edited" sortKey="lastEdited" className="w-36" />
-          <SortHeader label="Created" sortKey="createdAt" className="w-36" />
-          <th className="w-12" />
-        </tr>
-      </thead>
-      <tbody>
-        {projects.map((p) => (
-          <tr
-            key={p.id + p.path}
-            onDoubleClick={() => open(p)}
-            onContextMenu={(e) => onContext(e, p)}
-            className={`group border-b border-border/60 hover:bg-surface ${isMissing(p) ? "opacity-60" : ""}`}
-          >
-            <td className="py-2 pl-2">
-              <button type="button" onClick={() => open(p)} className="flex w-full min-w-0 items-center gap-3 text-left">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-2 text-accent">
-                  <FileText size={16} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium" title={p.name}>{p.name}</span>
-                  <span className="block truncate text-xs text-muted" title={p.external ? p.path : undefined}>
-                    {isMissing(p)
-                      ? `Folder not found · ${p.path}`
-                      : p.external
-                        ? p.path
-                        : `${p.fileCount} ${p.fileCount === 1 ? "file" : "files"}`}
-                  </span>
-                </span>
-              </button>
-            </td>
-            <td className="text-muted" title={isMissing(p) ? undefined : new Date(p.lastEdited).toLocaleString()}>
-              {isMissing(p) ? "—" : formatRelative(p.lastEdited)}
-            </td>
-            <td className="text-muted">{isMissing(p) ? "—" : formatDate(p.createdAt)}</td>
-            <td className="pr-2 text-right">
-              <RowMenu project={p} actionsFor={actionsFor} />
-            </td>
+    <div className="@container">
+      <table className="w-full table-fixed border-collapse text-[13px]">
+        <thead className="sticky top-0 z-10 bg-bg text-left text-muted">
+          <tr>
+            <SortHeader label="Name" sortKey="name" className="pl-5" />
+            <th className="font-normal @max-md:hidden">Folder</th>
+            <th className={`w-16 font-normal ${extra}`}>Files</th>
+            <SortHeader label="Last edited" sortKey="lastEdited" className="w-28" />
+            <SortHeader label="Created" sortKey="createdAt" className={`w-28 ${extra}`} />
+            <th className="w-9" />
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {projects.map((p) => {
+            const missing = isMissing(p);
+            const folder = parentFolder(p.path);
+            return (
+              <tr
+                key={p.id + p.path}
+                // The whole row opens it; the name is the button, for the keyboard.
+                onClick={() => open(p)}
+                onContextMenu={(e) => onContext(e, p)}
+                className="h-[22px] cursor-pointer hover:bg-surface-2"
+              >
+                <td className="pr-4 pl-5">
+                  <button type="button" title={p.path} className={`flex h-[22px] w-full min-w-0 items-center gap-1.5 text-left ${missing ? "text-muted" : "text-text"}`}>
+                    <Codicon name={missing ? "warning" : "folder"} className={missing ? "text-warning" : "text-muted"} />
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                </td>
+                <td className="truncate pr-4 text-muted @max-md:hidden" title={p.path}>
+                  {missing ? `Not found: ${p.path}` : folder}
+                </td>
+                <td className={`text-muted tabular-nums ${extra}`}>{missing ? "" : p.fileCount}</td>
+                <td className="text-muted" title={missing ? undefined : new Date(p.lastEdited).toLocaleString()}>
+                  {missing ? "" : formatRelative(p.lastEdited)}
+                </td>
+                <td className={`text-muted ${extra}`}>{missing ? "" : formatDate(p.createdAt)}</td>
+                <td className="pr-2">
+                  <RowMenu project={p} actionsFor={actionsFor} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
+/** Each project by its first page, as compiled last. */
 function ProjectGrid({
   projects,
   actionsFor,
@@ -468,44 +462,35 @@ function ProjectGrid({
 }) {
   const open = useApp((s) => s.open);
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-4 gap-y-3 px-5 pt-1">
       {projects.map((p) => (
-        <div
-          key={p.id + p.path}
-          onContextMenu={(e) => onContext(e, p)}
-          className={`group rounded-xl border border-border bg-surface transition-colors hover:border-accent/60 ${isMissing(p) ? "opacity-60" : ""}`}
-        >
+        <li key={p.id + p.path} onContextMenu={(e) => onContext(e, p)} className="min-w-0">
           <button
             type="button"
             onClick={() => open(p)}
             aria-label={`Open ${p.name}`}
-            className="flex aspect-[4/3] w-full items-center justify-center rounded-t-xl bg-surface-2"
+            className="flex aspect-[1/1.3] w-full items-center justify-center overflow-hidden rounded-sm border border-border-strong bg-surface hover:border-muted"
           >
             {p.thumbnail ? (
-              <img src={p.thumbnail} alt="" className="h-[85%] rounded-sm bg-white object-contain shadow" />
+              <img src={p.thumbnail} alt="" className="size-full bg-white object-cover object-top" />
             ) : (
               // Until the project's first successful compile.
-              <span className="flex h-3/4 aspect-[1/1.3] flex-col gap-1.5 rounded-sm bg-white/90 p-3 shadow">
-                <span className="h-1.5 w-3/4 self-center rounded bg-black/30" />
-                <span className="h-1 w-full rounded bg-black/15" />
-                <span className="h-1 w-full rounded bg-black/15" />
-                <span className="h-1 w-5/6 rounded bg-black/15" />
-                <span className="h-1 w-full rounded bg-black/15" />
+              <span className="flex flex-col items-center gap-1.5 text-xs text-muted">
+                <Codicon name={isMissing(p) ? "warning" : "file-text"} size={20} className={isMissing(p) ? "text-warning" : ""} />
+                {isMissing(p) ? "Not found" : "Not compiled yet"}
               </span>
             )}
           </button>
-          <div className="flex items-center gap-2 px-3 py-2.5">
+          <div className="mt-1 flex items-start">
             <div className="min-w-0 flex-1">
-              <div className="truncate font-medium" title={p.name}>{p.name}</div>
-              <div className="text-xs text-muted">
-                {isMissing(p) ? "Folder not found" : `Edited ${formatRelative(p.lastEdited)}`}
-              </div>
+              <div className="truncate" title={p.path}>{p.name}</div>
+              <div className="truncate text-xs text-muted">{isMissing(p) ? "Folder not found" : formatRelative(p.lastEdited)}</div>
             </div>
             <RowMenu project={p} actionsFor={actionsFor} />
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -514,14 +499,14 @@ function ExportDialog({ project, onClose }: { project: ProjectSummary; onClose: 
   const [includePdf, setIncludePdf] = useState(false);
   return (
     <Modal title="Export as .zip" onClose={onClose}>
-      <p className="text-sm text-muted">
-        The .zip holds the sources of <strong className="text-text">{project.name}</strong>, without build files.
+      <p className="text-[13px] leading-[1.45]">
+        The .zip holds the sources of <strong className="font-semibold text-strong">{project.name}</strong>, without build files.
       </p>
-      <label className="mt-4 flex items-center gap-2 text-sm">
+      <label className="mt-3 flex items-center gap-2 text-[13px]">
         <input type="checkbox" checked={includePdf} onChange={(e) => setIncludePdf(e.target.checked)} />
         Include the compiled PDF ({project.outputPdf})
       </label>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button onClick={onClose}>Cancel</Button>
         <Button
           autoFocus
@@ -538,8 +523,7 @@ function ExportDialog({ project, onClose }: { project: ProjectSummary; onClose: 
   );
 }
 
-/** The first screen: every template as a card, plus the ways to bring in
- * an existing project. */
+/** With no projects yet: the templates to start from, and the ways to bring one in. */
 function EmptyState({
   onPick,
   onOpen,
@@ -549,52 +533,35 @@ function EmptyState({
   onOpen: () => void;
   onImport: () => void;
 }) {
+  const link = "text-accent hover:underline";
   return (
-    <div className="mx-auto max-w-5xl py-6">
-      <h2 className="text-xl font-semibold">Start a new project</h2>
-      <p className="mt-1 text-muted">
-        Pick a template to begin. Each one is a plain folder of LaTeX files you can change however you like.
+    <div className="max-w-3xl px-5 pt-1">
+      <p>
+        No projects yet. Start from a template below,{" "}
+        <button type="button" onClick={onOpen} className={link}>
+          open a folder
+        </button>{" "}
+        that has your LaTeX files, or{" "}
+        <button type="button" onClick={onImport} className={link}>
+          import a .zip
+        </button>{" "}
+        from another editor.
       </p>
-
-      <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-4" aria-label="Templates">
-        {TEMPLATES.map((t) => (
-          <li key={t.id} className="flex">
-            <button
-              type="button"
-              onClick={() => onPick(t.id)}
-              className="group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-surface text-left transition-colors hover:border-accent/60 focus-visible:border-accent"
-            >
-              <span className="flex aspect-[16/11] w-full items-center justify-center bg-surface-2 transition-colors group-hover:bg-accent/10">
-                <TemplateThumb
-                  template={t.id}
-                  className="h-[86%] w-auto transition-transform duration-150 group-hover:-translate-y-0.5 motion-reduce:transition-none"
-                />
-              </span>
-              <span className="flex flex-1 flex-col gap-0.5 px-3 py-2.5">
-                <span className="text-[10px] font-medium tracking-wide text-muted uppercase">{t.category}</span>
-                <span className="font-medium">{t.title}</span>
-                <span className="text-xs leading-snug text-muted">{t.description}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <h3 className="mt-10 text-sm font-semibold">Already have a project?</h3>
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-          <FolderInput size={20} className="shrink-0 text-accent" />
-          <p className="flex-1 text-sm text-muted">Open a folder that already has your LaTeX files.</p>
-          <Button onClick={onOpen}>Open folder</Button>
-        </div>
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-          <FileArchive size={20} className="shrink-0 text-accent" />
-          <p className="flex-1 text-sm text-muted">
-            Moving from another LaTeX editor? Download your project as a .zip and import it here.
-          </p>
-          <Button onClick={onImport}>Import</Button>
-        </div>
-      </div>
+      {CATEGORIES.map((category) => (
+        <section key={category} className="mt-3">
+          <h2 className="flex h-[22px] items-center font-semibold text-strong">{category}</h2>
+          <ul>
+            {TEMPLATES.filter((t) => t.category === category).map((t) => (
+              <li key={t.id}>
+                <button type="button" onClick={() => onPick(t.id)} className="-mx-2 flex min-h-[22px] w-[calc(100%+1rem)] gap-3 px-2 py-0.5 text-left hover:bg-surface-2">
+                  <span className="w-36 shrink-0 text-accent">{t.title}</span>
+                  <span className="min-w-0 text-muted">{t.description}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
