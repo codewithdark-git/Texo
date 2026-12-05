@@ -34,6 +34,9 @@ import {
 } from "./settingsLogic";
 import { useSettingsPlace } from "./settingsStore";
 import { SettingsPage } from "./SettingsPage";
+import notices from "../../THIRD_PARTY_NOTICES.md?raw";
+import { ChatAndAgents, NotifySetting } from "./NotifySetting";
+import { noticeText } from "./noticeText";
 import settingsStoreSource from "./settingsStore.ts?raw";
 import secretSource from "../ai/settings/SecretField.tsx?raw";
 import modelsSource from "../ai/settings/ModelsSettings.tsx?raw";
@@ -247,5 +250,25 @@ describe("This project", () => {
     expect(html).toContain('data-setting="project.bib"');
     expect(html).not.toContain('data-setting="project.main"');
     expect(sectionLabel("project.general" satisfies SectionId)).toBe("General");
+  });
+});
+
+describe("notifications about tasks", () => {
+  it("are a switch under Chat and agents, on by default", () => {
+    const title = "Notify me when a background task finishes or needs me";
+    expect(renderToStaticMarkup(createElement(ChatAndAgents))).toContain(title);
+    const html = renderToStaticMarkup(createElement(NotifySetting));
+    expect(html).toContain(title);
+    expect(html).toMatch(/checked=""|aria-checked="true"/);
+  });
+});
+
+describe("the third-party notices", () => {
+  it("read as plain text, with every link's address", () => {
+    const text = noticeText(notices);
+    expect(text.length).toBeGreaterThan(500);
+    expect(text).not.toMatch(/^#|^> |`|\]\(/m);
+    for (const url of notices.match(/https?:\/\/[^\s)>\]`]+/g) ?? []) expect(text).toContain(url);
+    expect(noticeText("# A\n\nOne [b](https://x.y)\nline.\n\n> Said `c`")).toBe("A\n\nOne b (https://x.y) line.\n\nSaid c");
   });
 });

@@ -14,7 +14,7 @@ describe("finished runs", () => {
   });
 
   it("words the toast", () => {
-    expect(finishText({ title: "Fix errors", status: "awaiting_review", pendingFiles: 2 })).toBe("Fix errors: done. 2 file(s) to review.");
+    expect(finishText({ title: "Fix errors", status: "awaiting_review", pendingFiles: 2 })).toBe("Fix errors: done. 2 files to review.");
     expect(finishText({ title: " ", status: "failed", pendingFiles: 0 })).toBe("The agent didn't finish.");
   });
 });

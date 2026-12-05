@@ -7,14 +7,40 @@ import { Button } from "../components/Dialog";
 import { Logo } from "../components/Sidebar";
 import { useApp } from "../store";
 import { useUi } from "../ui";
+import { noticeText } from "./noticeText";
 import { Facts, Setting } from "./Setting";
 
 export const REPO = "https://github.com/codewithdark-git/Texo";
-const NOTICES = `${REPO}/blob/main/THIRD_PARTY_NOTICES.md`;
+
+/** The notices that come with the app, as they are in THIRD_PARTY_NOTICES.md; read without a connection. */
+function Notices() {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import("../../THIRD_PARTY_NOTICES.md?raw").then(
+      (m) => live && setText(noticeText(m.default)),
+      () => live && setText("The notices couldn't be read. They are also in THIRD_PARTY_NOTICES.md, in Texo's program folder."),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div
+      role="region"
+      aria-label="Third-party notices"
+      tabIndex={0}
+      className="mt-3 max-h-64 overflow-auto rounded-sm border border-border-strong bg-bg px-3 py-2 text-xs leading-[1.5] whitespace-pre-wrap"
+    >
+      {text ?? "Loading…"}
+    </div>
+  );
+}
 
 /** The logo, the version, the LaTeX engine in use and the licences. */
 export function AboutFacts() {
   const [version, setVersion] = useState("");
+  const [notices, setNotices] = useState(false);
   const engine = useApp((s) => s.engine);
   useEffect(() => {
     getVersion().then(setVersion, () => {});
@@ -44,13 +70,14 @@ export function AboutFacts() {
               "Icons",
               <>
                 Codicons by Microsoft, CC BY 4.0.{" "}
-                <button type="button" className="text-link hover:underline" onClick={() => void openUrl(NOTICES)}>
-                  Third-party notices
+                <button type="button" aria-expanded={notices} className="text-link hover:underline" onClick={() => setNotices(!notices)}>
+                  {notices ? "Hide third-party notices" : "Third-party notices"}
                 </button>
               </>,
             ],
           ]}
         />
+        {notices && <Notices />}
       </div>
     </>
   );

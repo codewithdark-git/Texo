@@ -5,13 +5,14 @@
 import { useDeferredValue, useEffect, useMemo, useRef, type ComponentType } from "react";
 import { Tabs, panelId } from "../components/ui/Tabs";
 import { Input, inputClass } from "../components/ui/Input";
-import { AgentsSettings, ProjectAgents } from "../ai/settings/AgentsSettings";
+import { ProjectAgents } from "../ai/settings/AgentsSettings";
 import { MemorySettings } from "../ai/settings/MemorySettings";
 import { ModelsSettings } from "../ai/settings/ModelsSettings";
 import { PrivacySettings } from "../ai/settings/PrivacySettings";
 import { WebSettings } from "../ai/settings/WebSettings";
 import { AboutSettings } from "./AboutSettings";
 import { AppearanceSettings, CompileSettings, EditorSettings } from "./GeneralSections";
+import { ChatAndAgents } from "./NotifySetting";
 import { ProjectCompile, ProjectGeneral } from "./ProjectSections";
 import { FoundSettings } from "./Setting";
 import { countBySection, findSettings, sectionLabel, sectionsOf, type SectionId, type SettingsScope } from "./settingsLogic";
@@ -31,7 +32,7 @@ const SECTIONS: Record<SectionId, ComponentType<{ project: string }>> = {
   editor: EditorSettings,
   appearance: AppearanceSettings,
   compile: CompileSettings,
-  agents: AgentsSettings,
+  agents: ChatAndAgents,
   models: ModelsSettings,
   papers: WebSettings,
   privacy: PrivacySettings,

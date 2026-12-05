@@ -105,6 +105,12 @@ export const SETTINGS = define({
   },
   "agents.models": { section: "agents", title: "Model for each job", help: "Used by every profile that doesn't pick its own model.", words: "default fallback think vision pictures review" },
   "agents.parallel": { section: "agents", title: "Agents working at the same time", help: "More runs wait in a queue and start in order.", words: "parallel queue limit" },
+  "agents.notify": {
+    section: "agents",
+    title: "Notify me when a background task finishes or needs me",
+    help: "Shows a Windows notification with the task's name while Texo isn't the window in front. Nothing from your paper is in it.",
+    words: "notification alert toast sound done",
+  },
 
   "models.provider": {
     section: "models",

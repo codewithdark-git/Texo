@@ -5,7 +5,7 @@
 // bar's, or the tab) clears them all; a task's own tab clears that one.
 
 import { create } from "zustand";
-import type { RunStatus, RunSummary } from "../../lib/agentsApi";
+import { filesToReview, type RunStatus, type RunSummary } from "../../lib/agentsApi";
 import { partOnScreen, useLayout } from "../../workspace/layoutStore";
 import { runIdOf, runTabId, useAiTabs, type AiTabId } from "../tabs/aiTabsStore";
 import { useRunFocus } from "../agents/focusStore";
@@ -45,7 +45,7 @@ export function finishText(run: Pick<RunSummary, "title" | "status" | "pendingFi
   const title = run.title.trim() || "The agent";
   switch (run.status) {
     case "awaiting_review":
-      return `${title}: done. ${run.pendingFiles} file(s) to review.`;
+      return `${title}: done. ${filesToReview(run.pendingFiles)}.`;
     case "awaiting_input":
       return `${title} is waiting for you.`;
     case "failed":
