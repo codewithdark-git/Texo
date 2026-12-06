@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { create } from "zustand";
 import { COMMANDS } from "../../editor/latexData";
+import { inputClass, textareaClass } from "../../components/ui/Input";
 import { fuzzyFilter } from "../../lib/fuzzy";
 import { displayTex, renderTex, stripForPreview } from "./katex";
 
@@ -155,7 +156,7 @@ export function PopoverHost() {
     <div
       ref={box}
       role="dialog"
-      className="visual-popover fixed z-50 rounded-lg border border-border bg-surface p-2 text-sm text-text shadow-xl"
+      className="visual-popover fixed z-50 rounded-[4px] border border-border-strong bg-surface p-2 text-[13px] text-text shadow-[var(--shadow-pop)]"
       style={{ left: pos?.left ?? current.anchor.left, top: pos?.top ?? current.anchor.bottom + 6, visibility: pos ? "visible" : "hidden" }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -189,7 +190,7 @@ function Small({ children, onClick, primary }: { children: ReactNode; onClick():
       type="button"
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`rounded-md px-2 py-1 text-xs ${primary ? "bg-accent text-accent-ink hover:bg-accent-strong" : "border border-border hover:bg-surface-2"}`}
+      className={`h-6 rounded-sm px-2.5 text-[13px] ${primary ? "bg-accent text-accent-ink hover:bg-accent-strong" : "border border-border-strong hover:bg-surface-2"}`}
     >
       {children}
     </button>
@@ -265,7 +266,7 @@ function MathPopover({ req, close }: { req: Req<"math">; close(): void }) {
         rows={display ? 4 : 2}
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={onKey}
-        className="w-full resize-y rounded-md border border-border bg-bg p-2 font-mono text-[13px] outline-none focus:border-accent"
+        className={`${textareaClass} resize-y font-mono`}
         placeholder={display ? "E = mc^2" : "x^2"}
         aria-label="Maths source"
       />
@@ -277,15 +278,15 @@ function MathPopover({ req, close }: { req: Req<"math">; close(): void }) {
             title={s.insert}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => insertSymbol(s.insert)}
-            className="rounded border border-border px-1 font-mono text-[11px] text-muted hover:bg-surface-2 hover:text-text"
+            className="rounded-sm px-1 font-mono text-xs text-muted hover:bg-surface-2 hover:text-text"
           >
             {s.name}
           </button>
         ))}
       </div>
-      <div className="min-h-8 overflow-x-auto rounded-md bg-bg px-2 py-1">
+      <div className="min-h-8 overflow-x-auto rounded-sm bg-bg px-2 py-1">
         {preview?.error ? (
-          <span className="font-mono text-xs text-amber-500">{preview.error}</span>
+          <span className="font-mono text-xs text-warning">{preview.error}</span>
         ) : preview ? (
           <span dangerouslySetInnerHTML={{ __html: preview.html }} />
         ) : (
@@ -293,8 +294,8 @@ function MathPopover({ req, close }: { req: Req<"math">; close(): void }) {
         )}
       </div>
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-[11px] text-muted">
-          {display ? "Ctrl+Enter to finish" : req.allowDisplay ? "Enter: inline · Ctrl+Enter: display" : "Enter to finish"} · Esc cancels
+        <span className="flex-1 text-xs text-muted">
+          {display ? "Ctrl+Enter to finish" : req.allowDisplay ? "Enter: inline, Ctrl+Enter: display" : "Enter to finish"}, Esc cancels
         </span>
         <Small onClick={close}>Cancel</Small>
         <Small primary onClick={() => commit(display)}>
@@ -315,7 +316,7 @@ function RawPopover({ req, close }: { req: Req<"raw">; close(): void }) {
   };
   return (
     <div className="flex w-[32rem] max-w-[calc(100vw-2rem)] flex-col gap-2">
-      {req.title && <div className="text-xs font-medium text-muted">{req.title}</div>}
+      {req.title && <div className="text-[13px] font-semibold text-strong">{req.title}</div>}
       <textarea
         ref={ta}
         value={src}
@@ -328,7 +329,7 @@ function RawPopover({ req, close }: { req: Req<"raw">; close(): void }) {
             commit();
           }
         }}
-        className="w-full resize-y rounded-md border border-border bg-bg p-2 font-mono text-[13px] outline-none focus:border-accent"
+        className={`${textareaClass} resize-y font-mono`}
         aria-label="Source"
       />
       <div className="flex items-center gap-2">
@@ -342,7 +343,7 @@ function RawPopover({ req, close }: { req: Req<"raw">; close(): void }) {
             Open in Code
           </Small>
         )}
-        <span className="flex-1 text-[11px] text-muted">Ctrl+Enter to finish · Esc cancels</span>
+        <span className="flex-1 text-xs text-muted">Ctrl+Enter to finish, Esc cancels</span>
         <Small onClick={close}>Cancel</Small>
         <Small primary onClick={commit}>
           Done
@@ -378,7 +379,7 @@ function PickPopover({ req, close }: { req: Req<"pick">; close(): void }) {
   };
   return (
     <div className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1">
-      <div className="px-1 text-xs font-medium text-muted">{req.title}</div>
+      <div className="px-1 text-[13px] font-semibold text-strong">{req.title}</div>
       <input
         ref={input}
         value={query}
@@ -409,7 +410,7 @@ function PickPopover({ req, close }: { req: Req<"pick">; close(): void }) {
           }
         }}
         placeholder="Search"
-        className="rounded-md border border-border bg-bg px-2 py-1 text-sm outline-none focus:border-accent"
+        className={inputClass}
       />
       <div role="listbox" className="max-h-64 overflow-auto">
         {shown.length === 0 && <div className="px-2 py-2 text-xs text-muted">{req.empty ?? "Nothing matches."}</div>}
@@ -421,13 +422,13 @@ function PickPopover({ req, close }: { req: Req<"pick">; close(): void }) {
             aria-selected={i === index}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(item.key)}
-            className={`flex w-full flex-col items-start rounded-md px-2 py-1 text-left ${i === index ? "bg-surface-2" : "hover:bg-surface-2"}`}
+            className={`flex w-full flex-col items-start px-2 py-0.5 text-left ${i === index ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
           >
             <span className="flex w-full items-center gap-2">
               {req.multi && <input type="checkbox" readOnly checked={chosen.includes(item.key)} className="pointer-events-none" />}
               <span className="truncate font-mono text-xs">{item.label}</span>
             </span>
-            {item.detail && <span className="w-full truncate text-[11px] text-muted">{item.detail}</span>}
+            {item.detail && <span className="w-full truncate text-xs text-muted">{item.detail}</span>}
           </button>
         ))}
       </div>
@@ -442,7 +443,7 @@ function PickPopover({ req, close }: { req: Req<"pick">; close(): void }) {
             {req.extra.label}
           </Small>
         )}
-        <span className="flex-1 text-[11px] text-muted">{req.multi ? "Enter inserts · click to tick several" : ""}</span>
+        <span className="flex-1 text-xs text-muted">{req.multi ? "Enter inserts, click to tick several" : ""}</span>
         {req.multi && (
           <Small primary onClick={finish}>
             Done
@@ -475,7 +476,7 @@ function LinkPopover({ req, close }: { req: Req<"link">; close(): void }) {
         }}
         placeholder="https://"
         spellCheck={false}
-        className="rounded-md border border-border bg-bg px-2 py-1 font-mono text-xs outline-none focus:border-accent"
+        className={`${inputClass} font-mono`}
         aria-label="Link address"
       />
       <div className="flex items-center gap-2">
@@ -521,14 +522,14 @@ function TextPopover({ req, close }: { req: Req<"text">; close(): void }) {
         commit();
       }
     },
-    className: "w-full rounded-md border border-border bg-bg px-2 py-1 text-sm outline-none focus:border-accent",
+    className: req.multiline ? textareaClass : inputClass,
     "aria-label": req.title,
   };
   return (
     <div className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
-      <div className="text-xs font-medium text-muted">{req.title}</div>
+      <div className="text-[13px] font-semibold text-strong">{req.title}</div>
       {req.multiline ? <textarea rows={3} {...common} /> : <input {...common} />}
-      {req.hint && <div className="text-[11px] text-muted">{req.hint}</div>}
+      {req.hint && <div className="text-xs text-muted">{req.hint}</div>}
       <div className="flex items-center gap-2">
         {req.extra && (
           <Small
@@ -589,7 +590,7 @@ function SlashPopover({ req, close }: { req: Req<"slash">; close(): void }) {
           }
         }}
         placeholder="Insert…"
-        className="rounded-md border border-border bg-bg px-2 py-1 text-sm outline-none focus:border-accent"
+        className={inputClass}
       />
       <div role="listbox" className="max-h-72 overflow-auto">
         {shown.map((item, i) => (
@@ -600,10 +601,10 @@ function SlashPopover({ req, close }: { req: Req<"slash">; close(): void }) {
             aria-selected={i === index}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(item.key)}
-            className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-sm ${i === index ? "bg-surface-2" : "hover:bg-surface-2"}`}
+            className={`flex h-[22px] w-full items-center justify-between px-2 text-left ${i === index ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
           >
             <span>{item.label}</span>
-            {item.detail && <span className="text-[11px] text-muted">{item.detail}</span>}
+            {item.detail && <span className="text-xs text-muted">{item.detail}</span>}
           </button>
         ))}
       </div>
@@ -635,7 +636,7 @@ function SizePopover({ req, close }: { req: Req<"size">; close(): void }) {
                 close();
                 req.onPick(r, c);
               }}
-              className={`size-4 rounded-sm border ${on ? "border-accent bg-accent/40" : "border-border bg-bg"}`}
+              className={`size-4 border ${on ? "border-accent bg-accent" : "border-border-strong bg-bg"}`}
             />
           );
         })}

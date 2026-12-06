@@ -4,8 +4,10 @@
 
 import { useMemo, useState } from "react";
 import { create } from "zustand";
-import { Minus, Plus } from "../../components/icons";
+import { Plus } from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
+import { inputClass } from "../../components/ui/Input";
+import { IconButton } from "../../workspace/views/ViewHeader";
 import { tabular, type TabularOp } from "../core";
 
 interface GridRequest {
@@ -40,7 +42,7 @@ function Grid({ req, close }: { req: GridRequest; close(): void }) {
   if (!model) {
     return (
       <Modal title="Edit table" onClose={close}>
-        <p className="text-sm text-muted">This table can't be edited as a grid. Use Edit as code instead.</p>
+        <p className="text-[13px] text-muted">This table can't be edited as a grid. Use Edit as code instead.</p>
       </Modal>
     );
   }
@@ -81,37 +83,21 @@ function Grid({ req, close }: { req: GridRequest; close(): void }) {
                         value={edits[key] ?? cell?.text ?? ""}
                         disabled={!cell}
                         onChange={(e) => setEdits((x) => ({ ...x, [key]: e.target.value }))}
-                        className="h-8 w-32 rounded-md border border-border bg-bg px-2 text-sm outline-none focus:border-accent disabled:opacity-40"
+                        className={`${inputClass} w-32!`}
                         aria-label={`Row ${r + 1}, column ${c + 1}`}
                       />
                     </td>
                   );
                 })}
                 <td>
-                  <button
-                    type="button"
-                    title="Remove this row"
-                    disabled={model.rows.length <= 1}
-                    onClick={() => structural({ kind: "deleteRow", r })}
-                    className="rounded p-1 text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"
-                  >
-                    <Minus size={14} />
-                  </button>
+                  <IconButton label="Remove this row" icon="remove" disabled={model.rows.length <= 1} onClick={() => structural({ kind: "deleteRow", r })} />
                 </td>
               </tr>
             ))}
             <tr>
               {Array.from({ length: cols }, (_, c) => (
                 <td key={c} className="text-center">
-                  <button
-                    type="button"
-                    title="Remove this column"
-                    disabled={cols <= 1}
-                    onClick={() => structural({ kind: "deleteCol", c })}
-                    className="rounded p-1 text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"
-                  >
-                    <Minus size={14} />
-                  </button>
+                  <IconButton label="Remove this column" icon="remove" disabled={cols <= 1} onClick={() => structural({ kind: "deleteCol", c })} className="mx-auto" />
                 </td>
               ))}
             </tr>
@@ -126,17 +112,17 @@ function Grid({ req, close }: { req: GridRequest; close(): void }) {
           <Plus size={14} /> Column
         </Button>
         {model.caption !== null && (
-          <label className="ml-auto flex items-center gap-2 text-sm">
-            <span className="text-muted">Caption</span>
+          <label className="ml-auto flex items-center gap-2 text-[13px]">
+            <span>Caption</span>
             <input
               value={caption ?? model.caption}
               onChange={(e) => setCaption(e.target.value)}
-              className="h-8 w-56 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
+              className={`${inputClass} w-56!`}
             />
           </label>
         )}
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button onClick={close}>Cancel</Button>
         <Button variant="primary" onClick={apply}>
           Apply
