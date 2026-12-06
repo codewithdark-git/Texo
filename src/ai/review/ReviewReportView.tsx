@@ -1,7 +1,7 @@
 // The Review view: a reviewer run's report. The area chair's summary and
 // decision, the score table with the spread between reviewers, the automatic
 // checks, then each reviewer's review. Weaknesses jump to their file:line and
-// can be handed to the task agent. The report can be saved as Markdown or
+// can be handed to a background task. The report can be saved as Markdown or
 // LaTeX, or added to the project as review.tex / review.md.
 
 import { createContext, useContext, useEffect, useState } from "react";
@@ -10,20 +10,13 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { isOpenableLink } from "../chat/markdown";
 import {
   AlertTriangle,
-  BookOpen,
   ChevronDown,
   ClipboardCopy,
+  Codicon,
   ExternalLink,
   FileDown,
   FilePlus2,
-  Gavel,
-  HelpCircle,
   Loader2,
-  MapPin,
-  ThumbsDown,
-  ThumbsUp,
-  User,
-  Wand2,
 } from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
 import { api, errorText } from "../../lib/api";
@@ -77,6 +70,8 @@ function loadPresets(): Promise<VenuePreset[]> {
   return presetCache;
 }
 
+const heading = "text-[13px] font-semibold text-strong";
+
 const JumpDone = createContext<(() => void) | undefined>(undefined);
 
 /** Shows file:line in the editor, then tells the host (e.g. to close its dialog). */
@@ -117,37 +112,36 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
   const notes = reportNotes(report);
   const meta = report.meta;
   const tone = decisionTone(meta?.decision ?? "");
-  const toneCls = { good: "bg-emerald-500/15 text-emerald-400", bad: "bg-danger/15 text-danger", mixed: "bg-amber-500/15 text-amber-400", none: "" }[tone];
+  const toneCls = { good: "text-success", bad: "text-danger", mixed: "text-warning", none: "" }[tone];
 
   return (
-    <div className="space-y-5 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5 text-[13px] leading-[1.45]">
+      <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-xs text-muted">Review for {venueName}</div>
+          <div>Review for {venueName}</div>
           <div className="text-xs text-muted">
-            {counts.reviewers} reviewer{counts.reviewers === 1 ? "" : "s"} · {counts.major} major and {counts.minor} minor point
-            {counts.major + counts.minor === 1 ? "" : "s"} · {counts.questions} question{counts.questions === 1 ? "" : "s"}
+            {counts.reviewers} reviewer{counts.reviewers === 1 ? "" : "s"}, {counts.major} major and {counts.minor} minor point
+            {counts.major + counts.minor === 1 ? "" : "s"}, {counts.questions} question{counts.questions === 1 ? "" : "s"}
           </div>
         </div>
         <ExportMenu project={project} report={report} />
       </div>
 
       {notes.length > 0 && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs">
+        <div className="space-y-1">
           {notes.map((n) => (
             <p key={n} className="flex gap-1.5">
-              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-400" /> {n}
+              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" /> {n}
             </p>
           ))}
         </div>
       )}
 
       {meta && (
-        <section aria-label="Area chair summary" className="rounded-lg border border-border bg-bg p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Gavel size={15} className="text-accent" />
-            <span className="font-medium">Area chair</span>
-            {meta.decision && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${toneCls}`}>{meta.decision}</span>}
+        <section aria-label="Area chair summary">
+          <div className="mb-1 flex flex-wrap items-baseline gap-2">
+            <h3 className={heading}>Area chair</h3>
+            {meta.decision && <span className={toneCls}>{meta.decision}</span>}
           </div>
           {meta.summary && <p className="whitespace-pre-wrap select-text">{meta.summary}</p>}
           <PointList title="Must fix" items={meta.mustFix} project={project} from="Area chair" venue={venueName} strong />
@@ -159,37 +153,37 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
 
       {rows.length > 0 && (
         <section aria-label="Scores">
-          <h3 className="mb-1.5 text-xs font-medium tracking-wide text-muted uppercase">Scores</h3>
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-xs">
-              <thead className="bg-surface-2/50 text-muted">
+          <h3 className={`mb-1 ${heading}`}>Scores</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead className="text-muted">
                 <tr>
-                  <th className="px-2 py-1.5 text-left font-normal">Score</th>
+                  <th className="h-[22px] border-b border-border pr-3 text-left font-normal">Score</th>
                   {report.reviews.map((r, i) => (
-                    <th key={i} className="px-2 py-1.5 text-left font-normal">
+                    <th key={i} className="h-[22px] border-b border-border pr-3 text-left font-normal">
                       {r.persona || `Reviewer ${i + 1}`}
                     </th>
                   ))}
-                  <th className="px-2 py-1.5 text-left font-normal">Spread</th>
+                  <th className="h-[22px] border-b border-border pr-3 text-left font-normal">Spread</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody>
                 {rows.map((row) => (
-                  <tr key={row.id} className={row.disagree ? "bg-amber-500/5" : ""}>
-                    <td className="px-2 py-1.5" title={row.scale?.description}>
+                  <tr key={row.id} className="border-b border-border">
+                    <td className="py-1 pr-3" title={row.scale?.description}>
                       {row.name}
                       {row.scale && <span className="text-muted"> ({row.scale.min}–{row.scale.max})</span>}
                     </td>
                     {row.values.map((v, i) => (
-                      <td key={i} className="px-2 py-1.5" title={v != null ? scoreText(row.scale, v) : undefined}>
+                      <td key={i} className="py-1 pr-3 tabular-nums" title={v != null ? scoreText(row.scale, v) : undefined}>
                         {v ?? "–"}
                       </td>
                     ))}
-                    <td className="px-2 py-1.5">
+                    <td className="py-1 pr-3">
                       {spreadText(row.spread)}
                       {row.disagree && (
-                        <span className="ml-1.5 inline-flex items-center gap-1 text-amber-400" title="The reviewers' scores are far apart.">
-                          <AlertTriangle size={11} /> far apart
+                        <span className="ml-1.5 inline-flex items-center gap-1 text-warning" title="The reviewers' scores are far apart.">
+                          <AlertTriangle size={14} /> far apart
                         </span>
                       )}
                     </td>
@@ -203,13 +197,13 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
 
       {(report.checklist ?? []).length > 0 && (
         <section aria-label="Automatic checks">
-          <h3 className="mb-1.5 text-xs font-medium tracking-wide text-muted uppercase">Automatic checks</h3>
+          <h3 className={`mb-1 ${heading}`}>Automatic checks</h3>
           <ChecklistView checks={report.checklist ?? []} onJump={jump} />
         </section>
       )}
 
-      <section aria-label="Reviews" className="space-y-3">
-        <h3 className="text-xs font-medium tracking-wide text-muted uppercase">Reviews</h3>
+      <section aria-label="Reviews">
+        <h3 className={heading}>Reviews</h3>
         {report.reviews.map((r, i) => (
           <ReviewCard key={i} index={i} review={r} rubric={rubric} project={project} venue={venueName} />
         ))}
@@ -218,10 +212,8 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
 
       {(report.references ?? []).length > 0 && (
         <section aria-label="Related papers">
-          <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted uppercase">
-            <BookOpen size={12} /> Related papers the reviewers found
-          </h3>
-          <ul className="space-y-1.5 text-xs">
+          <h3 className={`mb-1 ${heading}`}>Related papers the reviewers found</h3>
+          <ul className="space-y-1.5">
             {(report.references ?? []).map((ref, i) => {
               // The model wrote these: only web links open, and ids are encoded.
               const link = isOpenableLink(ref.url ?? null)
@@ -233,13 +225,13 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
                     : null;
               return (
                 <li key={i} className="select-text">
-                  <span className="font-medium">{ref.title}</span>
+                  <span className="text-strong">{ref.title}</span>
                   {[ref.authors, ref.venue, ref.year].filter(Boolean).length > 0 && (
-                    <span className="text-muted"> · {[ref.authors, ref.venue, ref.year].filter(Boolean).join(", ")}</span>
+                    <span className="text-muted">. {[ref.authors, ref.venue, ref.year].filter(Boolean).join(", ")}</span>
                   )}
                   {link && (
                     <button type="button" className="ml-1.5 inline-flex items-center gap-0.5 text-accent hover:underline" onClick={() => void openUrl(link)}>
-                      <ExternalLink size={11} /> open
+                      <ExternalLink size={14} /> open
                     </button>
                   )}
                   {ref.note && <div className="text-muted">{ref.note}</div>}
@@ -256,7 +248,10 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
 function Bullets({ title, items, warn }: { title: string; items: string[]; warn?: boolean }) {
   return (
     <div className="mt-3">
-      <div className={`mb-1 text-xs font-medium ${warn ? "text-amber-400" : "text-muted"}`}>{title}</div>
+      <div className="mb-1 flex items-center gap-1.5 text-strong">
+        {warn && <AlertTriangle size={14} className="text-warning" />}
+        {title}
+      </div>
       <ul className="list-disc space-y-0.5 pl-5 select-text">
         {items.map((t, i) => (
           <li key={i}>{t}</li>
@@ -285,11 +280,11 @@ function PointList({
   if (!clean.length) return null;
   return (
     <div className="mt-3">
-      <div className={`mb-1 text-xs font-medium ${strong ? "text-text" : "text-muted"}`}>{title}</div>
+      <div className={`mb-1 ${strong ? "text-strong" : "text-muted"}`}>{title}</div>
       <ul className="space-y-1">
         {clean.map((t, i) => (
           <li key={i} className="flex items-start gap-2">
-            <span className="mt-2 size-1.5 shrink-0 rounded-full bg-current opacity-60" />
+            <span className="mt-[7px] size-1 shrink-0 rounded-full bg-current" />
             <span className="min-w-0 flex-1 select-text">{t}</span>
             <FixButton project={project} point={{ text: t }} from={from} venue={venue} />
           </li>
@@ -305,24 +300,21 @@ function ReviewCard({ index, review, rubric, project, venue }: { index: number; 
   const confidence = confidenceText(review, rubric);
   const scores = Object.entries(review.scores ?? {});
   return (
-    <article className="rounded-lg border border-border">
-      <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <User size={14} className="text-muted" />
-        <span className="font-medium">{name}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted">
-          {scores.map(([id, v]) => `${rubric?.scores.find((s) => s.id === id)?.name ?? id} ${v}`).join(" · ")}
-          {confidence ? ` · confidence ${confidence}` : ""}
+    <article className="border-b border-border">
+      <button type="button" className="flex h-7 w-full items-center gap-1 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Codicon name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
+        <span className="shrink-0 pr-1">{name}</span>
+        <span className="min-w-0 flex-1 truncate text-muted">
+          {scores.map(([id, v]) => `${rubric?.scores.find((s) => s.id === id)?.name ?? id} ${v}`).join(", ")}
+          {confidence ? `, confidence ${confidence}` : ""}
         </span>
-        <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${open ? "" : "-rotate-90"}`} />
       </button>
       {open && (
-        <div className="space-y-3 border-t border-border px-3 py-2.5">
+        <div className="space-y-3 pb-3 pl-5">
           {review.summary && <p className="whitespace-pre-wrap select-text">{review.summary}</p>}
           {review.strengths.length > 0 && (
             <div>
-              <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-emerald-400">
-                <ThumbsUp size={12} /> Strengths
-              </div>
+              <div className="mb-1 text-strong">Strengths</div>
               <ul className="list-disc space-y-0.5 pl-5 select-text">
                 {review.strengths.map((s, i) => (
                   <li key={i}>{s}</li>
@@ -332,9 +324,7 @@ function ReviewCard({ index, review, rubric, project, venue }: { index: number; 
           )}
           {review.weaknesses.length > 0 && (
             <div>
-              <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-amber-400">
-                <ThumbsDown size={12} /> Weaknesses
-              </div>
+              <div className="mb-1 text-strong">Weaknesses</div>
               <ul className="space-y-1.5">
                 {sortedWeaknesses(review.weaknesses).map((w, i) => (
                   <WeaknessRow key={i} w={w} project={project} from={name} venue={venue} />
@@ -344,9 +334,7 @@ function ReviewCard({ index, review, rubric, project, venue }: { index: number; 
           )}
           {review.questions.length > 0 && (
             <div>
-              <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted">
-                <HelpCircle size={12} /> Questions for the authors
-              </div>
+              <div className="mb-1 text-strong">Questions for the authors</div>
               <ol className="list-decimal space-y-0.5 pl-5 select-text">
                 {review.questions.map((q, i) => (
                   <li key={i}>{q}</li>
@@ -355,17 +343,17 @@ function ReviewCard({ index, review, rubric, project, venue }: { index: number; 
             </div>
           )}
           {scores.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 text-xs">
+            <ul className="text-muted">
               {scores.map(([id, v]) => {
                 const scale = rubric?.scores.find((s) => s.id === id);
                 return (
-                  <span key={id} className="rounded-md bg-surface-2 px-2 py-0.5" title={scale?.description}>
+                  <li key={id} title={scale?.description}>
                     {scale?.name ?? id}: {scoreText(scale, v)}
-                  </span>
+                  </li>
                 );
               })}
-              {confidence && <span className="rounded-md bg-surface-2 px-2 py-0.5">Confidence: {confidence}</span>}
-            </div>
+              {confidence && <li>Confidence: {confidence}</li>}
+            </ul>
           )}
         </div>
       )}
@@ -378,23 +366,17 @@ function WeaknessRow({ w, project, from, venue }: { w: Weakness; project: string
   const where = locationText(w.file, w.line);
   return (
     <li className="flex items-start gap-2">
-      <span
-        className={`mt-0.5 shrink-0 rounded px-1.5 py-px text-[10px] font-medium uppercase ${
-          w.severity === "major" ? "bg-danger/15 text-danger" : "bg-surface-2 text-muted"
-        }`}
-      >
-        {w.severity}
-      </span>
+      <span className={`w-10 shrink-0 ${w.severity === "major" ? "text-danger" : "text-muted"}`}>{w.severity === "major" ? "Major" : "Minor"}</span>
       <div className="min-w-0 flex-1">
         <p className="select-text">{w.text}</p>
         {where && (
           <button
             type="button"
-            className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-accent hover:underline"
+            className="text-accent hover:underline"
             title="Show this place in the editor"
             onClick={() => jump(w.file!, w.line ?? 1)}
           >
-            <MapPin size={11} /> {where}
+            {where}
           </button>
         )}
       </div>
@@ -403,7 +385,7 @@ function WeaknessRow({ w, project, from, venue }: { w: Weakness; project: string
   );
 }
 
-/** "Fix this with the task agent": starts a task run; its changes wait for review. */
+/** Starts a background task that addresses the point; its changes wait for review. */
 function FixButton({ project, point, from, venue }: { project: string; point: { text: string; file?: string | null; line?: number | null }; from: string; venue: string }) {
   const [state, setState] = useState<"idle" | "starting" | "started">("idle");
   const start = async () => {
@@ -420,17 +402,17 @@ function FixButton({ project, point, from, venue }: { project: string; point: { 
       return;
     }
     setState("started");
-    toast("The task agent is on it in its own tab. Its changes wait for your review.", "success");
+    toast("Started in its own tab. The changes wait for your review.", "success");
   };
   return (
     <button
       type="button"
       disabled={state !== "idle"}
       onClick={() => void start()}
-      title="Start a task agent run that changes the paper to address this point. You review the changes before anything is saved."
-      className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-accent hover:bg-accent/10 disabled:opacity-60"
+      title="Start a background task that changes the paper to address this point. You review the changes before anything is saved."
+      className="inline-flex shrink-0 items-center gap-1 text-accent enabled:hover:underline disabled:opacity-60"
     >
-      {state === "starting" ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
+      {state === "starting" && <Loader2 size={14} className="animate-spin" />}
       {state === "started" ? "Started" : "Fix this"}
     </button>
   );
@@ -492,24 +474,24 @@ function ExportMenu({ project, report }: { project: string; report: ReviewReport
     }
   };
 
-  const item = "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-surface-2";
+  const item = "group flex w-full items-center gap-2 rounded-[3px] px-2 py-1 text-left hover:bg-selected hover:text-selected-ink";
   return (
     <div className="relative">
       <Button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>
-        <FileDown size={13} /> Export <ChevronDown size={12} />
+        <FileDown size={14} /> Export <ChevronDown size={14} />
       </Button>
       {open && (
         <>
           <div className="fixed inset-0 z-10" onMouseDown={() => setOpen(false)} />
-          <div role="menu" className="absolute right-0 z-20 mt-1 w-64 rounded-lg border border-border bg-surface p-1 shadow-xl">
+          <div role="menu" className="absolute right-0 z-20 mt-1 w-64 rounded-[4px] border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]">
             <button role="menuitem" type="button" className={item} onClick={() => void saveAs("md")}>
-              <FileDown size={14} className="text-muted" /> Save as Markdown…
+              <FileDown className="text-muted group-hover:text-inherit" /> Save as Markdown…
             </button>
             <button role="menuitem" type="button" className={item} onClick={() => void saveAs("tex")}>
-              <FileDown size={14} className="text-muted" /> Save as LaTeX…
+              <FileDown className="text-muted group-hover:text-inherit" /> Save as LaTeX…
             </button>
             <button role="menuitem" type="button" className={item} onClick={() => void copy()}>
-              <ClipboardCopy size={14} className="text-muted" /> Copy as Markdown
+              <ClipboardCopy className="text-muted group-hover:text-inherit" /> Copy as Markdown
             </button>
             <div className="my-1 border-t border-border" />
             <button
@@ -521,7 +503,7 @@ function ExportMenu({ project, report }: { project: string; report: ReviewReport
                 setAdding("tex");
               }}
             >
-              <FilePlus2 size={14} className="text-muted" /> Add review.tex to the project…
+              <FilePlus2 className="text-muted group-hover:text-inherit" /> Add review.tex to the project…
             </button>
             <button
               role="menuitem"
@@ -532,13 +514,13 @@ function ExportMenu({ project, report }: { project: string; report: ReviewReport
                 setAdding("md");
               }}
             >
-              <FilePlus2 size={14} className="text-muted" /> Add review.md to the project…
+              <FilePlus2 className="text-muted group-hover:text-inherit" /> Add review.md to the project…
             </button>
           </div>
         </>
       )}
       {adding && (
-        <div className="absolute right-0 z-20 mt-1 w-80 rounded-lg bg-surface shadow-xl">
+        <div className="absolute right-0 z-20 mt-1 w-80 bg-surface shadow-[var(--shadow-pop)] *:mt-0">
           <InlineConfirm
             message={
               files.some((f) => f.path === `review.${adding}`) ? (
@@ -591,17 +573,17 @@ export function ReviewReportDialog({ project, runId, onClose }: ReviewReportDial
   return (
     <Modal title={run?.title || "Review"} onClose={onClose} extraWide>
       {error ? (
-        <p className="text-sm text-muted">The review couldn't be opened: {error}</p>
+        <p className="text-[13px] text-muted">The review couldn't be opened: {error}</p>
       ) : !run ? (
-        <p className="flex items-center gap-2 text-sm text-muted">
+        <p className="flex items-center gap-2 text-[13px] text-muted">
           <Loader2 size={14} className="animate-spin" /> Opening the review…
         </p>
       ) : isReviewReport(report) ? (
         <ReviewReportView project={project} report={report} rubric={runRubric(run)} />
       ) : (
-        <p className="text-sm text-muted">{run.error || "This run has no review report."}</p>
+        <p className="text-[13px] text-muted">{run.error || "This run has no review report."}</p>
       )}
-      <div className="mt-5 flex justify-end">
+      <div className="mt-4 flex justify-end">
         <Button onClick={onClose}>Close</Button>
       </div>
     </Modal>
