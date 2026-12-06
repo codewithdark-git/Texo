@@ -54,7 +54,7 @@ export async function retryRun(project: string, runId: string): Promise<string |
     attachments,
     options: run.options,
   });
-  if (id && lost > 0) toast(`Started again without ${lost} attached file(s). Use New task to attach them again.`, "info");
+  if (id && lost > 0) toast(`Started again without ${lost === 1 ? "1 attached file" : `${lost} attached files`}. Use New task to attach ${lost === 1 ? "it" : "them"} again.`, "info");
   return id;
 }
 

@@ -24,6 +24,16 @@ import { revealSource } from "../../workspace/EditorPane";
 import { InstallPackageFix } from "../../workspace/InstallPackageFix";
 import { errorText } from "./actions";
 
+/** What became of a reviewer's point in the letter. */
+const CONCERN_STATUS: Record<string, string> = {
+  answered: "Answered",
+  done: "Answered",
+  changed: "Manuscript changed",
+  tbd: "Needs an experiment",
+  partly: "Needs an experiment",
+  skipped: "Left out",
+};
+
 function Where({ file, line, onJump }: { file: string | null; line: number | null; onJump: () => void }) {
   if (!file) return null;
   return (
@@ -33,7 +43,7 @@ function Where({ file, line, onJump }: { file: string | null; line: number | nul
         void revealSource(file, line ?? 1);
         onJump();
       }}
-      className="font-mono text-[11px] text-accent hover:underline"
+      className="font-mono text-xs text-accent hover:underline"
     >
       {file}
       {line ? `:${line}` : ""}
@@ -44,7 +54,7 @@ function Where({ file, line, onJump }: { file: string | null; line: number | nul
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-4">
-      <h3 className="mb-1.5 text-[13px] font-semibold">{title}</h3>
+      <h3 className="mb-1 text-[13px] font-semibold text-strong">{title}</h3>
       {children}
     </section>
   );
@@ -64,14 +74,14 @@ function Bullets({ items }: { items: string[] }) {
 function FixView({ r, onJump }: { r: FixReport; onJump: () => void }) {
   return (
     <>
-      <p className="flex items-center gap-2 text-sm">
-        {r.fixed ? <CircleCheck size={16} className="text-emerald-400" /> : <TriangleAlert size={16} className="text-amber-400" />}
+      <p className="flex items-center gap-2 text-[13px]">
+        {r.fixed ? <CircleCheck className="text-success" /> : <TriangleAlert className="text-warning" />}
         {r.fixed ? "The project compiles with these changes." : r.compiled ? "Couldn't fully fix it." : "The fix couldn't be checked with a compile."}
         <span className="text-xs text-muted">
           {r.rounds} compile round{r.rounds === 1 ? "" : "s"}
         </span>
       </p>
-      {r.summary && <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-wrap">{r.summary}</p>}
+      {r.summary && <p className="mt-2 text-[13px] leading-[1.45] whitespace-pre-wrap">{r.summary}</p>}
       {r.missingPackages.length > 0 && (
         <Section title="Missing packages">
           <p className="mb-1 text-[13px] text-muted">These need installing rather than editing around:</p>
@@ -93,7 +103,7 @@ function FixView({ r, onJump }: { r: FixReport; onJump: () => void }) {
       )}
       {r.explanation && (
         <Section title="What it means">
-          <p className="text-[13px] leading-relaxed">{r.explanation}</p>
+          <p className="text-[13px] leading-[1.45]">{r.explanation}</p>
         </Section>
       )}
     </>
@@ -103,18 +113,18 @@ function FixView({ r, onJump }: { r: FixReport; onJump: () => void }) {
 function TaskView({ r }: { r: TaskReport }) {
   return (
     <>
-      {r.summary && <p className="text-sm">{r.summary}</p>}
-      <ol className="mt-3 space-y-2">
+      {r.summary && <p className="text-[13px] leading-[1.45]">{r.summary}</p>}
+      <ol className="mt-3">
         {r.tasks.map((t) => (
-          <li key={t.n} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-[13px]">
+          <li key={t.n} className="border-t border-border py-2 text-[13px]">
             <div className="flex items-center gap-2">
-              {t.status === "done" ? <CircleCheck size={14} className="text-emerald-400" /> : t.status === "notDone" ? <CircleX size={14} className="text-danger" /> : <TriangleAlert size={14} className="text-amber-400" />}
-              <span className="font-medium">
+              {t.status === "done" ? <CircleCheck className="text-success" /> : t.status === "notDone" ? <CircleX className="text-danger" /> : <TriangleAlert className="text-warning" />}
+              <span className="min-w-0">
                 {t.n}. {t.task}
               </span>
-              <span className="ml-auto text-xs text-muted">{taskStatusText(t.status)}</span>
+              <span className="ml-auto shrink-0 text-muted">{taskStatusText(t.status)}</span>
             </div>
-            {t.note && <p className="mt-1 text-text/85">{t.note}</p>}
+            {t.note && <p className="mt-0.5 pl-6 text-muted">{t.note}</p>}
           </li>
         ))}
       </ol>
@@ -125,7 +135,7 @@ function TaskView({ r }: { r: TaskReport }) {
 function RebuttalView({ r, onJump }: { r: RebuttalReport; onJump: () => void }) {
   return (
     <>
-      {r.summary && <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{r.summary}</p>}
+      {r.summary && <p className="text-[13px] leading-[1.45] whitespace-pre-wrap">{r.summary}</p>}
       {r.letter && (
         <p className="mt-2 text-[13px]">
           Letter: <Where file={r.letter} line={1} onJump={onJump} /> <span className="text-muted">(in the changes to review until you apply them)</span>
@@ -145,9 +155,9 @@ function RebuttalView({ r, onJump }: { r: RebuttalReport; onJump: () => void }) 
         <ul className="space-y-1.5 text-[13px]">
           {r.concerns.map((c) => (
             <li key={c.id}>
-              <span className="mr-1.5 rounded bg-surface-2 px-1.5 font-mono text-[11px]">{c.id}</span>
+              <span className="mr-1.5 font-semibold text-strong">{c.id}</span>
               {c.summary}
-              {c.status && <span className="ml-1.5 text-xs text-muted">({c.status})</span>}
+              {c.status && <span className="ml-1.5 text-xs text-muted">{CONCERN_STATUS[c.status] ?? c.status}</span>}
               {c.changes && <span className="block text-xs text-muted">Changes: {c.changes}</span>}
             </li>
           ))}
@@ -191,7 +201,7 @@ export function ReportDialog({ project, runId, onClose }: { project: string; run
   return (
     <Modal title={run?.title || "Report"} onClose={onClose} extraWide>
       {!run ? (
-        <p className="flex items-center gap-2 text-sm text-muted">
+        <p className="flex items-center gap-2 text-[13px] text-muted">
           <Loader2 size={14} className="animate-spin" /> Loading the report…
         </p>
       ) : (
@@ -205,14 +215,14 @@ export function ReportDialog({ project, runId, onClose }: { project: string; run
           ) : isReviewReport(r) ? (
             <ReviewReportView project={project} report={r} rubric={runRubric(run)} onJump={onClose} />
           ) : r ? (
-            <pre className="max-h-[60vh] overflow-auto rounded bg-bg p-2 font-mono text-[11px] whitespace-pre-wrap select-text">{JSON.stringify(r, null, 2)}</pre>
+            <pre className="max-h-[60vh] overflow-auto rounded-sm bg-bg p-2 font-mono text-xs whitespace-pre-wrap select-text">{JSON.stringify(r, null, 2)}</pre>
           ) : null}
           {run.finalMessage && !isTaskReport(r) && !isFixReport(r) && (
             <Section title="The agent's last message">
-              <p className="text-[13px] leading-relaxed whitespace-pre-wrap select-text">{run.finalMessage}</p>
+              <p className="text-[13px] leading-[1.45] whitespace-pre-wrap select-text">{run.finalMessage}</p>
             </Section>
           )}
-          <div className="mt-5 flex justify-end gap-2">
+          <div className="mt-4 flex justify-end gap-2">
             <Button onClick={copy}>
               <Copy size={14} /> Copy
             </Button>

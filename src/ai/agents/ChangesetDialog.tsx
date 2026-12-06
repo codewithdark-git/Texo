@@ -6,11 +6,13 @@
 // as a project memory note afterwards.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileMinus, FilePen, FilePlus, GitMerge, Loader2, TriangleAlert, Undo2, X } from "../../components/icons";
+import { CircleX, FileMinus, FilePen, FilePlus, GitMerge, Loader2, TriangleAlert, Undo2, X } from "../../components/icons";
 import { agentsApi, memoryApi, type ApplyResult, type Changeset, type ChangesetFile, type Decision } from "../../lib/agentsApi";
 import { Button, ConfirmDialog } from "../../components/Dialog";
+import { inputClass } from "../../components/ui/Input";
 import { toast } from "../../ui";
 import { useWorkspace } from "../../workspace/store";
+import { IconButton } from "../../workspace/views/ViewHeader";
 import { applyDecisions, errorText } from "./actions";
 import { DiffView, MergeEditor } from "./DiffEditors";
 import {
@@ -33,7 +35,7 @@ import { useRuns } from "./runsStore";
 
 const STATUS_ICON = { added: FilePlus, modified: FilePen, deleted: FileMinus } as const;
 const STATUS_WORD = { added: "New file", modified: "Changed", deleted: "Deleted" } as const;
-
+const STATUS_TONE = { added: "text-success", modified: "text-muted", deleted: "text-danger" } as const;
 
 function FileRow({ f, pick, selected, onSelect, onToggle }: { f: ChangesetFile; pick: FilePick; selected: boolean; onSelect: () => void; onToggle: (on: boolean) => void }) {
   const Icon = STATUS_ICON[f.status];
@@ -42,11 +44,11 @@ function FileRow({ f, pick, selected, onSelect, onToggle }: { f: ChangesetFile; 
   const partial = hunkPicking(f) && pick.edited === null && pick.hunks.length > 0 && pick.hunks.length < f.hunks.length;
   return (
     <li>
-      <div className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${selected ? "bg-surface-2" : "hover:bg-surface-2/60"}`}>
+      <div className={`flex items-start gap-2 px-3 py-1 ${selected ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}>
         <input
           type="checkbox"
           aria-label={`Include ${f.file}`}
-          className="mt-1"
+          className="mt-[3px]"
           disabled={!open}
           checked={open ? pick.include : f.state === "applied"}
           ref={(el) => {
@@ -56,26 +58,26 @@ function FileRow({ f, pick, selected, onSelect, onToggle }: { f: ChangesetFile; 
         />
         <button type="button" onClick={onSelect} className="min-w-0 flex-1 text-left">
           <span className="flex items-center gap-1.5 text-[13px]">
-            <Icon size={13} className={f.status === "added" ? "text-emerald-400" : f.status === "deleted" ? "text-danger" : "text-accent"} />
-            <span className={`truncate font-mono text-[12px] ${open ? "" : "text-muted line-through decoration-transparent"}`}>{f.file}</span>
+            <Icon size={14} className={STATUS_TONE[f.status]} />
+            <span className={`truncate ${open ? "" : "text-muted"}`}>{f.file}</span>
           </span>
-          <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+          <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
             <span>{STATUS_WORD[f.status]}</span>
             {f.status === "modified" && (
               <span>
-                <span className="text-emerald-400">+{added}</span> <span className="text-danger">−{removed}</span>
+                <span className="text-success">+{added}</span> <span className="text-danger">−{removed}</span>
               </span>
             )}
-            {f.state === "applied" && <span className="text-emerald-400">Applied</span>}
+            {f.state === "applied" && <span>Applied</span>}
             {f.state === "rejected" && <span>Rejected</span>}
             {f.conflict && open && (
-              <span className="inline-flex items-center gap-0.5 text-amber-400">
-                <GitMerge size={11} /> {f.state === "conflict" ? "Needs a manual pick" : "Changed since"}
+              <span className="inline-flex items-center gap-0.5 text-warning">
+                <GitMerge size={12} /> {f.state === "conflict" ? "Needs a manual pick" : "Changed since"}
               </span>
             )}
             {f.attention?.length ? (
-              <span className="inline-flex items-center gap-0.5 text-amber-400">
-                <TriangleAlert size={11} /> Needs your attention
+              <span className="inline-flex items-center gap-0.5 text-warning">
+                <TriangleAlert size={12} /> Needs your attention
               </span>
             ) : null}
           </span>
@@ -98,38 +100,38 @@ function FileDetail({ f, pick, onPick }: { f: ChangesetFile; pick: FilePick; onP
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 space-y-1.5 border-b border-border px-3 py-2 text-[13px]">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[12px]">{f.file}</span>
+          <span className="text-strong">{f.file}</span>
           <span className="text-xs text-muted">{STATUS_WORD[f.status]}</span>
         </div>
-        {f.reason && <p className="leading-relaxed text-text/85">{f.reason}</p>}
+        {f.reason && <p className="leading-[1.45]">{f.reason}</p>}
         {f.attention?.map((a) => (
-          <p key={a} className="flex items-start gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[12px]">
-            <TriangleAlert size={13} className="mt-0.5 shrink-0 text-amber-400" /> {a}
+          <p key={a} className="flex items-start gap-1.5">
+            <TriangleAlert size={14} className="mt-0.5 shrink-0 text-warning" /> {a}
           </p>
         ))}
         {open && f.changedOnDisk && !inConflict && (
-          <p className="text-[12px] text-muted">
+          <p className="text-xs text-muted">
             {f.conflict
               ? "This file changed since the agent read it, and the changes overlap. Applying will ask you to pick what to keep."
               : "This file changed since the agent read it. Your changes and the agent's are merged when you apply."}
           </p>
         )}
-        {open && dirty && <p className="text-[12px] text-muted">You have unsaved edits in this file. They're saved first, then merged.</p>}
+        {open && dirty && <p className="text-xs text-muted">You have unsaved edits in this file. They're saved first, then merged.</p>}
         {inConflict && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-            <span className="text-amber-400">Your file and the agent's change overlap. Edit the text below (remove the {"<<<<<<< ======= >>>>>>>"} lines), or:</span>
-            <Button className="!h-7 !text-xs" onClick={() => onPick({ include: false, edited: null })}>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span>Your file and the agent's change overlap. Edit the text below (remove the {"<<<<<<< ======= >>>>>>>"} lines), or:</span>
+            <Button onClick={() => onPick({ include: false, edited: null })}>
               Keep my version
             </Button>
             {f.newText !== null && (
-              <Button className="!h-7 !text-xs" onClick={() => onPick({ include: true, edited: f.newText })}>
+              <Button onClick={() => onPick({ include: true, edited: f.newText })}>
                 Use the agent's version
               </Button>
             )}
           </div>
         )}
         {picking && open && (
-          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
             {f.hunks.map((h, i) => (
               <li key={h.index} className="flex items-center gap-1">
                 <input
@@ -149,7 +151,7 @@ function FileDetail({ f, pick, onPick }: { f: ChangesetFile; pick: FilePick; onP
           </ul>
         )}
         {pick.edited !== null && !inConflict && open && (
-          <p className="flex items-center gap-2 text-[12px] text-muted">
+          <p className="flex items-center gap-2 text-xs text-muted">
             You edited the agent's version; your text is what gets written.
             <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline" onClick={() => onPick({ edited: null })}>
               <Undo2 size={12} /> Undo my edits
@@ -157,17 +159,17 @@ function FileDetail({ f, pick, onPick }: { f: ChangesetFile; pick: FilePick; onP
           </p>
         )}
         {rejecting && (
-          <label className="flex items-center gap-2 text-[12px] text-muted">
+          <label className="flex items-center gap-2 text-xs text-muted">
             Why not? (optional)
             <input
               value={pick.reason}
               onChange={(e) => onPick({ reason: e.target.value })}
               placeholder="e.g. Keep British spelling"
-              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-text outline-none focus:border-accent"
+              className={`${inputClass} min-w-0 flex-1`}
             />
           </label>
         )}
-        {problem && <p className="text-[12px] text-danger">{problem}</p>}
+        {problem && <p className="text-xs text-danger">{problem}</p>}
       </div>
       <div className="min-h-0 flex-1">
         {inConflict && f.mergedText != null ? (
@@ -202,16 +204,16 @@ function MemoryOffer({ project, notes, onDone }: { project: string; notes: strin
     }
   };
   return (
-    <div className="space-y-2 border-t border-border bg-surface-2/50 px-4 py-3 text-sm">
-      <p className="font-medium">Remember this for next time?</p>
-      <p className="text-xs text-muted">Agents read the project memory before they start. You can view or edit it in Settings ▸ AI ▸ Memory.</p>
+    <div className="space-y-2 border-t border-border px-4 py-3 text-[13px]">
+      <p className="font-semibold text-strong">Remember this for next time?</p>
+      <p className="text-xs text-muted">Agents read the project memory before they start. You can view or edit it in Settings, under This project, Instructions.</p>
       {items.map((n, i) => (
         <label key={i} className="flex items-center gap-2">
           <input type="checkbox" checked={n.on} onChange={(e) => setItems((xs) => xs.map((x, k) => (k === i ? { ...x, on: e.target.checked } : x)))} />
           <input
             value={n.text}
             onChange={(e) => setItems((xs) => xs.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)))}
-            className="h-8 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-[13px] outline-none focus:border-accent"
+            className={`${inputClass} min-w-0 flex-1`}
           />
         </label>
       ))}
@@ -348,32 +350,32 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
   const setPick = (name: string, p: Partial<FilePick>) => setPicks((all) => ({ ...all, [name]: { ...(all[name] ?? initialPick(files.find((f) => f.file === name)!)), ...p } }));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
-        <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-[6px] border border-border-strong bg-surface shadow-[var(--shadow-pop)]">
+        <header className="flex shrink-0 items-center gap-3 border-b border-border py-2 pr-2 pl-4">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-base font-semibold">Review changes{run?.title ? `: ${run.title}` : ""}</h2>
+            <h2 className="truncate text-sm font-semibold text-strong">Review changes{run?.title ? `: ${run.title}` : ""}</h2>
             <p className="text-xs text-muted">
               {cs ? `${openFiles.length} of ${files.length} file${files.length === 1 ? "" : "s"} to decide` : "Loading…"}
-              {run?.profileName || run?.model ? ` · ${[run?.profileName, run?.model].filter(Boolean).join(" · ")}` : ""}
+              {run?.profileName || run?.model ? `. ${[run?.profileName, run?.model].filter(Boolean).join(", ")}` : ""}
             </p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-text">
-            <X size={16} />
-          </button>
+          <IconButton label="Close" icon={<X />} onClick={onClose} />
         </header>
 
         {error ? (
-          <p className="m-4 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm">{error}</p>
+          <p role="alert" className="flex flex-1 items-start gap-1.5 p-4 text-[13px]">
+            <CircleX size={14} className="mt-0.5 text-danger" /> {error}
+          </p>
         ) : !cs ? (
-          <p className="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
+          <p className="flex flex-1 items-center justify-center gap-2 text-[13px] text-muted">
             <Loader2 size={14} className="animate-spin" /> Loading the changes…
           </p>
         ) : files.length === 0 ? (
-          <p className="flex flex-1 items-center justify-center text-sm text-muted">This run didn't change any files.</p>
+          <p className="flex flex-1 items-center justify-center text-[13px] text-muted">This run didn't change any files.</p>
         ) : (
           <div className="flex min-h-0 flex-1">
-            <ul className="w-72 shrink-0 overflow-y-auto border-r border-border p-1.5">
+            <ul className="w-72 shrink-0 overflow-y-auto border-r border-border py-1">
               {files.map((f) => (
                 <FileRow
                   key={f.file}
@@ -402,7 +404,7 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
             }}
           />
         ) : (
-          <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-2.5">
+          <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-2">
             <p className="mr-auto text-xs text-muted">
               {live
                 ? "The agent is still working. You can apply its changes once it finishes."
@@ -447,7 +449,7 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
               <ul className="mt-2 space-y-1">
                 {confirm.files.map((name) => (
                   <li key={name}>
-                    <span className="font-mono text-[12px] text-text">{name}</span>: {files.find((f) => f.file === name)?.attention?.join(" ")}
+                    <span className="font-mono text-xs text-text">{name}</span>: {files.find((f) => f.file === name)?.attention?.join(" ")}
                   </li>
                 ))}
               </ul>

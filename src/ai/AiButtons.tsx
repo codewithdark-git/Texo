@@ -1,11 +1,11 @@
-// The AI buttons in the Problems panel: "Explain & fix" on an error, and the
+// The fixes the Problems panel offers: "Explain & fix" on an error, and the
 // "Fix issues" split button in the panel's header. The main part starts the
 // fixer agent; its menu also offers the quick "Explain & fix" over every
-// error. While a fixer run works the button becomes a progress chip. With the
-// helper turned off, both hide.
+// error. While a fixer run works the button becomes a progress chip. With
+// AI turned off in Settings, both hide.
 
 import { useEffect, useState } from "react";
-import { Bot, ChevronDown, Loader2, Sparkles } from "../components/icons";
+import { ChevronDown, ListTodo, Loader2, Wrench } from "../components/icons";
 import type { Issue } from "../lib/api";
 import { Popover } from "../components/ui/Popover";
 import { Tooltip } from "../components/ui/Tooltip";
@@ -32,10 +32,10 @@ export function ExplainIssueButton({ issue }: { issue: Issue }) {
       type="button"
       disabled={busy}
       onClick={() => explainIssue(issue)}
-      title="Ask the AI helper what this error means and how to fix it"
-      className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-[2px] px-1.5 text-xs text-accent hover:bg-surface-2 hover:underline disabled:opacity-50"
+      title="Ask the model what this error means and how to fix it"
+      className="inline-flex h-[22px] shrink-0 items-center rounded-[2px] px-1.5 text-xs text-accent hover:underline disabled:opacity-50"
     >
-      <Sparkles size={14} /> Explain &amp; fix
+      Explain &amp; fix
     </button>
   );
 }
@@ -85,7 +85,7 @@ export function FixIssuesView({ state, menuOpen, onMenuOpenChange, onAgent, onQu
           onClick={() => !off && onAgent()}
           className={`${segment(off)} gap-1.5 rounded-l-[2px] px-2`}
         >
-          {starting ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+          {starting ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
           <span className="whitespace-nowrap">{label}</span>
         </button>
       </Tooltip>
@@ -120,12 +120,12 @@ export function FixIssuesView({ state, menuOpen, onMenuOpenChange, onAgent, onQu
               role="menuitem"
               disabled={disabled}
               onClick={pick(item.id === "quick" ? onQuickFix : onAgent)}
-              className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm font-normal text-text enabled:hover:bg-surface-2 disabled:opacity-50"
+              className="group flex w-full items-start gap-2 rounded-[3px] px-2 py-1 text-left text-[13px] font-normal text-text enabled:hover:bg-selected enabled:hover:text-selected-ink disabled:opacity-50"
             >
-              <span className="mt-0.5 shrink-0 text-accent">{item.id === "quick" ? <Sparkles size={14} /> : <Bot size={14} />}</span>
+              <span className="mt-px shrink-0 text-muted group-enabled:group-hover:text-inherit">{item.id === "quick" ? <Wrench /> : <ListTodo />}</span>
               <span className="min-w-0">
                 <span className="block">{item.label}</span>
-                <span className="block text-xs text-muted">{item.hint}</span>
+                <span className="block text-xs text-muted group-enabled:group-hover:text-inherit">{item.hint}</span>
               </span>
             </button>
           );

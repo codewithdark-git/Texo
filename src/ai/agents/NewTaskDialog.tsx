@@ -9,7 +9,9 @@ import { FileText, Loader2, Paperclip, X } from "../../components/icons";
 import { aiApi, type AiModel } from "../../lib/api";
 import type { AgentProfile, RebuttalExtra, StartRequest } from "../../lib/agentsApi";
 import { Button, Modal } from "../../components/Dialog";
+import { inputClass, textareaClass } from "../../components/ui/Input";
 import { toast } from "../../ui";
+import { IconButton } from "../../workspace/views/ViewHeader";
 import { useAiSettings } from "../aiPrefs";
 import { AttachmentError, readDroppedPath, readFileObject, type ReadyAttachment } from "../chat/readAttachment";
 import { PATH_DROP_ATTR, registerPathDrop } from "../pathDrop";
@@ -68,12 +70,11 @@ export function ProfileModelPicker({
   const profile = profiles.find((p) => p.id === profileId);
   const known = models ?? [];
   const extra = model && !known.some((m) => m.id === model) ? [model] : [];
-  const select = "h-8 w-full rounded-lg border border-border bg-bg px-2 text-sm outline-none focus:border-accent";
   return (
     <div className="grid grid-cols-2 gap-3">
-      <label className="block text-xs text-muted">
+      <label className="block text-[13px]">
         Agent
-        <select className={`${select} mt-1`} value={profileId} onChange={(e) => onProfile(e.target.value)} disabled={profiles.length < 2}>
+        <select className={`${inputClass} mt-1`} value={profileId} onChange={(e) => onProfile(e.target.value)} disabled={profiles.length < 2}>
           {profiles.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -81,10 +82,10 @@ export function ProfileModelPicker({
           ))}
         </select>
       </label>
-      <label className="block text-xs text-muted">
+      <label className="block text-[13px]">
         Model
         <select
-          className={`${select} mt-1`}
+          className={`${inputClass} mt-1`}
           value={model}
           onChange={(e) => onModel(e.target.value)}
           title={failed ? "Texo couldn't load the model list, so the default model is used." : undefined}
@@ -112,10 +113,10 @@ type Item = RunAttachment | { id: string; name: string; reading: true };
 const isReady = (a: Item): a is RunAttachment => !("reading" in a);
 
 function Preview({ a }: { a: RunAttachment }) {
-  if (a.kind === "image" && a.dataUrl) return <img src={a.dataUrl} alt="" className="h-12 w-12 shrink-0 rounded object-cover" />;
+  if (a.kind === "image" && a.dataUrl) return <img src={a.dataUrl} alt="" className="size-10 shrink-0 rounded-sm object-cover" />;
   return (
-    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-bg">
-      <FileText size={18} className="text-muted" />
+    <span className="grid size-10 shrink-0 place-items-center">
+      <FileText className="text-muted" />
     </span>
   );
 }
@@ -123,8 +124,8 @@ function Preview({ a }: { a: RunAttachment }) {
 function AttachmentRow({ a, onChange, onRemove }: { a: Item; onChange: (patch: Partial<RunAttachment>) => void; onRemove: () => void }) {
   if (!isReady(a)) {
     return (
-      <li className="flex items-center gap-2 rounded-lg border border-border bg-surface-2 p-1.5 text-xs">
-        <span className="flex h-12 w-12 items-center justify-center">
+      <li className="flex items-center gap-2 border-t border-border py-1.5 text-[13px]">
+        <span className="grid size-10 shrink-0 place-items-center">
           <Loader2 size={16} className="animate-spin text-muted" />
         </span>
         <span className="flex-1 truncate">Reading {a.name}…</span>
@@ -135,12 +136,12 @@ function AttachmentRow({ a, onChange, onRemove }: { a: Item; onChange: (patch: P
   const pathProblem = a.save && savable ? saveAsProblem(a.saveAs) : null;
   const firstLines = a.kind === "text" && a.text ? a.text.split("\n").slice(0, 2).join(" ").slice(0, 140) : "";
   return (
-    <li className="flex gap-2 rounded-lg border border-border bg-surface-2 p-1.5 text-xs">
+    <li className="flex gap-2 border-t border-border py-1.5 text-[13px]">
       <Preview a={a} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate font-medium">{a.name}</span>
-          <span className="shrink-0 text-muted">{a.note}</span>
+          <span className="truncate">{a.name}</span>
+          <span className="shrink-0 text-xs text-muted">{a.note}</span>
         </div>
         {firstLines && <p className="truncate font-mono text-[11px] text-muted">{firstLines}</p>}
         <label className={`mt-1 flex items-center gap-1.5 ${savable ? "" : "opacity-60"}`} title={saveUnavailableReason(a) ?? undefined}>
@@ -151,16 +152,15 @@ function AttachmentRow({ a, onChange, onRemove }: { a: Item; onChange: (patch: P
               aria-label={`Save ${a.name} as`}
               value={a.saveAs}
               onChange={(e) => onChange({ saveAs: e.target.value })}
-              className={`ml-1 h-6 min-w-0 flex-1 rounded border bg-bg px-1.5 font-mono text-[11px] outline-none focus:border-accent ${pathProblem ? "border-danger" : "border-border"}`}
+              aria-invalid={pathProblem ? true : undefined}
+              className={`${inputClass} ml-1 min-w-0 flex-1 font-mono text-xs!`}
             />
           )}
         </label>
-        {pathProblem && <p className="mt-0.5 text-danger">{pathProblem}</p>}
-        {a.save && savable && !pathProblem && <p className="mt-0.5 text-muted">It's added through the changes you review.</p>}
+        {pathProblem && <p className="mt-0.5 text-xs text-danger">{pathProblem}</p>}
+        {a.save && savable && !pathProblem && <p className="mt-0.5 text-xs text-muted">It's added through the changes you review.</p>}
       </div>
-      <button type="button" aria-label={`Remove ${a.name}`} onClick={onRemove} className="self-start rounded p-1 text-muted hover:bg-surface hover:text-text">
-        <X size={13} />
-      </button>
+      <IconButton label={`Remove ${a.name}`} icon={<X />} onClick={onRemove} />
     </li>
   );
 }
@@ -179,9 +179,9 @@ export function NewTaskDialog({
   kind: NewTaskKind;
   profile: AgentProfile | null;
   profiles: AgentProfile[];
-  /** Words to start from (e.g. typed in the AI Chat bar). */
+  /** Words to start from (e.g. typed in the chat box). */
   initialPrompt?: string;
-  /** Files already read (e.g. attached in the AI Chat bar). */
+  /** Files already read (e.g. attached in the chat box). */
   initialAttachments?: ReadyAttachment[];
   /** Called with the new run's id before the dialog closes. */
   onStarted?: (runId: string) => void;
@@ -280,8 +280,8 @@ export function NewTaskDialog({
   const title = kind === "rebuttal" ? "Respond to reviewers" : profile ? profile.name : "Custom task";
   return (
     <Modal title={title} onClose={onClose} wide>
-      <div className="space-y-4" {...{ [PATH_DROP_ATTR]: dropId }} onPaste={onPaste} onDrop={onDrop} onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}>
-        <label className="block text-xs text-muted">
+      <div className="space-y-3" {...{ [PATH_DROP_ATTR]: dropId }} onPaste={onPaste} onDrop={onDrop} onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}>
+        <label className="block text-[13px]">
           {kind === "rebuttal" ? "Paste the reviews, or attach them below." : "What should the agent do? You can list several tasks, one per line."}
           <textarea
             autoFocus
@@ -299,17 +299,17 @@ export function NewTaskDialog({
                 ? "Reviewer 1: The evaluation lacks a comparison with…"
                 : "1. Shorten the abstract to 150 words\n2. Add the attached plot as a figure in Results\n3. Check that every table has a caption"
             }
-            className="mt-1 w-full resize-y rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            className={`${textareaClass} mt-1 resize-y`}
           />
         </label>
 
         {kind === "rebuttal" && reviews.length > 0 && (
-          <label className="block text-xs text-muted">
+          <label className="block text-[13px]">
             Also answer an earlier Texo review
             <select
               value={reviewRunId}
               onChange={(e) => setReviewRunId(e.target.value)}
-              className="mt-1 h-8 w-full rounded-lg border border-border bg-bg px-2 text-sm text-text outline-none focus:border-accent"
+              className={`${inputClass} mt-1`}
             >
               <option value="">No</option>
               {reviews.map((r) => (
@@ -322,8 +322,11 @@ export function NewTaskDialog({
         )}
 
         <div>
-          <div className="mb-1.5 flex items-center gap-2 text-xs text-muted">
-            <span>Attachments: pictures, PDFs and text files. You can also paste or drop them here.</span>
+          <div className="mb-1.5 flex items-center gap-3">
+            <div className="min-w-0 text-[13px]">
+              Attachments
+              <p className="text-xs text-muted">Pictures, PDFs and text files. You can also paste or drop them here.</p>
+            </div>
             <Button className="ml-auto" onClick={() => fileInput.current?.click()}>
               <Paperclip size={14} /> Attach
             </Button>
@@ -340,7 +343,7 @@ export function NewTaskDialog({
             />
           </div>
           {items.length > 0 && (
-            <ul className="space-y-1.5">
+            <ul>
               {items.map((a) => (
                 <AttachmentRow
                   key={a.id}
@@ -355,11 +358,11 @@ export function NewTaskDialog({
 
         <ProfileModelPicker profiles={choices} profileId={profileId} onProfile={setProfileId} model={model} onModel={setModel} />
 
-        <p className="text-xs leading-relaxed text-muted">
+        <p className="text-xs text-muted">
           The agent works on a private copy in the background and may look things up on the web. Nothing in your files changes until you review
           and accept its changes.
         </p>
-        {problem && <p className="text-xs text-danger">{problem}</p>}
+        {problem && <p className="text-[13px] text-danger">{problem}</p>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={!hasInput || reading || !!problem || starting} onClick={() => void start()}>
