@@ -1,17 +1,17 @@
-// The templates a new project can start from: what the gallery shows for
+// The templates a new project can start from: what the list shows for
 // each one, and a small drawing of its first page. The files themselves are
 // created by the Rust side (src-tauri/src/templates.rs).
 import type { ReactNode } from "react";
 import type { Template } from "./api";
 
-export type TemplateCategory = "Start" | "Papers" | "Teaching" | "Slides" | "Personal";
+export type TemplateCategory = "General" | "Papers" | "Teaching" | "Slides" | "Personal";
 
-export const CATEGORIES: TemplateCategory[] = ["Start", "Papers", "Teaching", "Slides", "Personal"];
+export const CATEGORIES: TemplateCategory[] = ["General", "Papers", "Teaching", "Slides", "Personal"];
 
 export interface TemplateInfo {
   id: Template;
   title: string;
-  /** One line for the gallery card. */
+  /** One line under the name. */
   description: string;
   category: TemplateCategory;
   /** Suggested project name (made unique against existing projects). */
@@ -63,7 +63,7 @@ export const TEMPLATES: TemplateInfo[] = [
     id: "blank",
     title: "Blank",
     description: "An empty article with a title, ready for your words.",
-    category: "Start",
+    category: "General",
     name: "Untitled",
     features: ["Title, author and date", "One empty section", "Compiles straight away"],
     thumb: (
@@ -347,9 +347,9 @@ export function isTemplate(value: unknown): value is Template {
 /** A template's first-page drawing. Size it with `className`. */
 export function TemplateThumb({ template, className = "h-16 w-14" }: { template: Template; className?: string }) {
   return (
-    // Thumbnails are white paper in every theme, so they pin the accent to the
-    // light theme's mid-tone; the dark theme's pale accent would vanish on white.
-    <svg viewBox="0 0 60 68" className={`[--accent:#4f5fe8] ${className}`} aria-hidden="true">
+    // Thumbnails are white paper in every theme, so they keep the
+    // light theme's blue.
+    <svg viewBox="0 0 60 68" className={`[--accent:#005fb8] ${className}`} aria-hidden="true">
       {templateInfo(template).thumb}
     </svg>
   );
