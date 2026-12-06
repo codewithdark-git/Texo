@@ -3,7 +3,7 @@
 // BibTeX preview, its references and citing papers (asked for on demand),
 // tags and a note, and the agent runs that found it.
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowLeft, BookmarkCheck, BookmarkPlus, Bot, Copy, ExternalLink, FileText, Loader2, Plus, X } from "../components/icons";
+import { ArrowLeft, BookmarkCheck, BookmarkPlus, Copy, ExternalLink, FileText, ListTodo, Loader2, Plus, X } from "../components/icons";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Menu } from "../components/Menu";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -451,7 +451,7 @@ function FoundBy({ paper }: { paper: LibraryPaper }) {
         {paper.foundBy.slice(0, 6).map((f) => (
           <li key={f.runId}>
             <button type="button" onClick={() => show(f.runId)} className="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-surface-2">
-              <Bot size={14} className="shrink-0 text-muted" />
+              <ListTodo size={14} className="shrink-0 text-muted" />
               <span className="flex-1 truncate">A background task{f.tool ? ` (${f.tool.replace(/_/g, " ")})` : ""}</span>
               <span className="shrink-0 text-xs text-muted">{date.format(new Date(f.at))}</span>
             </button>
