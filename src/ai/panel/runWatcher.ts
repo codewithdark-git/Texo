@@ -9,7 +9,7 @@ import { getTaskNotify } from "../../lib/taskNotify";
 import { useApp } from "../../store";
 import { toast } from "../../ui";
 import { samePath } from "../agents/runsStore";
-import { finishText, justFinished, openRunTab, useAiPanel } from "./aiPanelStore";
+import { finishText, justFinished, useAiPanel } from "./aiPanelStore";
 import { openTask } from "./openTask";
 
 /** A task that applies its own changes says "to review" for a moment first. */
@@ -39,11 +39,13 @@ export function taskNews({ project, inFront }: NewsDeps): (run: RunSummary) => v
     if (!inFront() && getTaskNotify() && (await taskApi.notify(run, taskState(run.status)).catch(() => false))) return;
     if (!show) return;
     const kind = taskState(run.status) === "failed" ? "error" : "info";
+    // The toast can outlive the project it came up in.
+    const action = { label: "Open", run: () => openTask(run.project, run.id) };
     const open = project();
-    if (open && samePath(run.project, open)) toast(finishText(run), kind, { label: "Open", run: () => openRunTab(run.id) });
+    if (open && samePath(run.project, open)) toast(finishText(run), kind, action);
     else {
       const name = useApp.getState().projects.find((p) => samePath(p.path, run.project))?.name;
-      toast(name ? `${finishText(run)} (${name})` : finishText(run), kind, { label: "Open", run: () => openTask(run.project, run.id) });
+      toast(name ? `${finishText(run)} (${name})` : finishText(run), kind, action);
     }
   };
 

@@ -230,6 +230,23 @@ describe("the chat box's draft", () => {
     expect(draftOf(drafts, "p1")).toEqual({ text: "half a thought, and more", agent: null });
     expect(draftOf(drafts, "p2").text).toBe("");
   });
+
+  it("keeps the words, and only those, for the next start of Texo", async () => {
+    const disk = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v) });
+    changeDraft("p1", () => ({ text: "not sent yet", agent: { id: "a" } as never }));
+    changeDraft("p2", () => ({ text: "sent" }));
+    changeDraft("p2", () => ({ text: "" }));
+    expect([...disk.values()].map((v) => JSON.parse(v))).toEqual([{ p1: "not sent yet" }]);
+    vi.resetModules();
+    const next = await import("./draftStore");
+    expect(next.useComposerDraft.getState().drafts).toEqual({ p1: { text: "not sent yet", agent: null } });
+    // Nonsense on disk is no reason not to start.
+    disk.forEach((_, k) => disk.set(k, "{"));
+    vi.resetModules();
+    expect((await import("./draftStore")).useComposerDraft.getState().drafts).toEqual({});
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("sendFromBar", () => {

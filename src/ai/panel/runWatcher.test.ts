@@ -121,6 +121,23 @@ describe("news of a task", () => {
     expect(useAiPanel.getState().badge).toBe(0);
   });
 
+  it("opens the task in its own project, also when another one is open by the time Open is pressed", async () => {
+    const show = vi.fn();
+    const before = useApp.getState().open;
+    useApp.setState({ openProject: { path: "C:/a" }, open: show } as never);
+    inFront = true;
+    const note = watch();
+    note(run("running"));
+    note(run("done"));
+    await settle();
+    useApp.setState({ openProject: { path: "C:/b" } } as never);
+    h.toast.mock.calls[0][2].run();
+    expect(useAiTabs.getState().tabs).toEqual([]);
+    expect(show).toHaveBeenCalledWith({ path: "C:/a", name: "A" });
+    useApp.setState({ open: before });
+    forgetWantedTask();
+  });
+
   it("has a state for every way a task can come to rest", () => {
     expect((["awaiting_input", "awaiting_review", "done", "failed", "interrupted"] as const).map(taskState)).toEqual(["needsYou", "review", "finished", "failed", "failed"]);
   });

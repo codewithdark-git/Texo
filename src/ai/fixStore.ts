@@ -279,6 +279,8 @@ export const useFix = create<FixStore>((set, get) => {
         toast(toAiError(err).message, "error");
         return;
       }
+      // Another project's files may have these names by now.
+      if (useWorkspace.getState().project?.path !== path) return;
 
       const plans: { file: string; placed: ReturnType<typeof placeEdits>["placed"] }[] = [];
       for (const file of files) {
