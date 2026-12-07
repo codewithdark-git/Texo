@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { samePath } from "./ai/agents/runsStore";
-import { forgetWantedTask } from "./ai/panel/openTask";
 import { useRunWatcher } from "./ai/panel/runWatcher";
-import { mayClose } from "./closing/closeGuard";
+import { switchProject } from "./closing/switchProject";
 import { Dashboard } from "./components/Dashboard";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GlobalDialogs } from "./components/GlobalDialogs";
@@ -29,13 +29,8 @@ function useShownProject(): ProjectSummary | null {
       setShown(asked);
       return;
     }
-    void mayClose(shown.path).then((yes) => {
-      if (yes) setShown(asked);
-      else {
-        forgetWantedTask();
-        useApp.setState({ openProject: shown });
-      }
-    });
+    // At once, so what is shown is never behind what the store says is open.
+    void switchProject(shown, asked, (next) => flushSync(() => setShown(next)));
     // `shown` changes only here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);

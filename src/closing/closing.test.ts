@@ -28,10 +28,10 @@ import { useRuns } from "../ai/agents/runsStore";
 import type { RunSummary } from "../lib/agentsApi";
 import { useApp } from "../store";
 import { CloseQuestion } from "./CloseDialog";
-import { ASK_TASKS_MS, guardWindowClose, mayClose, SAVE_MS, saveWith, STOP_MS, useClosing, type CloseChoice, type CloseView } from "./closeGuard";
+import { ASK_TASKS_MS, guardWindowClose, mayClose, mayCloseTab, SAVE_MS, saveWith, STOP_MS, useClosing, type CloseChoice, type CloseView } from "./closeGuard";
 
 const run = (id: string, project: string, status = "running") => ({ id, project, status, title: `Task ${id}` }) as RunSummary;
-const save = vi.fn(async (_: number): Promise<{ path: string; reason: string }[]> => []);
+const save = vi.fn(async (_ms: number, _scope: string): Promise<{ path: string; reason: string }[]> => []);
 const discard = vi.fn();
 const view = () => useClosing.getState().view;
 const choose = (c: CloseChoice) => useClosing.getState().choose(c);
@@ -53,7 +53,45 @@ afterEach(() => vi.useRealTimers());
 describe("closing", () => {
   it("saves and closes without a question when nothing is in the way", async () => {
     expect(await mayClose(null)).toBe(true);
-    expect(save).toHaveBeenCalledTimes(1);
+    // Once more at the end: typing goes on while the tasks are looked up.
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[0]).toEqual([SAVE_MS, "app"]);
+    expect(view()).toBeNull();
+  });
+
+  it("asks about what was typed while the tasks were looked up and couldn't be saved", async () => {
+    let answer = (_: unknown) => {};
+    h.active.mockReturnValue(new Promise((r) => (answer = r)));
+    const closing = mayClose(null);
+    await vi.waitFor(() => expect(h.active).toHaveBeenCalled());
+    save.mockResolvedValueOnce([{ path: "late.tex", reason: "The disk is full." }]);
+    answer([]);
+    await asked("unsaved");
+    expect(view()).toMatchObject({ files: [{ path: "late.tex" }] });
+    choose("stay");
+    expect(await closing).toBe(false);
+  });
+
+  it("asks before a tab closes over text that couldn't be saved, and only about that", async () => {
+    const files = [{ path: "main.tex", reason: "The disk is full." }];
+    const again = vi.fn(async () => files);
+    let closing = mayCloseTab(files, again);
+    expect(view()).toEqual({ kind: "unsaved", scope: "tab", files });
+    expect(again).not.toHaveBeenCalled();
+    choose("retry");
+    await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(1));
+    await asked("unsaved");
+    // The window's cross opens no second question over it.
+    expect(await mayClose(null)).toBe(false);
+    choose("stay");
+    expect(await closing).toBe(false);
+
+    closing = mayCloseTab(files, again);
+    choose("discard");
+    expect(await closing).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+    // Only the tab's file is given up, not the project's.
+    expect(discard).not.toHaveBeenCalled();
     expect(view()).toBeNull();
   });
 
@@ -66,7 +104,7 @@ describe("closing", () => {
     expect(h.active).not.toHaveBeenCalled();
     choose("retry");
     expect(await closing).toBe(true);
-    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenCalledTimes(3);
   });
 
   it("stays, or closes without them, as told", async () => {
@@ -208,5 +246,7 @@ describe("the question", () => {
     const many = draw({ kind: "unsaved", scope: "project", files: Array.from({ length: 8 }, (_, i) => ({ path: `${i}.tex`, reason: "x" })) });
     expect(many).toContain("8 files couldn't be saved");
     expect(many).toContain("and 2 more");
+    const tab = draw({ kind: "unsaved", scope: "tab", files: [{ path: "main.tex", reason: "x" }] });
+    expect(tab).toContain("If you close its tab now, your last changes to it are lost.");
   });
 });

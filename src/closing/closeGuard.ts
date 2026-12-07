@@ -10,8 +10,8 @@ import { isActive, type RunSummary } from "../lib/agentsApi";
 import { errorText } from "../lib/api";
 import { taskApi } from "../lib/taskApi";
 
-/** Closing the window ends every project's tasks; closing a project ends none by itself. */
-export type CloseScope = "app" | "project";
+/** Closing the window ends every project's tasks; closing a project ends none by itself, and a file's tab has none. */
+export type CloseScope = "app" | "project" | "tab";
 
 export interface Unsaved {
   path: string;
@@ -42,8 +42,8 @@ export const STOP_MS = 7000;
 const SHOW_BUSY_MS = 400;
 
 interface Saver {
-  /** Saves every open file within `patience` ms; resolves with those it couldn't. */
-  save: (patience: number) => Promise<Unsaved[]>;
+  /** Saves every open file within `patience` ms; resolves with those it couldn't, and for the window also with text kept from other projects. */
+  save: (patience: number, scope: CloseScope) => Promise<Unsaved[]>;
   /** The project closes without what couldn't be saved. */
   discard: () => void;
 }
@@ -88,20 +88,26 @@ function ask(view: CloseView): Promise<CloseChoice> {
   );
 }
 
-async function save(): Promise<Unsaved[]> {
-  if (!saver) return [];
+type Save = (patience: number) => Promise<Unsaved[]>;
+
+async function trySaving(save: Save): Promise<Unsaved[]> {
   try {
     // The saver keeps to its time; this is for one that doesn't.
-    return (await within(saver.save(SAVE_MS), SAVE_MS + 1000)) ?? [{ path: "Your open files", reason: "Saving them takes too long." }];
+    return (await within(save(SAVE_MS), SAVE_MS + 1000)) ?? [{ path: "Your open files", reason: "Saving them takes too long." }];
   } catch (err) {
     return [{ path: "Your open files", reason: errorText(err) }];
   }
 }
 
-/** Saves; asks about what can't be saved. False: stay. "discard": close without it. */
-async function settleFiles(scope: CloseScope): Promise<boolean | "discard"> {
-  for (;;) {
-    const files = await showBusy("Saving your files…", save());
+const saveAll =
+  (scope: CloseScope): Save =>
+  async (patience) =>
+    (await saver?.save(patience, scope)) ?? [];
+
+/** Saves; asks about what can't be saved (`known`: what a first try couldn't). False: stay. "discard": close without it. */
+async function settleFiles(scope: CloseScope, save = saveAll(scope), known?: Unsaved[]): Promise<boolean | "discard"> {
+  for (let files = known; ; files = undefined) {
+    files ??= await showBusy("Saving your files…", trySaving(save));
     if (files.length === 0) return true;
     const choice = await ask({ kind: "unsaved", scope, files });
     if (choice === "stay") return false;
@@ -134,12 +140,27 @@ export async function mayClose(project: string | null): Promise<boolean> {
       const choice = await ask({ kind: "tasks", scope, tasks });
       if (choice !== "stop" && choice !== "letRun") return false;
       if (choice === "stop") await showBusy("Stopping the tasks…", within(taskApi.stopAll(project), STOP_MS));
-      // Files may have changed while the question was open.
-      if (saved === true) saved = await settleFiles(scope);
-      if (!saved) return false;
     }
+    // Files may have changed while the tasks were looked up or asked about.
+    if (saved === true) saved = await settleFiles(scope);
+    if (!saved) return false;
     if (saved === "discard" && scope === "project") saver?.discard();
     return true;
+  } finally {
+    closing = false;
+    useClosing.setState({ view: null, choose: nothing });
+  }
+}
+
+/**
+ * Asks about a file that couldn't be saved before its tab closes. False: the
+ * tab stays (also when another question is open). `save` tries again.
+ */
+export async function mayCloseTab(unsaved: Unsaved[], save: Save): Promise<boolean> {
+  if (closing) return false;
+  closing = true;
+  try {
+    return (await settleFiles("tab", save, unsaved)) !== false;
   } finally {
     closing = false;
     useClosing.setState({ view: null, choose: nothing });

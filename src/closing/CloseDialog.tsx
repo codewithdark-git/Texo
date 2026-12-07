@@ -5,9 +5,11 @@ import { Loader2 } from "../components/icons";
 import type { RunSummary } from "../lib/agentsApi";
 import { useApp } from "../store";
 import { baseName } from "../workspace/paths";
-import { useClosing, type CloseView } from "./closeGuard";
+import { useClosing, type CloseScope, type CloseView } from "./closeGuard";
 
 const MAX_LISTED = 6;
+
+const CLOSES: Record<CloseScope, string> = { app: "Texo", project: "the project", tab: "its tab" };
 
 const STATE: Partial<Record<RunSummary["status"], string>> = { queued: "Queued", running: "Working", awaiting_input: "Waiting for you" };
 
@@ -56,7 +58,7 @@ export function CloseQuestion({ view }: { view: CloseView }) {
     return (
       <Modal title={one ? "A file couldn't be saved" : `${view.files.length} files couldn't be saved`} onClose={() => choose("stay")}>
         <div className="text-[13px] leading-[1.45]">
-          <p>If you close {view.scope === "app" ? "Texo" : "the project"} now, your last changes to {one ? "it" : "them"} are lost.</p>
+          <p>If you close {CLOSES[view.scope]} now, your last changes to {one ? "it" : "them"} are lost.</p>
           <List items={view.files}>{(f) => ({ key: f.path, name: f.path, note: f.reason })}</List>
         </div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
