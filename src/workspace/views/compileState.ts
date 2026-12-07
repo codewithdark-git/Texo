@@ -40,6 +40,23 @@ export function compileSummary(result: CompileResult): string {
   }
 }
 
+/** What a screen reader hears when a compile someone asked for ends. */
+export function compileNews(result: CompileResult): string {
+  const errors = result.issues.filter((i) => i.severity === "error").length;
+  switch (result.status) {
+    case "success":
+      return "Compiled";
+    case "failed":
+      return errors ? `Compile failed, ${errors} ${errors === 1 ? "error" : "errors"}` : "Compile failed";
+    case "timeout":
+      return "Compile timed out";
+    case "aborted":
+      return "Compile stopped";
+    default:
+      return "Not compiled";
+  }
+}
+
 export interface FileProblems {
   /** Null for problems that belong to no file. */
   file: string | null;

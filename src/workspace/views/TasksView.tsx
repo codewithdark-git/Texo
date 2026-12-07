@@ -4,6 +4,7 @@
 import { useCallback, useState, type MouseEvent } from "react";
 import { Codicon } from "../../components/icons";
 import { ContextMenu, Menu, type MenuItem } from "../../components/Menu";
+import { Input } from "../../components/ui/Input";
 import { ProgressBar } from "../../components/ui/ProgressBar";
 import { useAccess } from "../../ai/aiAccess";
 import { retryRun } from "../../ai/agents/actions";
@@ -14,6 +15,7 @@ import { RunStateIcon, stopRun, useNow } from "../../ai/agents/RunCard";
 import { canRetry, elapsedSecs, kindLabel, runStream, useRuns } from "../../ai/agents/runsStore";
 import { openRunTab } from "../../ai/panel/aiPanelStore";
 import { isActive, isRebuttalPlan, type RunSummary } from "../../lib/agentsApi";
+import { matchesText } from "../../lib/fuzzy";
 import { formatRelative } from "../../lib/projects";
 import { useUi } from "../../ui";
 import { shortElapsed, taskLine, taskSections, useProjectTasks } from "./taskList";
@@ -69,6 +71,9 @@ export function taskMenu(project: string, run: RunSummary): (MenuItem | "divider
   return items;
 }
 
+/** The tasks whose title, kind or agent has the typed words. */
+export const findTasks = (list: RunSummary[], query: string) => list.filter((r) => matchesText(query, [r.title, kindLabel(r.kind), r.profileName]));
+
 const SECTIONS = [
   ["needsYou", "Needs you"],
   ["running", "Running"],
@@ -86,7 +91,9 @@ export function TasksView({ project }: { project: string }) {
   const [closed, setClosed] = useState<Partial<Record<(typeof SECTIONS)[number][0], boolean>>>({});
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const sections = taskSections(list);
+  const [query, setQuery] = useState("");
+  const found = findTasks(list, query);
+  const sections = taskSections(found);
   const blocked = access.state !== "ready" && access.state !== "loading";
   const menuRun = menu && list.find((r) => r.id === menu.id);
 
@@ -117,6 +124,23 @@ export function TasksView({ project }: { project: string }) {
           </>
         }
       />
+      {list.length > 0 && (
+        <div className="shrink-0 pr-2 pb-1.5 pl-5">
+          <Input
+            type="search"
+            value={query}
+            aria-label="Search background tasks"
+            placeholder="Search tasks"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.stopPropagation();
+                setQuery("");
+              }
+            }}
+          />
+        </div>
+      )}
       <RunAnnouncer text={announcement} />
       <div className="min-h-0 flex-1 overflow-y-auto pb-[22px]">
         <AccessNote access={access} onAccepted={recheck} className="px-5 pt-1 pb-3" />
@@ -130,10 +154,12 @@ export function TasksView({ project }: { project: string }) {
             {loading ? "Loading tasks…" : "Nothing has run here yet. A task works on a private copy of your project, and you review every change before it's written."}
           </p>
         )}
+        {list.length > 0 && found.length === 0 && <p className={noteClass}>No task matches “{query.trim()}”.</p>}
         {SECTIONS.map(([id, title]) => {
           const rows = sections[id];
           if (rows.length === 0) return null;
-          const open = !closed[id];
+          // A search shows what it found, also in a section that is folded up.
+          const open = !closed[id] || !!query.trim();
           return (
             <section key={id} aria-label={title}>
               <SectionHeader title={title} count={rows.length} open={open} onToggle={() => setClosed((c) => ({ ...c, [id]: open }))} />

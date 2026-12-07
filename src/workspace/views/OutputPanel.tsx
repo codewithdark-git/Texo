@@ -44,7 +44,7 @@ export function OutputPanel() {
       ) : (
         <>
           <div className="flex h-[30px] shrink-0 items-center gap-3 border-b border-border pr-2 pl-5 text-xs text-muted">
-            <span role="status" className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {compiling && <Loader2 size={14} className="shrink-0 animate-spin" />}
               <span className="truncate">{compiling ? `Compiling with ${ENGINE_NAMES[engine]}…` : result ? compileSummary(result) : "Not compiled yet"}</span>
             </span>

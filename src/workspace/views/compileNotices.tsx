@@ -10,7 +10,7 @@ import { toast } from "../../ui";
 import { useCompile } from "../compileStore";
 import { InstallPackageFix } from "../InstallPackageFix";
 import { getModel, useWorkspace } from "../store";
-import type { CompileBlock } from "./compileState";
+import { compileNews, type CompileBlock } from "./compileState";
 
 function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
@@ -48,6 +48,7 @@ async function switchToBibtexBackend() {
   const main = ws.project?.mainDocument;
   if (!main) return;
   if (!getModel(main)) await ws.openFile(main);
+  if (useWorkspace.getState().project?.path !== ws.project?.path) return;
   const model = getModel(main);
   if (!model) {
     toast(`Couldn't open ${main}.`, "error");
@@ -90,6 +91,19 @@ export function CompileHints() {
       </Note>
     );
   });
+}
+
+/**
+ * Says how a compile ended, for screen readers, whatever part of the window
+ * shows. Only one somebody asked for: most just follow a save.
+ */
+export function CompileAnnouncer() {
+  const text = useCompile((s) => (s.compiling || !s.asked ? "" : s.error ? "Compile failed" : s.result ? compileNews(s.result) : ""));
+  return (
+    <p role="status" className="sr-only">
+      {text}
+    </p>
+  );
 }
 
 /** An error of Texo's own while compiling (not one in the paper). */

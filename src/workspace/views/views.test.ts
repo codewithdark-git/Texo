@@ -34,14 +34,15 @@ vi.mock("../../ai/aiAccess", () => ({ useAccess: () => [{ state: "ready" }, () =
 
 import { useAiTabs } from "../../ai/tabs/aiTabsStore";
 import { ChatSideBar } from "./ChatSideBar";
-import { compileBlock, compileOutcome, compileSummary, problemsByFile } from "./compileState";
+import { CompileAnnouncer } from "./compileNotices";
+import { compileBlock, compileNews, compileOutcome, compileSummary, problemsByFile } from "./compileState";
 import { DEFAULT_EXPLORER, parseExplorer } from "./explorerPrefs";
 import { OutputPanel } from "./OutputPanel";
 import { paperSections } from "./PapersView";
 import { pdfAge, PdfGroup, pdfName } from "./PdfGroup";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { shortElapsed, taskCounts, taskLine, taskSections } from "./taskList";
-import { TaskRow, taskMenu } from "./TasksView";
+import { findTasks, TaskRow, taskMenu } from "./TasksView";
 
 const issue = (over: Partial<Issue> = {}): Issue => ({ severity: "error", message: "Undefined control sequence", file: "main.tex", line: 6, ...over }) as Issue;
 const result = (over: Partial<CompileResult> = {}): CompileResult =>
@@ -76,6 +77,23 @@ describe("what a compile means", () => {
   it("sums a compile up", () => {
     expect(compileSummary(result())).toBe("Compiled in 2.1 s");
     expect(compileSummary(result({ status: "failed", issues: [issue()], durationMs: 900 }))).toBe("Failed with 1 error after 900 ms");
+  });
+
+  it("is told once to a screen reader, if somebody asked for it", () => {
+    const said = () => html(createElement(CompileAnnouncer)).replace(/<[^>]*>/g, "");
+    stores.compile = { ...stores.compile, result: result(), asked: true };
+    expect(html(createElement(CompileAnnouncer))).toMatch(/role="status"/);
+    expect(said()).toBe("Compiled");
+    expect(compileNews(result({ status: "failed", issues: [issue(), issue(), issue({ severity: "warning" })] }))).toBe("Compile failed, 2 errors");
+    expect(compileNews(result({ status: "failed", issues: [issue()] }))).toBe("Compile failed, 1 error");
+    expect(compileNews(result({ status: "aborted" }))).toBe("Compile stopped");
+    stores.compile = { ...stores.compile, compiling: true };
+    expect(said()).toBe("");
+    stores.compile = { ...stores.compile, compiling: false, asked: false };
+    expect(said()).toBe("");
+    // The Output panel doesn't say it a second time.
+    stores.compile = { ...stores.compile, asked: true };
+    expect(html(createElement(OutputPanel))).not.toContain('role="status"');
   });
 
   it("groups problems by file in TeX's order", () => {
@@ -158,6 +176,15 @@ describe("tasks", () => {
     expect(s.running.map((r) => r.id)).toEqual(["r1", "r4"]);
     expect(s.needsYou.map((r) => r.id)).toEqual(["r2"]);
     expect(s.finished.map((r) => r.id)).toEqual(["r3"]);
+  });
+
+  it("finds tasks by title, kind or agent", () => {
+    const list = [run(), run({ id: "r2", title: "Check the proofs", profileName: "Careful reader" })];
+    const ids = (q: string) => findTasks(list, q).map((r) => r.id);
+    expect(ids("")).toEqual(["r1", "r2"]);
+    expect(ids("INTRO tidy")).toEqual(["r1"]);
+    expect(ids("careful")).toEqual(["r2"]);
+    expect(ids("appendix")).toEqual([]);
   });
 
   it("says the current step, or why it failed", () => {

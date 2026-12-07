@@ -102,6 +102,26 @@ describe("compile scheduling", () => {
     expect(h.compiles).toHaveLength(1);
   });
 
+  it("knows whether somebody asked for a compile or it just followed a save", async () => {
+    expect(useCompile.getState().asked).toBe(false);
+    h.afterChange!("main.tex");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(useCompile.getState().asked).toBe(false);
+    // Asked for while that one runs: the follow-up is the one to tell about.
+    void useCompile.getState().compile();
+    h.afterChange!("main.tex");
+    await vi.advanceTimersByTimeAsync(300);
+    h.compiles[0].resolve();
+    await flush();
+    expect(h.compiles).toHaveLength(2);
+    expect(useCompile.getState().asked).toBe(true);
+    h.compiles[1].resolve();
+    await flush();
+    h.afterChange!("main.tex");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(useCompile.getState().asked).toBe(false);
+  });
+
   it("ignores changes to files that aren't compile inputs", async () => {
     h.afterChange!("notes.txt");
     await vi.advanceTimersByTimeAsync(1000);
