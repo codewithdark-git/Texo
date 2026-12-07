@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { dropdownPlace, menuKeyTarget, scrollMovesTrigger } from "./Menu";
+import { describe, expect, it, vi } from "vitest";
+import { dropdownPlace, menuKeyTarget, onMenuKey, scrollMovesTrigger } from "./Menu";
 
 const view = { width: 1000, height: 800 };
 const widths = { maxWidth: 992, minWidth: 208 };
@@ -75,5 +75,29 @@ describe("scrollMovesTrigger", () => {
     expect(scrollMovesTrigger(log as unknown as EventTarget, trigger as unknown as Node)).toBe(false);
     expect(scrollMovesTrigger(null, trigger as unknown as Node)).toBe(false);
     expect(scrollMovesTrigger({} as EventTarget, trigger as unknown as Node)).toBe(false);
+  });
+});
+
+describe("onMenuKey", () => {
+  const rows = [{ focus: vi.fn() }, { focus: vi.fn() }];
+  const press = (key: string, mod = {}) => {
+    const e = { key, ctrlKey: false, metaKey: false, altKey: false, ...mod, currentTarget: { querySelectorAll: () => rows }, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    const close = vi.fn();
+    vi.stubGlobal("document", { activeElement: rows[0] });
+    onMenuKey(e as never, close);
+    vi.unstubAllGlobals();
+    return { e, close };
+  };
+
+  it("moves between the items, keeps plain keys to itself, and closes on Tab", () => {
+    const down = press("ArrowDown");
+    expect(rows[1].focus).toHaveBeenCalledTimes(1);
+    expect(down.e.preventDefault).toHaveBeenCalled();
+    expect(press("/").e.stopPropagation).toHaveBeenCalled();
+    expect(press("s", { ctrlKey: true }).e.stopPropagation).not.toHaveBeenCalled();
+    const tab = press("Tab");
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    // The browser moves on from the row that opened the menu.
+    expect(tab.e.preventDefault).not.toHaveBeenCalled();
   });
 });
