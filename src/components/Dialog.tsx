@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useOpenDialog } from "./modalStack";
 import { Input } from "./ui/Input";
 
 interface ModalProps {
@@ -12,22 +13,7 @@ interface ModalProps {
 
 export function Modal({ title, children, onClose, wide, extraWide }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
-  // Read during the first render, before autoFocus moves focus into the dialog.
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  // Give focus back to whatever opened the dialog once it closes.
-  useEffect(
-    () => () => {
-      if (opener?.isConnected) opener.focus();
-    },
-    [opener],
-  );
+  useOpenDialog(panel, onClose);
 
   // Keep Tab inside the dialog instead of reaching the page behind it.
   const trapTab = (e: ReactKeyboardEvent<HTMLDivElement>) => {

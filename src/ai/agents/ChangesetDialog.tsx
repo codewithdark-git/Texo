@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleX, FileMinus, FilePen, FilePlus, GitMerge, Loader2, TriangleAlert, Undo2, X } from "../../components/icons";
 import { agentsApi, memoryApi, type ApplyResult, type Changeset, type ChangesetFile, type Decision } from "../../lib/agentsApi";
 import { Button, ConfirmDialog } from "../../components/Dialog";
+import { useOpenDialog } from "../../components/modalStack";
 import { inputClass } from "../../components/ui/Input";
 import { toast } from "../../ui";
 import { useWorkspace } from "../../workspace/store";
@@ -277,13 +278,8 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
     if (changesetStale(before, run)) void load();
   }, [run, load]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !confirm) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, confirm]);
+  const panel = useRef<HTMLDivElement>(null);
+  useOpenDialog(panel, onClose);
 
   const files = cs?.files ?? [];
   const openFiles = files.filter(isOpen);
@@ -351,7 +347,7 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-[6px] border border-border-strong bg-surface shadow-[var(--shadow-pop)]">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-[6px] border border-border-strong bg-surface shadow-[var(--shadow-pop)]">
         <header className="flex shrink-0 items-center gap-3 border-b border-border py-2 pr-2 pl-4">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold text-strong">Review changes{run?.title ? `: ${run.title}` : ""}</h2>
