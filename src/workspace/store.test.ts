@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   locked: new Set<string>(),
   /** Marks around the steps Ctrl+Z takes. */
   marks: 0,
+  mayCloseTab: vi.fn(async (_unsaved: unknown, _save: (ms: number) => Promise<unknown>) => false),
 }));
 
 vi.mock("../editor/monaco", () => {
@@ -67,6 +68,8 @@ vi.mock("../lib/taskApi", () => ({
     return "written";
   }),
 }));
+// Closing a tab over unsaved text asks; each test answers.
+vi.mock("../closing/closeGuard", () => ({ mayCloseTab: h.mayCloseTab }));
 vi.mock("../ui", () => ({ toast: () => {}, trashName: () => "Recycle Bin" }));
 vi.mock("../lib/api", () => ({
   FS_CHANGED_EVENT: "fs-changed",
@@ -87,6 +90,11 @@ vi.mock("../lib/api", () => ({
     projectSymbols: vi.fn(async () => ({ labels: [], citations: [], commands: [] })),
     watchProject: vi.fn(async () => {}),
     unwatchProject: vi.fn(async () => {}),
+    setMainDocument: vi.fn(),
+    deletePath: vi.fn(async (_p: string, path: string) => {
+      if (h.locked.has(path)) throw "The file is in use.";
+      h.disk.delete(path);
+    }),
   },
 }));
 
@@ -218,6 +226,161 @@ describe("saving before closing", () => {
     await useWorkspace.getState().init(project);
     expect(getModel("main.tex")?.getValue()).toBe("a");
     expect(h.disk.get("main.tex")).toBe("a");
+  });
+});
+
+describe("closing a tab", () => {
+  const ws = () => useWorkspace.getState();
+  beforeEach(async () => {
+    h.mayCloseTab.mockReset();
+    h.disk.set("main.tex", "a");
+    await ws().init(project);
+  });
+
+  it("saves and closes without asking", async () => {
+    type("main.tex", "b");
+    await ws().closeTab("main.tex");
+    expect(h.disk.get("main.tex")).toBe("b");
+    expect(ws().tabs).toEqual([]);
+    expect(h.mayCloseTab).not.toHaveBeenCalled();
+  });
+
+  it("keeps the tab and its text when it can't be saved and you stay", async () => {
+    type("main.tex", "typed");
+    h.locked.add("main.tex");
+    h.mayCloseTab.mockResolvedValueOnce(false);
+    await ws().closeTab("main.tex");
+    expect(h.mayCloseTab).toHaveBeenCalledWith([{ path: "main.tex", reason: "The file is in use." }], expect.any(Function));
+    expect(ws().tabs).toEqual(["main.tex"]);
+    expect(getModel("main.tex")?.getValue()).toBe("typed");
+    ws().discardUnsaved();
+  });
+
+  it("asks about a file in conflict too, and closes it when told to give it up", async () => {
+    type("main.tex", "mine");
+    h.disk.set("main.tex", "theirs");
+    await ws().reloadFromDisk(["main.tex"]);
+    h.mayCloseTab.mockResolvedValueOnce(true);
+    await ws().closeTab("main.tex");
+    expect(h.mayCloseTab).toHaveBeenCalledTimes(1);
+    expect(ws().tabs).toEqual([]);
+    expect(h.disk.get("main.tex")).toBe("theirs");
+  });
+
+  it("keeps a file's text when it couldn't be deleted", async () => {
+    type("main.tex", "typed");
+    h.locked.add("main.tex");
+    await ws().deletePath("main.tex");
+    expect(getModel("main.tex")?.getValue()).toBe("typed");
+    h.locked.clear();
+    await ws().deletePath("main.tex");
+    expect(getModel("main.tex")).toBeUndefined();
+    expect(h.disk.has("main.tex")).toBe(false);
+  });
+});
+
+describe("answers that come after another project opened", () => {
+  const ws = () => useWorkspace.getState();
+  const other = { id: "p2", path: "C:/papers/two", name: "Two", mainDocument: "main.tex", outputPdf: null } as never;
+  /** Holds the next call back until told to go on. */
+  const hold = (fn: unknown, answer: () => unknown) => {
+    let go = () => {};
+    vi.mocked(fn as () => Promise<unknown>).mockImplementationOnce(() => new Promise((r) => (go = () => r(answer()))));
+    return () => go();
+  };
+  const settled = () => new Promise((r) => setTimeout(r));
+  const openOther = async () => {
+    h.disk.set("main.tex", "project two");
+    await ws().init(other);
+    expect(getModel("main.tex")?.getValue()).toBe("project two");
+  };
+
+  it("never put one project's text in the other's file", async () => {
+    h.disk.set("main.tex", "project one");
+    h.disk.set("refs.bib", "bib of one");
+    await ws().init(project);
+    const reload = hold(api.readFile, () => ({ kind: "text", content: "project one, changed" }));
+    const reloading = ws().reloadFromDisk(["main.tex"]);
+    const opened = hold(api.readFile, () => ({ kind: "text", content: "bib of one" }));
+    const opening = ws().openFile("refs.bib");
+    await ws().teardown();
+    await openOther();
+    reload();
+    opened();
+    await Promise.all([reloading, opening]);
+    expect(getModel("main.tex")?.getValue()).toBe("project two");
+    expect(getModel("refs.bib")).toBeUndefined();
+    expect(ws().tabs).toEqual(["main.tex"]);
+    await ws().saveAll();
+    expect(h.disk.get("main.tex")).toBe("project two");
+  });
+
+  it("don't bring the first project or its files back", async () => {
+    h.disk.set("main.tex", "project one");
+    await ws().init(project);
+    const main = hold(api.setMainDocument, () => ({ ...(project as object), mainDocument: "b.tex" }));
+    const setting = ws().setMainDocument("b.tex");
+    const listed = hold(api.listProjectFiles, () => []);
+    const listing = ws().refreshFiles();
+    await ws().teardown();
+    await openOther();
+    main();
+    listed();
+    await Promise.all([setting, listing]);
+    expect(ws().project?.path).toBe("C:/papers/two");
+    expect(ws().files.map((f) => f.path)).toEqual(["main.tex"]);
+    expect(ws().tabs).toEqual(["main.tex"]);
+  });
+
+  it("don't call a file saved that has been opened anew since", async () => {
+    h.disk.set("main.tex", "project one");
+    await ws().init(project);
+    type("main.tex", "one, typed");
+    const written = hold(api.writeFile, () => undefined);
+    const saving = ws().save("main.tex");
+    ws().discardUnsaved();
+    await ws().teardown();
+    await openOther();
+    type("main.tex", "two, typed");
+    written();
+    await saving;
+    expect(ws().status["main.tex"]?.dirty).toBe(true);
+    ws().discardUnsaved();
+  });
+
+  it("closes a project once when two ask for it, and keeps what is typed in the next one", async () => {
+    h.disk.set("main.tex", "project one");
+    await ws().init(project);
+    vi.mocked(api.unwatchProject).mockClear();
+    const unwatched = hold(api.unwatchProject, () => undefined);
+    // Leaving the workspace and opening the next project both close this one.
+    const left = ws().teardown();
+    h.disk.set("main.tex", "project two");
+    const opened = ws().init(other);
+    await settled();
+    unwatched();
+    await Promise.all([left, opened]);
+    type("main.tex", "two, typed");
+    await settled();
+    expect(api.unwatchProject).toHaveBeenCalledTimes(1);
+    expect(getModel("main.tex")?.getValue()).toBe("two, typed");
+    expect(ws().project?.path).toBe("C:/papers/two");
+  });
+
+  it("counts text kept from another project when the window closes", async () => {
+    h.disk.set("main.tex", "project one");
+    await ws().init(project);
+    type("main.tex", "one, typed");
+    h.locked.add("main.tex");
+    await ws().teardown();
+    h.locked.clear();
+    await openOther();
+    expect(await ws().saveBeforeClose(50)).toEqual([]);
+    expect(await ws().saveBeforeClose(50, true)).toEqual([{ path: "main.tex", reason: expect.stringContaining("“one”") }]);
+    // Opening it again brings the text back, and then it is an ordinary file to save.
+    await ws().init(project);
+    expect(getModel("main.tex")?.getValue()).toBe("one, typed");
+    expect(await ws().saveBeforeClose(50, true)).toEqual([]);
   });
 });
 
