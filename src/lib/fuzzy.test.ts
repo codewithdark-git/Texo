@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fuzzyFilter, fuzzyMatch } from "./fuzzy";
+import { fuzzyFilter, fuzzyMatch, matchesText } from "./fuzzy";
 
 const files = [
   "main.tex",
@@ -31,5 +31,16 @@ describe("fuzzyFilter", () => {
 
   it("keeps the original order for an empty query", () => {
     expect(fuzzyFilter("", files).map((m) => m.path)).toEqual(files);
+  });
+});
+
+describe("matchesText", () => {
+  it("wants every word, in any of the texts and any order", () => {
+    const texts = ["Related work", "Which papers cite the lemma?", null];
+    expect(matchesText("", texts)).toBe(true);
+    expect(matchesText(" LEMMA related ", texts)).toBe(true);
+    expect(matchesText("lemma figure", texts)).toBe(false);
+    // Letters in order are not enough.
+    expect(matchesText("rlk", texts)).toBe(false);
   });
 });

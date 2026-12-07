@@ -45,3 +45,12 @@ export function fuzzyFilter(query: string, paths: string[], limit = 50): FuzzyMa
   if (query.trim()) matches.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
   return matches.slice(0, limit);
 }
+
+/** Whether every word of `query` is in one of `texts`. For titles and previews, where fuzzy matching would find nearly everything. */
+export function matchesText(query: string, texts: (string | null | undefined)[]): boolean {
+  const lower = texts.map((t) => t?.toLowerCase() ?? "");
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => lower.some((t) => t.includes(word)));
+}
