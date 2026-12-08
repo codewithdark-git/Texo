@@ -8,12 +8,13 @@ import "monaco-editor/languages/definitions/markdown/register";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import { registerLatexCompletions } from "./completions";
 import { bibtexConfig, bibtexTokens, latexConfig, latexTokens } from "./latexLanguage";
-import { texoDark, texoLight } from "./themes";
+import { editorTheme } from "./themes";
 import { attachMathHover } from "./mathHover";
 import { attachWheelPassthrough } from "./wheelPassthrough";
 import { registerCodeActions } from "./codeActions";
 import { getEditorPrefs } from "../lib/editorPrefs";
-import { onThemeChange, resolvedTheme, type Theme } from "../lib/theme";
+import { LOOKS, type Look, type Theme } from "../lib/looks";
+import { getLook, onThemeChange, resolvedTheme } from "../lib/theme";
 
 self.MonacoEnvironment = {
   getWorker: () => new EditorWorker(),
@@ -27,8 +28,8 @@ monaco.languages.register({ id: "bibtex", extensions: [".bib"], aliases: ["BibTe
 monaco.languages.setLanguageConfiguration("bibtex", bibtexConfig);
 monaco.languages.setMonarchTokensProvider("bibtex", bibtexTokens);
 
-monaco.editor.defineTheme("texo-dark", texoDark);
-monaco.editor.defineTheme("texo-light", texoLight);
+for (const [look] of LOOKS)
+  for (const theme of ["dark", "light"] as const) monaco.editor.defineTheme(`texo-${look}-${theme}`, editorTheme(look, theme));
 
 const completions = registerLatexCompletions();
 // Quick fixes for compile markers (a close citation key, a missing package).
@@ -51,9 +52,9 @@ const hovers = monaco.editor.onDidCreateEditor((ed) => {
 });
 import.meta.hot?.dispose(() => hovers.dispose());
 
-const editorTheme = (theme: Theme) => monaco.editor.setTheme(theme === "dark" ? "texo-dark" : "texo-light");
-editorTheme(resolvedTheme());
-const stopTheme = onThemeChange(editorTheme);
+const wear = (theme: Theme, look: Look) => monaco.editor.setTheme(`texo-${look}-${theme}`);
+wear(resolvedTheme(), getLook());
+const stopTheme = onThemeChange(wear);
 import.meta.hot?.dispose(stopTheme);
 
 export function languageFor(path: string): string {
