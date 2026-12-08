@@ -3,20 +3,19 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, readFileSync } from "node:fs";
 import * as icons from "./icons";
-import { Codicon, FileIcon, fileIcon, Heart, Loader2, Sun, X } from "./icons";
-import { CODICONS } from "./codicons";
+import { Glyph, FileIcon, fileIcon, Heart, Loader2, X } from "./icons";
+import { GLYPHS } from "./glyphs";
 
 const sources = import.meta.glob<string>("../**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
-const pkg = new URL("../../node_modules/@vscode/codicons/", import.meta.url);
-const glyph = (name: keyof typeof CODICONS) => `data-glyph="${String.fromCodePoint(CODICONS[name])}"`;
+const pkg = new URL("../../node_modules/@phosphor-icons/web/src/", import.meta.url);
+const glyph = (name: keyof typeof GLYPHS) => `data-glyph="${String.fromCodePoint(GLYPHS[name][0])}"`;
 
 describe("icons", () => {
-  it("only icons.tsx imports lucide-react", () => {
+  it("one set: no other icon library, and only icons.tsx reads the glyphs", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(100);
-    const others = Object.entries(sources)
-      .filter(([, code]) => /(from|import|import\()\s*["']lucide-react/.test(code))
-      .map(([path]) => path);
-    expect(others).toEqual(["./icons.tsx"]);
+    const code = Object.entries(sources).filter(([path]) => !path.endsWith(".test.ts"));
+    expect(code.filter(([, s]) => /from\s*["'](lucide-react|@vscode\/codicons)/.test(s)).map(([p]) => p)).toEqual([]);
+    expect(code.filter(([, s]) => /from\s*["'][./\w]*glyphs["']/.test(s)).map(([p]) => p)).toEqual(["./icons.tsx"]);
   });
 
   it("draws no sparkle, wand or robot", () => {
@@ -27,11 +26,11 @@ describe("icons", () => {
     expect(code).not.toMatch(/lucide\.(Sparkle|Wand|Bot|Brain|Stars)/);
   });
 
-  it("the names match the installed codicon font", () => {
-    const mapping = JSON.parse(readFileSync(new URL("src/template/mapping.json", pkg), "utf8")) as Record<string, string[]>;
-    const fromPackage = Object.fromEntries(Object.entries(mapping).flatMap(([code, names]) => names.map((n) => [n, Number(code)])));
-    expect(CODICONS).toEqual(fromPackage);
-    expect(existsSync(new URL("dist/codicon.ttf", pkg))).toBe(true);
+  it.each(["regular", "fill"])("every character is the drawing it names in the installed %s font", (weight) => {
+    const { icons: all } = JSON.parse(readFileSync(new URL(`${weight}/selection.json`, pkg), "utf8")) as { icons: { properties: { name: string; code: number } }[] };
+    const codes = new Map(all.flatMap(({ properties: p }) => p.name.split(",").map((n) => [n.trim().replace(/-fill$/, ""), p.code] as const)));
+    for (const [name, [code, drawing]] of Object.entries(GLYPHS)) expect(codes.get(drawing), `${name}: ${drawing}`).toBe(code);
+    expect(existsSync(new URL(weight === "fill" ? "fill/Phosphor-Fill.woff2" : "regular/Phosphor.woff2", pkg))).toBe(true);
   });
 
   it("takes the props lucide icons took, and is hidden from screen readers unless named", () => {
@@ -47,19 +46,19 @@ describe("icons", () => {
     expect(named).not.toContain("aria-hidden");
   });
 
-  it("fill-current draws the filled glyph where there is one", () => {
-    expect(renderToStaticMarkup(createElement(Heart, {}))).toContain(glyph("heart"));
-    expect(renderToStaticMarkup(createElement(Heart, { className: "fill-current text-accent" }))).toContain(glyph("heart-filled"));
-    expect(renderToStaticMarkup(createElement(X, { className: "fill-current" }))).toContain(glyph("close"));
+  it("draws what is switched on solid", () => {
+    expect(renderToStaticMarkup(createElement(Heart, {}))).not.toContain("data-filled");
+    expect(renderToStaticMarkup(createElement(Heart, { className: "fill-current text-accent" }))).toContain("data-filled");
+    expect(renderToStaticMarkup(createElement(Glyph, { name: "files", filled: true }))).toContain("data-filled");
+    expect(renderToStaticMarkup(createElement(Glyph, { name: "circle-filled" }))).toContain("data-filled");
   });
 
   it("every export renders", () => {
     for (const [name, value] of Object.entries(icons)) {
-      if (!/^[A-Z]/.test(name) || name === "Codicon" || name === "FileIcon") continue;
-      expect(renderToStaticMarkup(createElement(value as icons.IconType, { size: 16 })), name).toMatch(/^<(span|svg) /);
+      if (!/^[A-Z]/.test(name) || name === "Glyph" || name === "FileIcon") continue;
+      expect(renderToStaticMarkup(createElement(value as icons.IconType, { size: 16 })), name).toMatch(/^<span /);
     }
-    expect(renderToStaticMarkup(createElement(Sun, { size: 16 }))).toContain("lucide");
-    expect(renderToStaticMarkup(createElement(Codicon, { name: "layout-sidebar-left" }))).toContain(glyph("layout-sidebar-left"));
+    expect(renderToStaticMarkup(createElement(Glyph, { name: "layout-sidebar-left" }))).toContain(glyph("layout-sidebar-left"));
   });
 
   it("FileIcon picks by extension, folders by whether they are open", () => {
