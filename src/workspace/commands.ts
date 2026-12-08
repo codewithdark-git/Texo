@@ -23,7 +23,8 @@ import { partOnScreen, useLayout, VISIBLE_VIEWS, type Layout, type PanelTab, typ
 import { usePalette } from "./paletteStore";
 import { pdfBridge, syncToPdf } from "./PdfViewer";
 import { useWorkspace, visualSupported } from "./store";
-import { focusSelectedTab } from "./TabBar";
+import { focusSelectedTab, SELECTED_TAB } from "./TabBar";
+import { focusLost } from "./tabFocus";
 import { hasOutline } from "./useOutline";
 
 /** What the workspace itself has to do for a command. */
@@ -76,22 +77,23 @@ const codeInFront = () => {
   return path !== null && !showsVisual(path);
 };
 
-/** Shows the editor, the PDF or both. The keyboard goes to what is left when what it was in has gone. */
-function arrange(next: Layout) {
-  useLayout.getState().setLayout(next);
+/**
+ * Changes what is on screen. If the keyboard was in a part that went away, it
+ * goes to what is left: the editor, the PDF when only that shows, or the tab in
+ * front (Settings, a task).
+ */
+function arrange(act: () => void) {
+  act();
+  // Once the window shows it.
   requestAnimationFrame(() => {
-    if (document.activeElement !== document.body) return;
-    if (next === "pdf") document.querySelector<HTMLElement>(".texo-pdf")?.focus();
-    else if (fileInFront()) getActiveEditor()?.focus();
+    if (!focusLost()) return;
+    if (fileInFront()) getActiveEditor()?.focus();
+    const parts = useLayout.getState().layout === "pdf" ? [".texo-pdf", SELECTED_TAB] : [SELECTED_TAB, ".texo-pdf"];
+    for (const part of [...parts, 'nav[aria-label="Views"] button']) if (focusLost()) document.querySelector<HTMLElement>(part)?.focus();
   });
 }
 
-/** Hides a part of the window; the keyboard goes to the editor rather than nowhere if it was in there. */
-function hiding(part: "sidebar" | "panel" | "chat", act: () => void) {
-  const within = typeof document !== "undefined" && !!document.activeElement?.closest(`[data-part="${part}"]`);
-  act();
-  if (within) getActiveEditor()?.focus();
-}
+const show = (layout: Layout) => () => arrange(() => useLayout.getState().setLayout(layout));
 
 /** Brings the chat up where it is, in its tab or the side bar, opening the side bar if it is in neither. */
 function showChat() {
@@ -114,15 +116,15 @@ function showChats() {
 /** Opens a panel tab; asked for again while it shows, closes the panel. */
 function clickPanel(tab: PanelTab) {
   const { panelOpen, panelTab, openPanel, togglePanel } = useLayout.getState();
-  if (panelOpen && panelTab === tab) hiding("panel", togglePanel);
+  if (panelOpen && panelTab === tab) arrange(togglePanel);
   else openPanel(tab);
 }
 
 function closeFrontTab() {
   const ai = useAiTabs.getState().active;
   const ws = useWorkspace.getState();
+  if (!ai && ws.active) return void ws.closeTab(ws.active).then(focusSelectedTab);
   if (ai) closeAiTab(ai);
-  else if (ws.active) void ws.closeTab(ws.active);
   focusSelectedTab();
 }
 
@@ -218,21 +220,21 @@ export function workspaceCommands(shell: ShellActions): Command[] {
     })),
     { id: "view.problems", category: "View", title: "Problems", keys: KEYS["view.problems"], run: () => clickPanel("problems") },
     { id: "view.output", category: "View", title: "Output", keys: KEYS["view.output"], run: () => clickPanel("output") },
-    { id: "view.toggleSidebar", category: "View", title: "Side bar", keys: KEYS["view.toggleSidebar"], run: () => hiding("sidebar", layout().toggleSidebar) },
-    { id: "view.togglePanel", category: "View", title: "Panel", run: () => hiding("panel", layout().togglePanel) },
+    { id: "view.toggleSidebar", category: "View", title: "Side bar", keys: KEYS["view.toggleSidebar"], run: () => arrange(layout().toggleSidebar) },
+    { id: "view.togglePanel", category: "View", title: "Panel", run: () => arrange(layout().togglePanel) },
     {
       id: "view.toggleChat",
       category: "View",
       title: "Chat",
       keys: KEYS["view.toggleChat"],
       run: () => {
-        hiding("chat", layout().toggleChat);
+        arrange(layout().toggleChat);
         if (layout().chatOpen) focusComposer();
       },
     },
-    { id: "view.split", category: "View", title: "Editor and PDF", keys: KEYS["view.split"], run: () => arrange("split") },
-    { id: "view.editorOnly", category: "View", title: "Editor only", run: () => arrange("code") },
-    { id: "view.pdfOnly", category: "View", title: "PDF only", run: () => arrange("pdf") },
+    { id: "view.split", category: "View", title: "Editor and PDF", keys: KEYS["view.split"], run: show("split") },
+    { id: "view.editorOnly", category: "View", title: "Editor only", run: show("code") },
+    { id: "view.pdfOnly", category: "View", title: "PDF only", run: show("pdf") },
     {
       id: "view.toggleVisual",
       category: "View",

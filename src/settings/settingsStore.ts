@@ -48,19 +48,41 @@ export function onShowSettingsTab(show: () => boolean) {
   showTab = show;
 }
 
+const KEPT_PREFIX = "texo.unsaved.";
 const kept = new Map<string, unknown>();
+
+function readKept<T>(key: string): T | null {
+  if (!kept.has(key)) {
+    try {
+      kept.set(key, JSON.parse(localStorage.getItem(KEPT_PREFIX + key) ?? "null"));
+    } catch {
+      return null;
+    }
+  }
+  return (kept.get(key) as T | null) ?? null;
+}
+
+export function writeKept<T>(key: string, value: T | null) {
+  kept.set(key, value);
+  try {
+    if (value === null) localStorage.removeItem(KEPT_PREFIX + key);
+    else localStorage.setItem(KEPT_PREFIX + key, JSON.stringify(value));
+  } catch {
+    // No storage: it still lasts until the window closes.
+  }
+}
 
 /**
  * State that outlives the component, for edits not saved yet: the settings tab
- * unmounts when another tab comes forward. Setting null forgets it. `key` must
- * stay the same while mounted. Never use it for API keys.
+ * unmounts when another tab comes forward. It is also on disk, so closing the
+ * window doesn't lose it. Setting null forgets it. `key` must stay the same
+ * while mounted. Never use it for API keys.
  */
 export function useKept<T>(key: string): [T | null, (value: T | null) => void] {
-  const [value, setValue] = useState<T | null>(() => (kept.get(key) as T | undefined) ?? null);
+  const [value, setValue] = useState<T | null>(() => readKept<T>(key));
   const put = useCallback(
     (next: T | null) => {
-      if (next === null) kept.delete(key);
-      else kept.set(key, next);
+      writeKept(key, next);
       setValue(next);
     },
     [key],
@@ -69,4 +91,4 @@ export function useKept<T>(key: string): [T | null, (value: T | null) => void] {
 }
 
 /** Forgets one kept edit from outside its component. */
-export const forgetKept = (key: string) => void kept.delete(key);
+export const forgetKept = (key: string) => writeKept(key, null);

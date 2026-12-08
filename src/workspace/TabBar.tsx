@@ -9,7 +9,7 @@ import { AI_TAB_PANEL_ID, AiTabLabel, aiTabDomId, aiTabLabel, closeAiTab } from 
 import { stripTabs, useAiTabs, type AiTabId, type StripTab } from "../ai/tabs/aiTabsStore";
 import { useRuns } from "../ai/agents/runsStore";
 import { baseName } from "./paths";
-import { holdTabFocus, releaseTabFocus } from "./tabFocus";
+import { focusLost, holdTabFocus, releaseTabFocus } from "./tabFocus";
 import { useWorkspace } from "./store";
 
 const TAB =
@@ -19,6 +19,8 @@ const tabTone = (selected: boolean) =>
   selected ? "bg-bg text-strong shadow-[inset_0_1px_0_var(--accent)]" : "text-muted shadow-[inset_0_-1px_0_var(--border)]";
 const fileTabId = (i: number) => `editor-tab-file-${i}`;
 
+export const SELECTED_TAB = "[data-editor-tabs] [role=tab][aria-selected=true]";
+
 /**
  * After a tab closes, keeps the keyboard in the strip: if focus was lost
  * (the closed tab, or the AI tab's content, left the page), the tab now in
@@ -26,9 +28,8 @@ const fileTabId = (i: number) => `editor-tab-file-${i}`;
  */
 export function focusSelectedTab() {
   requestAnimationFrame(() => {
-    const el = document.activeElement;
-    if (el && el !== document.body && el.isConnected) return;
-    document.querySelector<HTMLElement>("[data-editor-tabs] [role=tab][aria-selected=true]")?.focus();
+    if (!focusLost()) return;
+    document.querySelector<HTMLElement>(SELECTED_TAB)?.focus();
   });
 }
 
@@ -59,8 +60,8 @@ export function TabBar() {
     else void openFile(t.path);
   };
   const close = (t: StripTab) => {
-    if (t.kind === "ai") closeAiTab(t.id);
-    else void closeTab(t.path);
+    if (t.kind === "file") return void closeTab(t.path).then(focusSelectedTab);
+    closeAiTab(t.id);
     focusSelectedTab();
   };
   const selected = Math.max(0, all.findIndex(isSelected));

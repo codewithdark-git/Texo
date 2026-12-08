@@ -178,8 +178,8 @@ describe("the workspace", () => {
 
   it("asks before the window, the project or a switch of projects closes anything", () => {
     expect(src).toMatch(/if \(!\(await mayClose\(project\.path\)\)\) return;\s*useCompile/);
-    expect(src).toMatch(/^saveWith\(\{ save: .*saveBeforeClose\(patience\), discard: .*discardUnsaved\(\) \}\);$/m);
-    expect(code(appSource)).toMatch(/mayClose\(shown\.path\)\.then/);
+    expect(src).toMatch(/^saveWith\(\{ save: .*saveBeforeClose\(patience, scope === "app"\), discard: .*discardUnsaved\(\) \}\);$/m);
+    expect(code(appSource)).toMatch(/switchProject\(shown, asked, /);
     const main = code(mainSource);
     expect(main).toMatch(/^guardWindowClose\(\);$/m);
     // After a crash of the whole app, the question can still be drawn.
@@ -205,7 +205,7 @@ describe("the workspace", () => {
   });
 
   it("offers Open on the toast of a task that finished", () => {
-    expect(code(watcherSource)).toMatch(/\{ label: "Open", run: \(\) => openRunTab\(run\.id\) \}/);
+    expect(code(watcherSource)).toMatch(/\{ label: "Open", run: \(\) => openTask\(run\.project, run\.id\) \}/);
   });
 });
 
@@ -270,6 +270,50 @@ describe("commands", () => {
     expect(useLayout.getState()).toMatchObject({ panelOpen: true, panelTab: "problems" });
     runCommand("view.problems");
     expect(useLayout.getState().panelOpen).toBe(false);
+  });
+
+  it("puts the keyboard on what is left when the part it was in goes away", () => {
+    const body = {};
+    const part = (name: string, visible = true) => ({
+      getClientRects: () => (visible ? [1] : []),
+      focus() {
+        at.calls.push(`focus ${name}`);
+        if (visible) page.activeElement = this;
+      },
+    });
+    const parts: Record<string, ReturnType<typeof part>> = {};
+    const page = { body, activeElement: body as unknown, querySelector: (s: string) => parts[s.includes("role=tab") ? "tab" : s.includes("texo-pdf") ? "pdf" : "views"] ?? null };
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("requestAnimationFrame", (f: () => void) => void f());
+    const focused = () => at.calls.splice(0).filter((c) => c.startsWith("focus"));
+    try {
+      // The PDF hides the editor: its text can't take focus, the PDF can.
+      parts.pdf = part("pdf");
+      page.activeElement = part("the editor", false);
+      runCommand("view.pdfOnly");
+      expect(focused().at(-1)).toBe("focus pdf");
+      // Closing the side bar behind Settings: the tab in front has it.
+      useLayout.setState({ ...DEFAULT_LAYOUT });
+      useAiTabs.setState({ tabs: ["settings"], active: "settings" });
+      parts.tab = part("tab");
+      page.activeElement = part("the side bar", false);
+      runCommand("view.toggleSidebar");
+      expect(focused()).toEqual(["focus tab"]);
+      // Something that is still on screen keeps it.
+      page.activeElement = part("a button");
+      runCommand("view.togglePanel");
+      expect(focused()).toEqual([]);
+      // With nothing else there, the activity bar.
+      delete parts.tab;
+      delete parts.pdf;
+      parts.views = part("views");
+      page.activeElement = body;
+      runCommand("view.togglePanel");
+      expect(focused()).toEqual(["focus views"]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    }
   });
 
   it("Ctrl+J opens the chat beside the editor, or goes to its tab when that is in front", () => {
@@ -475,6 +519,11 @@ describe("the splitter", () => {
 
 describe("the status bar", () => {
   const bar = () => html(createElement(StatusBar, { project: "C:/p" }));
+
+  it("says nothing aloud about saving, which changes at every pause in typing", () => {
+    at.ws.status = { "sections/method.tex": { dirty: true } };
+    expect(bar()).not.toMatch(/role="status"|aria-live/);
+  });
   const issue = (severity: string) => ({ severity, message: "x" });
 
   it("counts problems and says how the compile went", () => {

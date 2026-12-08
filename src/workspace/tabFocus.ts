@@ -31,3 +31,9 @@ export function focusInTabs(): boolean {
 
 /** What the editors call before they focus themselves when their file comes in front. */
 export const mayAutoFocus = () => editorMayFocus(focusInTabs());
+
+/** True when the keyboard is nowhere: on the page itself, or on something no longer on screen (the browser notices that only later). */
+export function focusLost(): boolean {
+  const el = document.activeElement;
+  return !el || el === document.body || el.getClientRects().length === 0;
+}

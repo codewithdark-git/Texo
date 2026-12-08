@@ -140,7 +140,8 @@ export function StatusBar({ project }: { project: string }) {
           {tasks.needsYou > 0 ? <Codicon name="bell-dot" size={14} /> : <Loader2 size={14} className="animate-spin" />} {taskLine}
         </Item>
       )}
-      <span role="status" className="min-w-0 truncate px-1.5">
+      {/* Not announced: it changes at every pause in typing. A failed save and a conflict have alerts of their own. */}
+      <span className="min-w-0 truncate px-1.5">
         {conflict ? "Changed on disk" : saving > 0 ? "Saving…" : unsaved ? "Unsaved changes" : "Saved"}
       </span>
       <span className="flex-1" />

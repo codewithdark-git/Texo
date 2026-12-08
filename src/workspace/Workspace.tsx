@@ -57,6 +57,7 @@ import { useWorkspace } from "./store";
 import { TabBar } from "./TabBar";
 import { TitleBar } from "./TitleBar";
 import { ChatSideBar } from "./views/ChatSideBar";
+import { CompileAnnouncer } from "./views/compileNotices";
 import { useCompileOutcome } from "./views/compileState";
 import { ExplorerView } from "./views/ExplorerView";
 import { HistoryView } from "./views/HistoryView";
@@ -68,7 +69,7 @@ import { TasksView } from "./views/TasksView";
 import { IconButton } from "./views/ViewHeader";
 
 // Everything is saved before the project or the window closes (see closeGuard.ts).
-saveWith({ save: (patience) => useWorkspace.getState().saveBeforeClose(patience), discard: () => useWorkspace.getState().discardUnsaved() });
+saveWith({ save: (patience, scope) => useWorkspace.getState().saveBeforeClose(patience, scope === "app"), discard: () => useWorkspace.getState().discardUnsaved() });
 
 /** The window's size, kept up to date. */
 function useWindowSize(): { width: number; height: number } {
@@ -325,7 +326,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
           <ActivityBar shown={columns.sidebar > 0 ? layout.view : null} onView={layout.clickView} tasks={tasks.running + tasks.needsYou + tasks.unseen} />
         </ErrorBoundary>
 
-        <div data-part="sidebar" style={{ width: columns.sidebar }} className={columns.sidebar > 0 ? "min-h-0 shrink-0 border-r border-border bg-surface" : "hidden"}>
+        <div style={{ width: columns.sidebar }} className={columns.sidebar > 0 ? "min-h-0 shrink-0 border-r border-border bg-surface" : "hidden"}>
           {[...visited.current].map((view) => (
             <div key={view} data-view={view} className={view === layout.view ? "h-full" : "hidden"}>
               <ErrorBoundary part={VIEW_TITLES[view]}>{views[view]}</ErrorBoundary>
@@ -355,7 +356,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
             {columns.pdf > 0 && (
               <div style={{ width: columns.pdf }} className={`flex min-h-0 min-w-0 ${columns.editor > 0 ? "border-l border-border" : ""}`}>
                 <ErrorBoundary part="The PDF">
-                  <PdfGroup project={project.path} onClose={columns.editor > 0 ? () => layout.setLayout("code") : undefined} />
+                  <PdfGroup project={project.path} onClose={columns.editor > 0 ? () => runCommand("view.editorOnly") : undefined} />
                 </ErrorBoundary>
               </div>
             )}
@@ -373,7 +374,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
             )}
           </div>
           {panelBuilt.current && (
-            <div data-part="panel" style={{ height }} className={layout.panelOpen ? "relative shrink-0" : "hidden"}>
+            <div style={{ height }} className={layout.panelOpen ? "relative shrink-0" : "hidden"}>
               <Splitter
                 label="Panel height"
                 orientation="horizontal"
@@ -393,7 +394,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
         </div>
 
         {chatBuilt.current && (
-          <div data-part="chat" style={{ width: columns.chat }} className={columns.chat > 0 ? "min-h-0 shrink-0 border-l border-border bg-surface" : "hidden"}>
+          <div style={{ width: columns.chat }} className={columns.chat > 0 ? "min-h-0 shrink-0 border-l border-border bg-surface" : "hidden"}>
             <ErrorBoundary part="The chat">
               <ChatSideBar project={project.path} />
             </ErrorBoundary>
@@ -427,6 +428,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
         )}
       </div>
 
+      <CompileAnnouncer />
       <ErrorBoundary part="The status bar" as="bar">
         <StatusBar project={project.path} />
       </ErrorBoundary>

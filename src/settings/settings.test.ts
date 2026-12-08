@@ -32,7 +32,7 @@ import {
   type SectionId,
   type SettingId,
 } from "./settingsLogic";
-import { useSettingsPlace } from "./settingsStore";
+import { useSettingsPlace, writeKept } from "./settingsStore";
 import { SettingsPage } from "./SettingsPage";
 import notices from "../../THIRD_PARTY_NOTICES.md?raw";
 import { ChatAndAgents, NotifySetting } from "./NotifySetting";
@@ -174,6 +174,22 @@ describe("API keys", () => {
     const others = Object.entries(sources).filter(([path, s]) => /type="password"/.test(s) && !path.endsWith("SecretField.tsx"));
     expect(others.map(([path]) => path)).toEqual([]);
     expect(settingsStoreSource).toContain("Never use it for API keys.");
+  });
+});
+
+describe("edits not saved yet", () => {
+  it("are still there after the window closed, until they are saved or undone", async () => {
+    const disk = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v), removeItem: (k: string) => void disk.delete(k) });
+    const show = (store: typeof import("./settingsStore")) => renderToStaticMarkup(createElement(() => store.useKept<string>("memory:p")[0] ?? "none"));
+    writeKept("memory:p", "half a note");
+    vi.resetModules();
+    const next = await import("./settingsStore");
+    expect(show(next)).toBe("half a note");
+    next.forgetKept("memory:p");
+    expect(show(next)).toBe("none");
+    expect(disk.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });
 
