@@ -1,128 +1,107 @@
 @import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/albert-sans";
+@import "@fontsource-variable/source-code-pro";
 
-/* The icon font (see components/icons.tsx). Its own family name, because
-   Monaco ships an older codicon.ttf under "codicon". */
+/* The icon fonts (see components/icons.tsx): outlines, and the filled drawing
+   for whatever is switched on. */
 @font-face {
-  font-family: "texo-codicon";
+  font-family: "texo-icons";
   font-display: block;
-  src: url("@vscode/codicons/dist/codicon.ttf") format("truetype");
+  src: url("../node_modules/@phosphor-icons/web/src/regular/Phosphor.woff2") format("woff2");
+}
+@font-face {
+  font-family: "texo-icons-fill";
+  font-display: block;
+  src: url("../node_modules/@phosphor-icons/web/src/fill/Phosphor-Fill.woff2") format("woff2");
+}
+/* LaTeX's own typeface, for the Texo name. */
+@font-face {
+  font-family: "texo-roman";
+  font-display: block;
+  src: url("katex/dist/fonts/KaTeX_Main-Regular.woff2") format("woff2");
 }
 
-/* Colour tokens, close to VS Code's Dark Modern and Light Modern themes.
-   Dark is the default. theme.ts sets data-theme on <html> from the user's
-   choice (or the system); the media query covers the moment before it runs.
-   --accent is for fills and focus; accent-coloured text uses --link, because
-   the fill colour is too dark to read on a dark background.
-   styles.contrast.test.ts checks every text and background pair. */
+/* These are the defaults: Blackboard in the dark, as written in lib/looks.ts
+   (styles.contrast.test.ts compares the two). theme.ts sets the same names on
+   <html> before anything is drawn, for the look and theme that are chosen.
+   --bg is the sheet you write on, --surface the desk around it, --raised what
+   floats. --accent is for fills and focus; accent text uses --link. */
 :root {
-  /* Editor, then the side bar, tabs, panel and status bar, then hover. */
-  --bg: #1f1f1f;
-  --surface: #181818;
-  --surface-2: #2a2d2e;
-  --input: #313131;
-  --border: #2b2b2b;
-  /* Around inputs and outlined buttons. */
-  --border-strong: #3c3c3c;
-  --text: #cccccc;
-  --strong: #ffffff;
-  --muted: #9d9d9d;
-  --accent: #0078d4;
-  /* The accent under the pointer. Darker, as in VS Code: white text on
-     anything lighter than --accent drops below 4.5:1. */
-  --accent-strong: #026ec1;
-  --accent-ink: #ffffff;
-  --link: #4daafc;
-  /* The chosen row of a list or tree. */
-  --selected: #04395e;
-  --selected-ink: #ffffff;
-  /* Selected text. */
-  --selection: #264f78;
-  --danger: #ff7068;
-  --success: #73c991;
-  --warning: #cca700;
+  --bg: #192c27;
+  --surface: #12211d;
+  --raised: #223a33;
+  --surface-2: #20372f;
+  --input: #0e1b18;
+  --border: #28423a;
+  --border-strong: #3b5a50;
+  --text: #dbe5dd;
+  --strong: #f8faf2;
+  --muted: #9ab0a6;
+  --accent: #f3d06b;
+  --accent-strong: #f5d780;
+  --accent-ink: #1d2416;
+  --link: #f3d06b;
+  --selected: #2b473e;
+  --selected-ink: #f8faf2;
+  --selection: #3d6355;
+  --danger: #ff9f93;
+  --success: #8fdcab;
+  --warning: #f2ab62;
+  --file-tex: #f3d06b;
+  --file-media: #f3adc4;
+  --top: #12211d;
+  --top-ink: #dbe5dd;
+  --top-dim: #9ab0a6;
+  --top-hover: #20372f;
+  --top-field: #0e1b18;
+  --top-accent: #f3d06b;
+  --top-accent-ink: #1d2416;
+  --pdf-bg: #0e1b18;
+  --line: #20362f;
+  --code-command: #8fcdec;
+  --code-structure: #f3d06b;
+  --code-reference: #f3adc4;
+  --code-math: #a9e2ba;
+  --code-comment: #8ba297;
+  --shadow-pop: 0 16px 48px #050c0acc;
+  --shadow-sheet: inset 0 0 0 1px #28423a;
+  --scroll: #3b5a50;
+  --scroll-hover: #9ab0a6;
   --info: var(--link);
-  /* File type icons. */
-  --file-tex: #519aba;
-  --file-media: #a074c4;
-  --scroll: rgb(121 121 121 / 0.4);
-  --scroll-hover: rgb(121 121 121 / 0.7);
-  --shadow-pop: 0 2px 12px rgb(0 0 0 / 0.5);
   --shadow-panel: none;
+  --gap: 6px;
+  --sheet-radius: 10px;
+  --control: 7px;
+  --ui-font: "Atkinson Hyperlegible Next Variable";
+  --code-font: "Atkinson Hyperlegible Mono Variable";
   /* Motion durations. Reduced motion zeroes them below, so anything timed
      with them simply snaps into place. */
   --dur-1: 100ms;
-  --dur-2: 150ms;
-  --dur-3: 200ms;
-  --dur-4: 300ms;
+  --dur-2: 160ms;
+  --dur-3: 220ms;
+  --dur-4: 280ms;
   --dur-5: 400ms;
   --dur-fade: 150ms;
   color-scheme: dark;
 }
 
-:root[data-theme="light"] {
-  --bg: #ffffff;
-  --surface: #f8f8f8;
-  --surface-2: #ebebeb;
-  --input: #ffffff;
-  --border: #e5e5e5;
-  --border-strong: #cecece;
-  --text: #3b3b3b;
-  --strong: #1f1f1f;
-  --muted: #616161;
-  --accent: #005fb8;
-  --accent-strong: #0258a8;
-  --accent-ink: #ffffff;
-  --link: #005fb8;
-  --selected: #e4e6f1;
-  --selected-ink: #1f1f1f;
-  --selection: #add6ff;
-  --danger: #c72e2e;
-  --success: #1f7a33;
-  --warning: #895503;
-  --info: var(--link);
-  --file-tex: #2b7489;
-  --file-media: #7b4fa3;
-  --scroll: rgb(100 100 100 / 0.4);
-  --scroll-hover: rgb(100 100 100 / 0.7);
-  --shadow-pop: 0 2px 10px rgb(0 0 0 / 0.16);
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) {
-    --bg: #ffffff;
-    --surface: #f8f8f8;
-    --surface-2: #ebebeb;
-    --input: #ffffff;
-    --border: #e5e5e5;
-    --border-strong: #cecece;
-    --text: #3b3b3b;
-    --strong: #1f1f1f;
-    --muted: #616161;
-    --accent: #005fb8;
-    --accent-strong: #0258a8;
-    --accent-ink: #ffffff;
-    --link: #005fb8;
-    --selected: #e4e6f1;
-    --selected-ink: #1f1f1f;
-    --selection: #add6ff;
-    --danger: #c72e2e;
-    --success: #1f7a33;
-    --warning: #895503;
-    --info: var(--link);
-    --file-tex: #2b7489;
-    --file-media: #7b4fa3;
-    --scroll: rgb(100 100 100 / 0.4);
-    --scroll-hover: rgb(100 100 100 / 0.7);
-    --shadow-pop: 0 2px 10px rgb(0 0 0 / 0.16);
-    color-scheme: light;
-  }
-}
-
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-surface-2: var(--surface-2);
+  --color-top: var(--top);
+  --color-top-ink: var(--top-ink);
+  --color-top-dim: var(--top-dim);
+  --color-top-hover: var(--top-hover);
+  --color-top-field: var(--top-field);
+  --color-top-accent: var(--top-accent);
+  --color-top-accent-ink: var(--top-accent-ink);
+  --color-pdf-bg: var(--pdf-bg);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
@@ -144,8 +123,8 @@
   --color-info: var(--info);
   --color-file-tex: var(--file-tex);
   --color-file-media: var(--file-media);
-  --font-sans: "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Code", Consolas, monospace;
+  --font-sans: var(--ui-font), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--code-font), "Cascadia Code", Consolas, monospace;
   /* Only things that float over the page cast a shadow. */
   --shadow-2xs: 0 0 #0000;
   --shadow-xs: 0 0 #0000;
@@ -156,13 +135,25 @@
   --shadow-2xl: var(--shadow-pop);
 }
 
-/* A small scale: 13 px text in the interface, 12 px in dense places, and
-   corners from 2 px (buttons, inputs) over 4 px (menus) to 6 px (dialogs). */
+/* Corners follow the look: --control for buttons, fields and rows, a little
+   more for menus, and the sheet's own for the big panels and dialogs. */
+@theme inline {
+  --radius: var(--control);
+  --radius-xs: 2px;
+  --radius-sm: calc(var(--control) - 2px);
+  --radius-md: var(--control);
+  --radius-lg: calc(var(--control) + 3px);
+  --radius-xl: calc(var(--control) + 5px);
+  --radius-2xl: calc(var(--control) + 7px);
+  --radius-3xl: calc(var(--control) + 7px);
+}
+
+/* 13.5 px text in the interface, 12 px in dense places. */
 @theme {
   --text-xs: 12px;
   --text-xs--line-height: 16px;
-  --text-sm: 13px;
-  --text-sm--line-height: 18px;
+  --text-sm: 13.5px;
+  --text-sm--line-height: 19px;
   --text-base: 14px;
   --text-base--line-height: 20px;
   --text-lg: 16px;
@@ -176,14 +167,6 @@
   --tracking-wide: 0em;
   --tracking-wider: 0em;
   --tracking-widest: 0em;
-  --radius: 3px;
-  --radius-xs: 2px;
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 4px;
-  --radius-xl: 6px;
-  --radius-2xl: 6px;
-  --radius-3xl: 6px;
 }
 
 /* Easings, as Tailwind ease-* utilities too. */
@@ -201,11 +184,13 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
   accent-color: var(--accent);
   user-select: none;
 }
@@ -224,31 +209,34 @@ textarea {
   background: var(--selection);
 }
 
-/* Square, quiet scrollbars, as in the code editor. */
+/* Slim, round scrollbars that stay out of the way. */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--scroll);
+  border: 3px solid transparent;
+  border-radius: 99px;
+  background: var(--scroll) content-box;
 }
 ::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:active {
-  background: var(--scroll-hover);
+  background: var(--scroll-hover) content-box;
 }
 
 /* Keyboard focus: a thin line just inside the element, so a scroll area can't
    cut it off. On a filled button, where it would vanish, it sits outside. Kept
    out of the layers, so no outline-none utility can hide it. */
 :focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .bg-accent:focus-visible,
+.bg-top-accent:focus-visible,
 .bg-danger:focus-visible {
   outline-offset: 1px;
 }
@@ -280,7 +268,7 @@ textarea {
     flex-shrink: 0;
     width: 1em;
     height: 1em;
-    font-family: "texo-codicon";
+    font-family: "texo-icons";
     font-style: normal;
     font-weight: 400;
     line-height: 1;
@@ -293,6 +281,9 @@ textarea {
     -webkit-font-smoothing: antialiased;
   }
 }
+.texo-icon[data-filled] {
+  font-family: "texo-icons-fill";
+}
 .texo-icon::before {
   content: attr(data-glyph);
 }
@@ -300,11 +291,6 @@ textarea {
 .texo-icon.inline {
   display: inline-block;
 }
-/* The few lucide drawings, thinned to a codicon's line. */
-.lucide {
-  stroke-width: 1.5;
-}
-
 /* Motion. Every animation here uses the tokens above, and every class that
    sets `animation` is listed again in the reduced-motion rules at the end of
    this section (styles.motion.test.ts checks that). */
@@ -382,6 +368,126 @@ textarea {
 .texo-collapse > * {
   min-height: 0;
   overflow: hidden;
+}
+/* Everything you can press changes colour softly, and gives a little under the pointer. */
+button,
+a,
+[role="tab"],
+[role="treeitem"],
+input,
+select,
+textarea {
+  transition:
+    background-color var(--dur-2) var(--ease-standard),
+    border-color var(--dur-2) var(--ease-standard),
+    color var(--dur-2) var(--ease-standard);
+}
+/* A sheet on the desk: the editor, the PDF, the panel. */
+.texo-sheet {
+  border-radius: var(--sheet-radius);
+  background: var(--bg);
+  box-shadow: var(--shadow-sheet);
+}
+/* Its edge again, over what fills it. */
+.texo-sheet::after {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  border-radius: inherit;
+  box-shadow: var(--shadow-sheet);
+  content: "";
+  pointer-events: none;
+}
+/* Parts of the window that open, close and change size. While a line is being
+   dragged they follow the pointer at once. */
+.texo-part {
+  transition:
+    width var(--dur-4) var(--ease-standard),
+    height var(--dur-4) var(--ease-standard),
+    margin var(--dur-4) var(--ease-standard),
+    opacity var(--dur-3) var(--ease-standard);
+}
+.texo-fold {
+  transition-property: width, height, visibility;
+}
+.texo-fold[data-closed] {
+  visibility: hidden;
+}
+[data-resizing] .texo-part {
+  transition: none;
+}
+/* Letters set the way TeX sets its own name: the e hangs a little low. */
+.texo-wordmark {
+  font-family: "texo-roman", Georgia, serif;
+}
+.texo-wordmark i {
+  display: inline-block;
+  margin: 0 -0.11em 0 -0.15em;
+  font-style: normal;
+  transform: translateY(0.2em);
+}
+/* The editor's live notes (editor/liveLens.ts): the formula you are in, and
+   what stopped the compile, under their lines. */
+.texo-live-math,
+.texo-line-error {
+  z-index: 1;
+  animation: texo-fade var(--dur-fade) var(--ease-standard) backwards;
+}
+.texo-live-math-again {
+  animation: none;
+}
+.texo-live-math {
+  width: 100%;
+  padding: 4px 24px 4px 0;
+  pointer-events: none;
+}
+.texo-live-math > div {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 45%;
+  padding: 2px 22px;
+  overflow: hidden;
+  border-radius: var(--control);
+  background: var(--line);
+  color: var(--strong);
+  font-size: 1.02rem;
+}
+.texo-live-math .katex-display {
+  margin: 0.7em 0;
+}
+.texo-live-math-error {
+  padding-block: 6px !important;
+  color: var(--muted) !important;
+  font: 12px/18px var(--ui-font);
+}
+.texo-line-error {
+  width: 100%;
+  padding: 3px 24px 5px 0;
+}
+.texo-line-error > div {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 14px;
+  padding: 5px 6px 5px 12px;
+  border-radius: var(--control);
+  background: color-mix(in srgb, var(--danger) 14%, var(--bg));
+  color: var(--danger);
+  font: 13px/19px var(--ui-font), "Segoe UI", sans-serif;
+  white-space: normal;
+}
+.texo-line-error button {
+  flex-shrink: 0;
+  padding: 1px 10px;
+  border-radius: calc(var(--control) - 2px);
+  background: var(--danger);
+  color: var(--bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+.texo-line-error button:hover {
+  background: var(--strong);
 }
 .texo-indicator {
   transition:
@@ -577,6 +683,9 @@ textarea {
   :root:not([data-motion="full"]) .texo-menu-out {
     animation: texo-fade-out var(--dur-fade) linear forwards;
   }
+  :root:not([data-motion="full"]) .texo-live-math,
+  :root:not([data-motion="full"]) .texo-line-error,
+  :root:not([data-motion="full"]) .texo-live-math-again,
   :root:not([data-motion="full"]) .texo-shimmer,
   :root:not([data-motion="full"]) .texo-skeleton,
   :root:not([data-motion="full"]) .texo-pulse-dot,
@@ -622,6 +731,9 @@ textarea {
 :root[data-motion="reduce"] .texo-menu-out {
   animation: texo-fade-out var(--dur-fade) linear forwards;
 }
+:root[data-motion="reduce"] .texo-live-math,
+:root[data-motion="reduce"] .texo-line-error,
+:root[data-motion="reduce"] .texo-live-math-again,
 :root[data-motion="reduce"] .texo-shimmer,
 :root[data-motion="reduce"] .texo-skeleton,
 :root[data-motion="reduce"] .texo-pulse-dot,

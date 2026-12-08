@@ -114,12 +114,4 @@ describe("reduced motion in styles.css", () => {
       expect(setting?.rule.declarations, `${token} under ${SETTING}`).toMatch(new RegExp(`${token}\\s*:`));
     }
   });
-
-  it("gives the light theme its own status colours in both light blocks", () => {
-    const light = all.filter(({ rule }) => rule.prelude === ':root[data-theme="light"]' || rule.prelude === ":root:not([data-theme])");
-    expect(light).toHaveLength(2);
-    for (const { rule } of light) {
-      for (const token of ["--success", "--warning", "--info", "--shadow-pop"]) expect(rule.declarations).toContain(`${token}:`);
-    }
-  });
 });
