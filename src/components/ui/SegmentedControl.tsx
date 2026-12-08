@@ -66,7 +66,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
             tabIndex={checked || (selected < 0 && i === 0) ? 0 : -1}
             data-selected={checked ? "" : undefined}
             onClick={() => onChange(o.value)}
-            className={`relative z-10 flex h-6 items-center gap-1.5 rounded-[1px] px-2.5 text-[13px] whitespace-nowrap ${
+            className={`relative z-10 flex h-6 items-center gap-1.5 rounded-[1px] px-2.5 text-sm whitespace-nowrap ${
               checked ? "text-selected-ink" : "text-muted hover:text-text"
             }`}
           >

@@ -100,7 +100,7 @@ export function Popover({
           data-align={align}
           style={style}
           onAnimationEnd={onAnimationEnd}
-          className={`${state === "exit" ? "texo-menu-out pointer-events-none" : "texo-menu"} absolute z-40 overflow-auto rounded-[4px] border border-border-strong bg-surface shadow-[var(--shadow-pop)] outline-none ${SIDES[side]} ${ALIGNS[align]} ${panelClassName}`}
+          className={`${state === "exit" ? "texo-menu-out pointer-events-none" : "texo-menu"} absolute z-40 overflow-auto rounded-md border border-border-strong bg-raised shadow-[var(--shadow-pop)] outline-none ${SIDES[side]} ${ALIGNS[align]} ${panelClassName}`}
         >
           {children}
         </div>

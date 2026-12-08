@@ -108,7 +108,7 @@ export function Tabs<T extends string>({ label, items, value, onChange, idPrefix
             tabIndex={active ? 0 : -1}
             data-selected={active ? "" : undefined}
             onClick={() => onChange(t.id)}
-            className={`relative z-10 flex min-w-0 items-center justify-center gap-1.5 px-2 py-1 text-[13px] ${
+            className={`relative z-10 flex min-w-0 items-center justify-center gap-1.5 px-2 py-1 text-sm ${
               active ? "text-strong" : "text-muted hover:text-text"
             }`}
           >

@@ -14,7 +14,7 @@ const BANNED: [string, RegExp][] = [
   ["uppercase text", /(?<![\w-])uppercase(?![\w-])/],
   ["a raw palette colour", new RegExp(`(?<![\\w])(${PALETTE})-(50|[1-9]00|950)\\b`)],
   ["a magic or robot icon", /import\s*(type\s*)?\{[^}]*\b(Sparkles?|Wand\w*|Bot)\b[^}]*\}\s*from/],
-  ["an emoji-style bulb, sparkle or robot codicon", /<(Codicon|IconButton)[^>]*"(lightbulb[\w-]*|sparkle[\w-]*|robot|wand)"/],
+  ["an emoji-style bulb, sparkle or robot codicon", /<(Glyph|IconButton)[^>]*"(lightbulb[\w-]*|sparkle[\w-]*|robot|wand)"/],
 ];
 
 describe("the look", () => {

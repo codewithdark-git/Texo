@@ -60,7 +60,7 @@ export function Tooltip({ content, shortcut, side = "bottom", disabled = false, 
         <span
           id={id}
           role="tooltip"
-          className={`texo-fade-in pointer-events-none absolute z-50 flex items-center gap-1.5 rounded-[3px] border border-border-strong bg-surface px-2 py-1 text-xs whitespace-nowrap text-text shadow-[var(--shadow-pop)] ${SIDES[side]}`}
+          className={`texo-fade-in pointer-events-none absolute z-50 flex items-center gap-1.5 rounded-sm border border-border-strong bg-raised px-2 py-1 text-xs whitespace-nowrap text-text shadow-[var(--shadow-pop)] ${SIDES[side]}`}
         >
           {content}
           {shortcut && <Kbd>{shortcut}</Kbd>}
