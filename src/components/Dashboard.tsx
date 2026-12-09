@@ -7,7 +7,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
-  Codicon,
+  Glyph,
   Copy,
   FileDown,
   FolderOpen,
@@ -29,7 +29,7 @@ import { ContextMenu, Menu } from "./Menu";
 import { fileManagerName, toast, trashName, useUi } from "../ui";
 import { IconButton, noteClass } from "../workspace/views/ViewHeader";
 import { AppMenu } from "./AppMenu";
-import { EngineState, Sidebar, type StartAction } from "./Sidebar";
+import { EngineState, Sidebar, Wordmark, type StartAction } from "./Sidebar";
 
 type DialogState =
   | { kind: "import"; file: string | null }
@@ -221,19 +221,19 @@ export function Dashboard() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-[35px] shrink-0 items-center gap-2 border-b border-border bg-surface px-2">
-        <div className="flex flex-1 items-center">
-          <span className="px-1.5 font-[Cambria,Georgia,serif] text-sm font-semibold text-strong">Texo</span>
+      <header className="flex h-[46px] shrink-0 items-center gap-2 bg-top px-4 text-top-ink">
+        <div className="flex flex-1 items-center text-[21px] leading-7">
+          <Wordmark />
         </div>
-        <div className="relative w-[min(460px,40vw)]">
-          <Search size={14} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted" />
+        <div className="relative w-[min(440px,40vw)]">
+          <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-top-dim" />
           <input
             ref={search}
             value={app.query}
             onChange={(e) => app.setQuery(e.target.value)}
             placeholder="Search projects (Ctrl+F)"
             aria-label="Search projects"
-            className="h-6 w-full rounded-[5px] border border-border-strong bg-surface pr-2 pl-7 text-[13px]"
+            className="h-[30px] w-full rounded-lg bg-top-field pr-2 pl-8 text-sm text-top-ink placeholder:text-top-dim hover:bg-top-hover"
           />
         </div>
         <div className="flex flex-1 justify-end">
@@ -244,22 +244,12 @@ export function Dashboard() {
       <div className="flex min-h-0 flex-1">
         <Sidebar start={start} />
 
-        <main className="relative flex min-w-0 flex-1 flex-col bg-bg">
+        <main className="texo-sheet relative mr-[var(--gap)] flex min-w-0 flex-1 flex-col overflow-hidden">
           {dragging && (
             <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border border-accent bg-bg/90">
               Drop a project folder to open it, or a .zip to import it
             </div>
           )}
-          <div className="flex h-[35px] shrink-0 items-center gap-0.5 pr-2 pl-5">
-            <h1 className="min-w-0 flex-1 truncate text-[13px] text-strong">Projects</h1>
-            {app.projects.length > 0 && (
-              <>
-                <IconButton label="List" icon="list-unordered" pressed={app.viewMode === "list"} onClick={() => app.setViewMode("list")} />
-                <IconButton label="First pages" icon="layout" pressed={app.viewMode === "grid"} onClick={() => app.setViewMode("grid")} />
-              </>
-            )}
-          </div>
-
           {app.notice && (
             <Message role="status" icon={<Info size={14} className="text-info" />} onDismiss={app.dismissNotice}>
               {app.notice}
@@ -271,7 +261,7 @@ export function Dashboard() {
             </Message>
           )}
 
-          <section className="min-h-0 flex-1 overflow-auto pb-5">
+          <section className="@container min-h-0 flex-1 overflow-auto px-10 pt-8 pb-10 @max-2xl:px-5 @max-2xl:pt-5">
             {app.loading ? (
               <p className={noteClass}>Loading projects…</p>
             ) : app.projects.length === 0 ? (
@@ -280,18 +270,28 @@ export function Dashboard() {
                 onOpen={() => void openFolder()}
                 onImport={() => setDialog({ kind: "import", file: null })}
               />
-            ) : visible.length === 0 ? (
-              <p className={noteClass}>No projects match “{app.query}”.</p>
-            ) : app.viewMode === "list" ? (
-              <ProjectTable projects={visible} actionsFor={actionsFor} onContext={onContext} />
             ) : (
-              <ProjectGrid projects={visible} actionsFor={actionsFor} onContext={onContext} />
+              <>
+                {!app.query.trim() && <PickUp projects={app.projects} />}
+                <div className="flex h-9 items-center gap-0.5">
+                  <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-strong">{app.query.trim() ? `Projects matching “${app.query.trim()}”` : "All projects"}</h2>
+                  <IconButton label="List" icon="list-unordered" pressed={app.viewMode === "list"} onClick={() => app.setViewMode("list")} />
+                  <IconButton label="First pages" icon="layout" pressed={app.viewMode === "grid"} onClick={() => app.setViewMode("grid")} />
+                </div>
+                {visible.length === 0 ? (
+                  <p className="py-1.5 text-sm text-muted">No projects match “{app.query}”.</p>
+                ) : app.viewMode === "list" ? (
+                  <ProjectTable projects={visible} actionsFor={actionsFor} onContext={onContext} />
+                ) : (
+                  <ProjectGrid projects={visible} actionsFor={actionsFor} onContext={onContext} />
+                )}
+              </>
             )}
           </section>
         </main>
       </div>
 
-      <footer className="flex h-[22px] shrink-0 items-center gap-1 overflow-hidden border-t border-border bg-surface px-3 text-xs whitespace-nowrap text-muted">
+      <footer className="flex h-7 shrink-0 items-center gap-1 overflow-hidden px-4 text-xs whitespace-nowrap text-muted">
         <EngineState />
         <span className="flex-1" />
         <span>{app.projects.length === 1 ? "1 project" : `${app.projects.length} projects`}</span>
@@ -348,6 +348,60 @@ function Message({ role, icon, onDismiss, children }: { role: "status" | "alert"
   );
 }
 
+/** A project's first page, as compiled last, on a sheet of paper. */
+function FirstPage({ project, className = "" }: { project: ProjectSummary; className?: string }) {
+  return (
+    <span
+      className={`flex items-start justify-center overflow-hidden rounded-[3px] shadow-[0_1px_2px_#0003,0_8px_22px_#00000029] transition-[transform,box-shadow] duration-[var(--dur-3)] ease-standard group-hover:-translate-y-1 group-hover:shadow-[0_2px_4px_#0003,0_16px_32px_#0000003d] ${project.thumbnail ? "bg-white" : "items-center border border-border-strong bg-raised"} ${className}`}
+    >
+      {project.thumbnail ? (
+        <img src={project.thumbnail} alt="" className="size-full object-cover object-top" />
+      ) : (
+        // Until the project's first successful compile.
+        <span className="flex flex-col items-center gap-1.5 self-center text-xs text-muted">
+          <Glyph name={isMissing(project) ? "warning" : "file-text"} size={22} className={isMissing(project) ? "text-warning" : ""} />
+          {isMissing(project) ? "Not found" : "Not compiled yet"}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The last paper you worked on, and the two before it. */
+function PickUp({ projects }: { projects: ProjectSummary[] }) {
+  const open = useApp((s) => s.open);
+  const [last, ...others] = sortProjects(projects, "lastEdited", "desc").filter((p) => !isMissing(p)).slice(0, 3);
+  if (!last) return null;
+  return (
+    <section aria-labelledby="pick-up" className="texo-slide-in-up mb-9">
+      <h1 id="pick-up" className="mb-5 text-3xl font-semibold text-strong">
+        Pick up where you left off
+      </h1>
+      <div className="flex flex-wrap items-end gap-x-9 gap-y-6">
+        <div className="group flex min-w-0 items-end gap-6">
+          <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => void open(last)} className="shrink-0">
+            <FirstPage project={last} className="h-[228px] w-[176px]" />
+          </button>
+          <div className="min-w-0 max-w-[260px] pb-1">
+            <p className="text-xl font-semibold break-words text-strong">{last.name}</p>
+            <p className="mt-1 text-sm text-muted">Edited {formatRelative(last.lastEdited)}</p>
+            <Button variant="primary" className="mt-4" onClick={() => void open(last)}>
+              Continue writing
+            </Button>
+          </div>
+        </div>
+        {others.map((p) => (
+          <button key={p.id + p.path} type="button" onClick={() => void open(p)} title={p.path} className="group w-[112px] text-left @max-3xl:hidden">
+            <FirstPage project={p} className="h-[145px] w-[112px]" />
+            <span className="mt-2.5 block truncate text-sm text-strong">{p.name}</span>
+            <span className="block truncate text-xs text-muted">{formatRelative(p.lastEdited)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 type Actions = (p: ProjectSummary) => Parameters<typeof Menu>[0]["items"];
 
 function RowMenu({ project, actionsFor }: { project: ProjectSummary; actionsFor: Actions }) {
@@ -369,7 +423,7 @@ function SortHeader({ label, sortKey, className = "" }: { label: string; sortKey
       <button
         type="button"
         onClick={() => setSort(sortKey)}
-        className={`inline-flex h-[22px] items-center gap-1 hover:text-text ${active === sortKey ? "text-text" : ""}`}
+        className={`inline-flex h-7 items-center gap-1 hover:text-text ${active === sortKey ? "text-text" : ""}`}
       >
         {label}
         {active === sortKey && <Arrow size={12} />}
@@ -400,11 +454,11 @@ function ProjectTable({
   // What gives way first on a narrow window: the file count and the date made, then the folder.
   const extra = "@max-2xl:hidden";
   return (
-    <div className="@container">
-      <table className="w-full table-fixed border-collapse text-[13px]">
-        <thead className="sticky top-0 z-10 bg-bg text-left text-muted">
+    <div>
+      <table className="w-full table-fixed border-collapse text-sm">
+        <thead className="text-left text-muted">
           <tr>
-            <SortHeader label="Name" sortKey="name" className="pl-5" />
+            <SortHeader label="Name" sortKey="name" className="pl-2" />
             <th className="font-normal @max-md:hidden">Folder</th>
             <th className={`w-16 font-normal ${extra}`}>Files</th>
             <SortHeader label="Last edited" sortKey="lastEdited" className="w-28" />
@@ -422,11 +476,11 @@ function ProjectTable({
                 // The whole row opens it; the name is the button, for the keyboard.
                 onClick={() => open(p)}
                 onContextMenu={(e) => onContext(e, p)}
-                className="h-[22px] cursor-pointer hover:bg-surface-2"
+                className="group h-9 cursor-pointer [&>td]:border-t [&>td]:border-border [&>td]:hover:bg-surface-2 [&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md"
               >
-                <td className="pr-4 pl-5">
-                  <button type="button" title={p.path} className={`flex h-[22px] w-full min-w-0 items-center gap-1.5 text-left ${missing ? "text-muted" : "text-text"}`}>
-                    <Codicon name={missing ? "warning" : "folder"} className={missing ? "text-warning" : "text-muted"} />
+                <td className="pr-4 pl-2">
+                  <button type="button" title={p.path} className={`flex h-7 w-full min-w-0 items-center gap-1.5 text-left ${missing ? "text-muted" : "text-text"}`}>
+                    <Glyph name={missing ? "warning" : "folder"} className={missing ? "text-warning" : "text-muted"} />
                     <span className="truncate">{p.name}</span>
                   </button>
                 </td>
@@ -462,24 +516,16 @@ function ProjectGrid({
 }) {
   const open = useApp((s) => s.open);
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-4 gap-y-3 px-5 pt-1">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-7 gap-y-7 pt-3">
       {projects.map((p) => (
-        <li key={p.id + p.path} onContextMenu={(e) => onContext(e, p)} className="min-w-0">
+        <li key={p.id + p.path} onContextMenu={(e) => onContext(e, p)} className="group min-w-0">
           <button
             type="button"
             onClick={() => open(p)}
             aria-label={`Open ${p.name}`}
-            className="flex aspect-[1/1.3] w-full items-center justify-center overflow-hidden rounded-sm border border-border-strong bg-surface hover:border-muted"
+            className="block w-full"
           >
-            {p.thumbnail ? (
-              <img src={p.thumbnail} alt="" className="size-full bg-white object-cover object-top" />
-            ) : (
-              // Until the project's first successful compile.
-              <span className="flex flex-col items-center gap-1.5 text-xs text-muted">
-                <Codicon name={isMissing(p) ? "warning" : "file-text"} size={20} className={isMissing(p) ? "text-warning" : ""} />
-                {isMissing(p) ? "Not found" : "Not compiled yet"}
-              </span>
-            )}
+            <FirstPage project={p} className="aspect-[1/1.3] w-full" />
           </button>
           <div className="mt-1 flex items-start">
             <div className="min-w-0 flex-1">
@@ -499,10 +545,10 @@ function ExportDialog({ project, onClose }: { project: ProjectSummary; onClose: 
   const [includePdf, setIncludePdf] = useState(false);
   return (
     <Modal title="Export as .zip" onClose={onClose}>
-      <p className="text-[13px] leading-[1.45]">
+      <p className="text-sm leading-[1.45]">
         The .zip holds the sources of <strong className="font-semibold text-strong">{project.name}</strong>, without build files.
       </p>
-      <label className="mt-3 flex items-center gap-2 text-[13px]">
+      <label className="mt-3 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={includePdf} onChange={(e) => setIncludePdf(e.target.checked)} />
         Include the compiled PDF ({project.outputPdf})
       </label>
@@ -535,9 +581,10 @@ function EmptyState({
 }) {
   const link = "text-accent hover:underline";
   return (
-    <div className="max-w-3xl px-5 pt-1">
+    <div className="texo-slide-in-up max-w-3xl">
+      <h1 className="mb-3 text-3xl font-semibold text-strong">Start your first paper</h1>
       <p>
-        No projects yet. Start from a template below,{" "}
+        Start from a template below,{" "}
         <button type="button" onClick={onOpen} className={link}>
           open a folder
         </button>{" "}
@@ -549,11 +596,11 @@ function EmptyState({
       </p>
       {CATEGORIES.map((category) => (
         <section key={category} className="mt-3">
-          <h2 className="flex h-[22px] items-center font-semibold text-strong">{category}</h2>
+          <h2 className="flex h-7 items-center font-semibold text-strong">{category}</h2>
           <ul>
             {TEMPLATES.filter((t) => t.category === category).map((t) => (
               <li key={t.id}>
-                <button type="button" onClick={() => onPick(t.id)} className="-mx-2 flex min-h-[22px] w-[calc(100%+1rem)] gap-3 px-2 py-0.5 text-left hover:bg-surface-2">
+                <button type="button" onClick={() => onPick(t.id)} className="-mx-2 flex min-h-7 w-[calc(100%+1rem)] gap-3 px-2 py-0.5 text-left hover:bg-surface-2">
                   <span className="w-36 shrink-0 text-accent">{t.title}</span>
                   <span className="min-w-0 text-muted">{t.description}</span>
                 </button>

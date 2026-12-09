@@ -1,5 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Codicon, Loader2, type CodiconName } from "./icons";
+import { Glyph, Loader2, type GlyphName } from "./icons";
 import { useApp } from "../store";
 import { rowClass, SectionHeader } from "../workspace/views/ViewHeader";
 import { SupportButton } from "./SupportDialog";
@@ -8,6 +8,15 @@ import { SupportButton } from "./SupportDialog";
 export async function changeProjectsRoot() {
   const picked = await openDialog({ directory: true, multiple: false, title: "Choose where new projects are saved" });
   if (typeof picked === "string") await useApp.getState().setProjectsRoot(picked);
+}
+
+/** The name, set in LaTeX's own letters. */
+export function Wordmark() {
+  return (
+    <span aria-label="Texo" role="img" className="texo-wordmark">
+      T<i>e</i>xo
+    </span>
+  );
 }
 
 export function Logo({ size = 28 }: { size?: number }) {
@@ -39,9 +48,9 @@ export function EngineState() {
       {setup.running ? (
         <Loader2 size={14} className="animate-spin" />
       ) : setup.error || !compiler ? (
-        <Codicon name="warning" size={14} className="text-warning" />
+        <Glyph name="warning" size={14} className="text-warning" />
       ) : (
-        <Codicon name="check" size={14} />
+        <Glyph name="check" size={14} />
       )}
       {setup.running ? "Setting up LaTeX" : setup.error ? "LaTeX isn't set up" : name}
     </span>
@@ -80,7 +89,7 @@ function EngineSetup() {
 /** A way to begin, listed under Start. */
 export interface StartAction {
   label: string;
-  icon: CodiconName;
+  icon: GlyphName;
   keys?: string;
   hint?: string;
   onSelect: () => void;
@@ -90,14 +99,14 @@ export interface StartAction {
 export function Sidebar({ start }: { start: StartAction[] }) {
   const root = useApp((s) => s.settings?.projectsRoot);
   return (
-    <aside aria-label="Start" className="flex w-[272px] shrink-0 flex-col border-r border-border bg-surface">
+    <aside aria-label="Start" className="flex w-[264px] shrink-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <h2 className="flex h-[35px] items-center px-5 text-[13px]">Start</h2>
-        <ul>
+        <h2 className="flex h-11 items-center px-4 text-base font-semibold text-strong">Start</h2>
+        <ul className="px-1.5">
           {start.map(({ label, icon, keys, hint, onSelect }) => (
             <li key={label}>
-              <button type="button" onClick={onSelect} title={hint} className={`${rowClass} gap-1.5 pr-3 pl-5`}>
-                <Codicon name={icon} className="text-muted" />
+              <button type="button" onClick={onSelect} title={hint} className={`${rowClass} h-8! gap-2.5 px-2.5`}>
+                <Glyph name={icon} className="text-muted" />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {keys && <span className="shrink-0 text-xs text-muted">{keys}</span>}
               </button>
@@ -105,8 +114,8 @@ export function Sidebar({ start }: { start: StartAction[] }) {
           ))}
         </ul>
         <section className="mt-2.5">
-          <SectionHeader title="Projects folder" open className="border-t border-border" />
-          <div className="flex items-baseline gap-2 pr-3 pl-5 leading-[22px]">
+          <SectionHeader title="Projects folder" open />
+          <div className="flex items-baseline gap-2 px-4 leading-7">
             <span className="min-w-0 flex-1 truncate text-muted" title={root}>
               {root ?? "…"}
             </span>
@@ -117,7 +126,7 @@ export function Sidebar({ start }: { start: StartAction[] }) {
         </section>
         <EngineSetup />
       </div>
-      <div className="border-t border-border px-5 py-2.5">
+      <div className="px-4 py-3">
         <SupportButton />
       </div>
     </aside>

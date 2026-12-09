@@ -53,7 +53,7 @@ export function AppMenu({ align = "right" }: { align?: "left" | "right" }) {
           aria-label="Settings and help"
           title="Settings and help"
           onClick={toggle}
-          className={`grid h-[22px] w-7 place-items-center rounded-[4px] hover:bg-surface-2 hover:text-text ${open ? "bg-surface-2 text-text" : "text-muted"}`}
+          className={`grid h-7 w-7 place-items-center rounded-md hover:bg-surface-2 hover:text-text ${open ? "bg-surface-2 text-text" : "text-muted"}`}
         >
           <Settings2 size={16} />
         </button>
