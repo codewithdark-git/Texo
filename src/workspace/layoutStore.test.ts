@@ -139,48 +139,48 @@ describe("fitColumns", () => {
   const total = (c: Columns) => c.activity + c.sidebar + c.editor + c.pdf + c.chat;
 
   it("gives everything its own width at 1920", () => {
-    expect(fit(1920, all)).toEqual({ activity: 48, sidebar: 272, editor: 704, pdf: 576, chat: 320 });
-    expect(fit(1920)).toEqual({ activity: 48, sidebar: 272, editor: 880, pdf: 720, chat: 0 });
+    expect(fit(1920, all)).toEqual({ activity: 52, sidebar: 272, editor: 702, pdf: 574, chat: 320 });
+    expect(fit(1920)).toEqual({ activity: 52, sidebar: 272, editor: 878, pdf: 718, chat: 0 });
   });
 
   it("shows everything at 1200, with the chat narrowed first and then the side bar", () => {
-    expect(fit(1200)).toEqual({ activity: 48, sidebar: 272, editor: 484, pdf: 396, chat: 0 });
-    expect(fit(1200, all)).toEqual({ activity: 48, sidebar: 272, editor: 320, pdf: 280, chat: 280 });
-    expect(fit(1200, { ...all, sidebar: 400, chatWidth: 500 })).toEqual({ activity: 48, sidebar: 292, editor: 320, pdf: 280, chat: 260 });
+    expect(fit(1200)).toEqual({ activity: 52, sidebar: 272, editor: 482, pdf: 394, chat: 0 });
+    expect(fit(1200, all)).toEqual({ activity: 52, sidebar: 272, editor: 320, pdf: 280, chat: 276 });
+    expect(fit(1200, { ...all, sidebar: 400, chatWidth: 500 })).toEqual({ activity: 52, sidebar: 288, editor: 320, pdf: 280, chat: 260 });
   });
 
   it("drops only the chat at 860, the smallest window", () => {
-    expect(fit(860, all)).toEqual({ activity: 48, sidebar: 212, editor: 320, pdf: 280, chat: 0 });
+    expect(fit(860, all)).toEqual({ activity: 52, sidebar: 208, editor: 320, pdf: 280, chat: 0 });
     expect(fit(860)).toEqual(fit(860, all));
   });
 
   it("keeps the chat at 860 when something else is closed", () => {
-    expect(fit(860, { ...all, layout: "code" })).toEqual({ activity: 48, sidebar: 232, editor: 320, pdf: 0, chat: 260 });
-    expect(fit(860, { ...all, layout: "pdf" })).toEqual({ activity: 48, sidebar: 272, editor: 0, pdf: 280, chat: 260 });
-    expect(fit(860, { ...all, layout: "code", collapsed: true })).toEqual({ activity: 48, sidebar: 0, editor: 492, pdf: 0, chat: 320 });
+    expect(fit(860, { ...all, layout: "code" })).toEqual({ activity: 52, sidebar: 228, editor: 320, pdf: 0, chat: 260 });
+    expect(fit(860, { ...all, layout: "pdf" })).toEqual({ activity: 52, sidebar: 268, editor: 0, pdf: 280, chat: 260 });
+    expect(fit(860, { ...all, layout: "code", collapsed: true })).toEqual({ activity: 52, sidebar: 0, editor: 488, pdf: 0, chat: 320 });
   });
 
   it("gives way in order as the window narrows: chat, side bar, PDF", () => {
     const shown = (w: number) => (["chat", "sidebar", "pdf", "editor", "activity"] as const).filter((k) => fit(w, all)[k] > 0);
-    expect(shown(1108)).toEqual(["chat", "sidebar", "pdf", "editor", "activity"]);
-    expect(shown(1107)).toEqual(["sidebar", "pdf", "editor", "activity"]);
-    expect(shown(848)).toEqual(["sidebar", "pdf", "editor", "activity"]);
-    expect(shown(847)).toEqual(["pdf", "editor", "activity"]);
-    expect(shown(648)).toEqual(["pdf", "editor", "activity"]);
-    expect(shown(647)).toEqual(["editor", "activity"]);
+    expect(shown(1112)).toEqual(["chat", "sidebar", "pdf", "editor", "activity"]);
+    expect(shown(1111)).toEqual(["sidebar", "pdf", "editor", "activity"]);
+    expect(shown(852)).toEqual(["sidebar", "pdf", "editor", "activity"]);
+    expect(shown(851)).toEqual(["pdf", "editor", "activity"]);
+    expect(shown(652)).toEqual(["pdf", "editor", "activity"]);
+    expect(shown(651)).toEqual(["editor", "activity"]);
   });
 
   it("keeps the part that was asked for and lets the others go", () => {
-    // 48 + 320 + 280 + 260 is more than 860, so the PDF goes as well as the side bar.
-    expect(fit(860, { ...all, asked: "chat" })).toEqual({ activity: 48, sidebar: 0, editor: 492, pdf: 0, chat: 320 });
-    expect(fit(1000, { ...all, asked: "chat" })).toEqual({ activity: 48, sidebar: 0, editor: 348, pdf: 284, chat: 320 });
-    expect(fit(800, { ...all, asked: "sidebar" })).toEqual({ activity: 48, sidebar: 272, editor: 480, pdf: 0, chat: 0 });
+    // 52 + 320 + 280 + 260 is more than 860, so the PDF goes as well as the side bar.
+    expect(fit(860, { ...all, asked: "chat" })).toEqual({ activity: 52, sidebar: 0, editor: 488, pdf: 0, chat: 320 });
+    expect(fit(1000, { ...all, asked: "chat" })).toEqual({ activity: 52, sidebar: 0, editor: 345, pdf: 283, chat: 320 });
+    expect(fit(800, { ...all, asked: "sidebar" })).toEqual({ activity: 52, sidebar: 272, editor: 476, pdf: 0, chat: 0 });
   });
 
   it("never lets the document or the activity bar go", () => {
     for (const asked of [null, "chat", "sidebar"] as const) {
-      expect(fit(300, { ...all, asked })).toEqual({ activity: 48, sidebar: 0, editor: 252, pdf: 0, chat: 0 });
-      expect(fit(300, { ...all, asked, layout: "pdf" })).toEqual({ activity: 48, sidebar: 0, editor: 0, pdf: 252, chat: 0 });
+      expect(fit(300, { ...all, asked })).toEqual({ activity: 52, sidebar: 0, editor: 248, pdf: 0, chat: 0 });
+      expect(fit(300, { ...all, asked, layout: "pdf" })).toEqual({ activity: 52, sidebar: 0, editor: 0, pdf: 248, chat: 0 });
     }
   });
 
@@ -192,7 +192,7 @@ describe("fitColumns", () => {
             for (const asked of [null, "chat", "sidebar"] as const) {
               const c = fit(width, { layout, sidebar, split, asked, chatOpen: true, chatWidth: 640 });
               expect(total(c)).toBe(width);
-              expect(c.activity).toBe(48);
+              expect(c.activity).toBe(52);
               expect(c.sidebar === 0 || c.sidebar >= SIDEBAR_MIN).toBe(true);
               expect(c.chat === 0 || c.chat >= CHAT_MIN).toBe(true);
               expect(c.editor === 0 || c.editor >= EDITOR_MIN).toBe(true);
@@ -215,7 +215,7 @@ describe("fitColumns", () => {
 describe("fitPanel", () => {
   it("leaves some of the editor above the panel in a low window", () => {
     expect(fitPanel(540, 172)).toBe(172);
-    expect(fitPanel(540, 600)).toBe(363);
+    expect(fitPanel(540, 600)).toBe(346);
     expect(fitPanel(1080, 600)).toBe(600);
     expect(fitPanel(200, 600)).toBe(100);
   });

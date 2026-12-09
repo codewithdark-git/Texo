@@ -71,6 +71,7 @@ import { DEFAULT_LAYOUT, useLayout, VISIBLE_VIEWS } from "./layoutStore";
 import { MenuBar, menuBeside, menuForLetter, menuLines, MenuList } from "./MenuBar";
 import { PaletteRow } from "./Palette";
 import { usePalette } from "./paletteStore";
+import { Fold } from "./Fold";
 import { Splitter, splitterKey } from "./Splitter";
 import { languageText, StatusBar, tasksText } from "./StatusBar";
 import { TabBar } from "./TabBar";
@@ -147,19 +148,24 @@ describe("the workspace", () => {
 
   it("keeps the editor mounted whatever is in front of it", () => {
     expect(src).toMatch(/<div className=\{aiTab \? "hidden" : "contents"\}>\s*<ErrorBoundary part="The editor">\s*<Breadcrumbs \/>\s*<EditorPane \/>/);
-    expect(src).toMatch(/<main [^\n]*columns\.editor > 0 \? "[^"]*" : "hidden"\}>/);
+    expect(src).toMatch(/<main [^\n]*columns\.editor > 0 \? `[^`]*` : "hidden"\}>/);
     expect(src.match(/<EditorPane \/>/g)).toHaveLength(1);
     // Nothing between the column and the editor is there only sometimes, nor is the column.
     const at = src.indexOf("<EditorPane />");
     const column = src.lastIndexOf("<main", at);
-    expect(src.slice(column, at)).not.toMatch(/&& |\? \(/);
-    expect(src.slice(0, column).trimEnd()).toMatch(/<div className="relative flex min-h-0 flex-1">$/);
+    expect(src.slice(src.indexOf(">\n", column), at)).not.toMatch(/&& |\? \(/);
+    expect(src.slice(0, column).trimEnd()).toMatch(/<div className="relative flex min-h-0 flex-1 overflow-hidden">$/);
   });
 
   it("hides views, the panel and the chat instead of closing them, so they come back as they were", () => {
-    expect(src).toMatch(/className=\{view === layout\.view \? "h-full" : "hidden"\}/);
-    expect(src).toMatch(/layout\.panelOpen \? "relative shrink-0" : "hidden"/);
-    expect(src).toMatch(/columns\.chat > 0 \? "[^"]*" : "hidden"/);
+    expect(src).toMatch(/className=\{view === layout\.view \? "texo-fade-in h-full" : "hidden"\}/);
+    for (const [axis, size, part] of [["width", "columns\\.sidebar", "\\{\\[\\.\\.\\.visited"], ["height", "layout\\.panelOpen \\? height : 0", "<Splitter"], ["width", "columns\\.chat", "<ErrorBoundary"]])
+      expect(src, part).toMatch(new RegExp(`<Fold axis="${axis}" size=\\{${size}\\}>\\s*${part}`));
+    // Closed, a part keeps its content and is out of reach of the keyboard.
+    const closed = html(createElement(Fold, { axis: "width", size: 0, children: "kept" }));
+    expect(closed).toContain("kept");
+    expect(closed).toMatch(/^<div inert="" data-closed="true"/);
+    expect(html(createElement(Fold, { axis: "width", size: 200, children: "kept" }))).not.toMatch(/inert|data-closed/);
     for (const v of VISIBLE_VIEWS) expect(src, v).toMatch(new RegExp(`\\b${v}: <\\w+View\\b`));
   });
 
@@ -219,7 +225,7 @@ describe("the tab strip", () => {
     const out = html(createElement(TabBar));
     expect(out.match(/role="tab"/g)).toHaveLength(2);
     expect(out.match(/tabindex="0"/gi)).toHaveLength(1);
-    expect(out).toMatch(/aria-selected="true" tabindex="0"/i);
+    expect(out).toMatch(/aria-selected="true" data-selected="true" tabindex="0"/i);
   });
 });
 

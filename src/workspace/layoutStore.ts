@@ -21,9 +21,9 @@ export const LAYOUT_V2_KEY = "texo.layout.v2";
 /** Where 1.2 and 1.3 kept the layout. Read only. */
 export const LAYOUT_KEY = "texo.layout";
 
-export const ACTIVITY_BAR_WIDTH = 48;
-export const TITLE_BAR_HEIGHT = 35;
-export const STATUS_BAR_HEIGHT = 22;
+export const ACTIVITY_BAR_WIDTH = 52;
+export const TITLE_BAR_HEIGHT = 46;
+export const STATUS_BAR_HEIGHT = 28;
 
 export const SIDEBAR_MIN = 200;
 export const SIDEBAR_MAX = 520;

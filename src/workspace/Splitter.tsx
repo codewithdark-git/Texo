@@ -2,6 +2,7 @@
 // it takes no room: 1 px of border to look at, 5 px to grab. Arrow keys move
 // it too, and a double click puts the size back.
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { holdSliding } from "./Fold";
 
 const STEP = 20;
 
@@ -52,11 +53,13 @@ export function Splitter({ label, orientation, value, min, max, after = false, o
     if (size === d.size) return;
     d.size = size;
     d.moved = true;
+    holdSliding(true);
     onResize(size, false);
   };
   const onPointerEnd = () => {
     const d = drag.current;
     drag.current = null;
+    holdSliding(false);
     if (d?.moved) onResize(d.size, true);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -84,8 +87,8 @@ export function Splitter({ label, orientation, value, min, max, after = false, o
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
       style={style}
-      className={`absolute z-20 touch-none transition-colors delay-100 duration-[var(--dur-2)] hover:bg-accent focus-visible:bg-accent active:bg-accent ${
-        vertical ? "inset-y-0 -ml-[3px] w-[5px] cursor-col-resize" : "inset-x-0 -mt-[2px] h-[5px] cursor-row-resize"
+      className={`absolute z-20 touch-none transition-colors delay-100 duration-[var(--dur-2)] rounded-full hover:bg-accent focus-visible:bg-accent active:bg-accent ${
+        vertical ? "inset-y-0 -ml-[2px] w-1 cursor-col-resize" : "inset-x-0 -mt-[2px] h-1 cursor-row-resize"
       }`}
     />
   );

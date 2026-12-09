@@ -5,7 +5,7 @@ import { openWantedTask } from "../ai/panel/openTask";
 import { mayClose, saveWith } from "../closing/closeGuard";
 import { PromptDialog } from "../components/Dialog";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import { Codicon } from "../components/icons";
+import { Glyph } from "../components/icons";
 import { SHOW_PDF_EVENT, type ProjectSummary } from "../lib/api";
 import { useApp } from "../store";
 import { toast } from "../ui";
@@ -51,6 +51,7 @@ import {
 import { Palette } from "./Palette";
 import { usePalette } from "./paletteStore";
 import { showReplace } from "./searchState";
+import { Fold, holdSliding } from "./Fold";
 import { Splitter } from "./Splitter";
 import { StatusBar } from "./StatusBar";
 import { useWorkspace } from "./store";
@@ -75,8 +76,14 @@ saveWith({ save: (patience, scope) => useWorkspace.getState().saveBeforeClose(pa
 function useWindowSize(): { width: number; height: number } {
   const [width, height] = useSyncExternalStore(
     (changed) => {
-      window.addEventListener("resize", changed);
-      return () => window.removeEventListener("resize", changed);
+      const resized = () => {
+        // The parts keep up with the window's edge instead of sliding after it.
+        holdSliding(true);
+        changed();
+        holdSliding(false);
+      };
+      window.addEventListener("resize", resized);
+      return () => window.removeEventListener("resize", resized);
     },
     () => `${window.innerWidth} ${window.innerHeight}`,
   )
@@ -314,8 +321,8 @@ export function Workspace({ project }: { project: ProjectSummary }) {
       </ErrorBoundary>
 
       {ws.error && (
-        <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-border bg-surface py-1 pr-2 pl-3 text-[13px]">
-          <Codicon name="error" className="text-danger" />
+        <div role="alert" className="texo-slide-in-up mx-[var(--gap)] mb-[var(--gap)] flex shrink-0 items-center gap-2 rounded-lg bg-raised py-1.5 pr-2 pl-3 text-sm">
+          <Glyph name="error" className="text-danger" />
           <span className="flex-1">{ws.error}</span>
           <IconButton label="Dismiss" icon="close" onClick={() => ws.setError(null)} />
         </div>
@@ -326,17 +333,18 @@ export function Workspace({ project }: { project: ProjectSummary }) {
           <ActivityBar shown={columns.sidebar > 0 ? layout.view : null} onView={layout.clickView} tasks={tasks.running + tasks.needsYou + tasks.unseen} />
         </ErrorBoundary>
 
-        <div style={{ width: columns.sidebar }} className={columns.sidebar > 0 ? "min-h-0 shrink-0 border-r border-border bg-surface" : "hidden"}>
+        <Fold axis="width" size={columns.sidebar}>
           {[...visited.current].map((view) => (
-            <div key={view} data-view={view} className={view === layout.view ? "h-full" : "hidden"}>
+            <div key={view} data-view={view} className={view === layout.view ? "texo-fade-in h-full" : "hidden"}>
               <ErrorBoundary part={VIEW_TITLES[view]}>{views[view]}</ErrorBoundary>
             </div>
           ))}
-        </div>
+        </Fold>
 
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <div className="relative flex min-h-0 flex-1">
-            <main aria-label="Editor" style={{ width: columns.editor }} className={columns.editor > 0 ? "flex min-h-0 min-w-0 flex-col" : "hidden"}>
+        <div className={`relative flex min-w-0 flex-1 flex-col ${columns.chat > 0 ? "" : "pr-[var(--gap)]"}`}>
+          <div className="relative flex min-h-0 flex-1 overflow-hidden">
+            <main aria-label="Editor" style={{ width: columns.editor }} className={columns.editor > 0 ? `texo-part flex min-h-0 min-w-0 shrink-0 flex-col ${columns.pdf > 0 ? "pr-[var(--gap)]" : ""}` : "hidden"}>
+              <div className="texo-sheet relative flex min-h-0 flex-1 flex-col overflow-hidden">
               <ErrorBoundary part="The tab bar" as="bar">
                 <TabBar />
               </ErrorBoundary>
@@ -352,9 +360,10 @@ export function Workspace({ project }: { project: ProjectSummary }) {
                   <AiTabView project={project.path} tab={aiTab} />
                 </ErrorBoundary>
               )}
+              </div>
             </main>
             {columns.pdf > 0 && (
-              <div style={{ width: columns.pdf }} className={`flex min-h-0 min-w-0 ${columns.editor > 0 ? "border-l border-border" : ""}`}>
+              <div className="texo-sheet texo-fade-in relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
                 <ErrorBoundary part="The PDF">
                   <PdfGroup project={project.path} onClose={columns.editor > 0 ? () => runCommand("view.editorOnly") : undefined} />
                 </ErrorBoundary>
@@ -369,12 +378,12 @@ export function Workspace({ project }: { project: ProjectSummary }) {
                 max={rest - PDF_MIN}
                 onResize={(px, done) => set().setSplit(px / rest, done)}
                 onReset={() => set().setSplit(SPLIT_DEFAULT)}
-                style={{ left: columns.editor }}
+                style={{ left: `calc(${columns.editor}px - var(--gap) / 2)` }}
               />
             )}
           </div>
           {panelBuilt.current && (
-            <div style={{ height }} className={layout.panelOpen ? "relative shrink-0" : "hidden"}>
+            <Fold axis="height" size={layout.panelOpen ? height : 0}>
               <Splitter
                 label="Panel height"
                 orientation="horizontal"
@@ -384,21 +393,23 @@ export function Workspace({ project }: { project: ProjectSummary }) {
                 after
                 onResize={(px, done) => set().setPanelHeight(px, done)}
                 onReset={() => set().setPanelHeight(PANEL_DEFAULT)}
-                style={{ top: 0 }}
+                style={{ top: 2 }}
               />
-              <ErrorBoundary part="The panel">
-                <BottomPanel project={project.path} tab={layout.panelTab} onTab={layout.openPanel} onClose={() => runCommand("view.togglePanel")} />
-              </ErrorBoundary>
-            </div>
+              <div className="h-full pt-[max(var(--gap),1px)]">
+                <ErrorBoundary part="The panel">
+                  <BottomPanel project={project.path} tab={layout.panelTab} onTab={layout.openPanel} onClose={() => runCommand("view.togglePanel")} />
+                </ErrorBoundary>
+              </div>
+            </Fold>
           )}
         </div>
 
         {chatBuilt.current && (
-          <div style={{ width: columns.chat }} className={columns.chat > 0 ? "min-h-0 shrink-0 border-l border-border bg-surface" : "hidden"}>
+          <Fold axis="width" size={columns.chat}>
             <ErrorBoundary part="The chat">
               <ChatSideBar project={project.path} />
             </ErrorBoundary>
-          </div>
+          </Fold>
         )}
 
         {columns.sidebar > 0 && (
