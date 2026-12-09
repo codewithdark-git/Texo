@@ -1,7 +1,7 @@
 // The column of views at the window's left edge. It always shows, whatever is
 // folded or squeezed out, so Support Texo at its foot is always on screen too.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Codicon, type CodiconName } from "../components/icons";
+import { Glyph, type GlyphName } from "../components/icons";
 import { Tooltip } from "../components/ui/Tooltip";
 import { SupportActivityButton } from "../components/SupportDialog";
 import { formatKeys } from "../commands/registry";
@@ -10,7 +10,7 @@ import { useUi } from "../ui";
 import { keysOfView, VIEW_TITLES } from "./commands";
 import { VISIBLE_VIEWS, type View } from "./layoutStore";
 
-const ICONS: Record<View, CodiconName> = {
+const ICONS: Record<View, GlyphName> = {
   explorer: "files",
   search: "search",
   history: "history",
@@ -49,17 +49,25 @@ export function ActivityBar({ shown, onView, tasks }: ActivityBarProps) {
     all[to].focus();
   };
 
+  const at = shown ? VISIBLE_VIEWS.indexOf(shown) : -1;
+
   return (
-    <nav ref={root} aria-label="Views" onKeyDown={onKeyDown} className="flex w-12 shrink-0 flex-col justify-between border-r border-border bg-surface">
-      <div className="flex flex-col">
+    <nav ref={root} aria-label="Views" onKeyDown={onKeyDown} className="flex w-[52px] shrink-0 flex-col justify-between bg-top pb-1">
+      <div className="relative flex flex-col items-center">
+        {/* Slides to the view you pick. */}
+        <span
+          aria-hidden="true"
+          style={{ transform: `translateY(${Math.max(0, at) * 44}px)` }}
+          className={`texo-indicator pointer-events-none absolute top-0.5 left-1.5 size-10 rounded-lg bg-top-hover before:absolute before:top-2.5 before:bottom-2.5 before:-left-1.5 before:w-[3px] before:rounded-r-full before:bg-top-accent ${at < 0 ? "opacity-0" : ""}`}
+        />
         {VISIBLE_VIEWS.map((view) => (
           <ViewButton key={view} view={view} on={shown === view} onClick={() => onView(view)} count={view === "tasks" ? tasks : 0} />
         ))}
       </div>
-      <div className="flex flex-col">
+      <div className="flex flex-col items-center">
         <SupportActivityButton />
         <ActivityButton label="Settings" keys={KEYS["app.settings"]} onClick={() => useUi.getState().openSettings()}>
-          <Codicon name="settings-gear" size={24} />
+          <Glyph name="settings-gear" size={22} />
         </ActivityButton>
       </div>
     </nav>
@@ -69,9 +77,9 @@ export function ActivityBar({ shown, onView, tasks }: ActivityBarProps) {
 function ViewButton({ view, on, onClick, count }: { view: View; on: boolean; onClick: () => void; count: number }) {
   return (
     <ActivityButton label={VIEW_TITLES[view]} name={count > 0 ? `${VIEW_TITLES[view]}, ${count}` : undefined} keys={keysOfView(view)} on={on} onClick={onClick}>
-      <Codicon name={ICONS[view]} size={24} />
+      <Glyph name={ICONS[view]} size={22} filled={on} />
       {count > 0 && (
-        <span aria-hidden="true" className="absolute right-1.5 bottom-2 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] leading-none font-semibold text-accent-ink">
+        <span aria-hidden="true" className="texo-pop absolute top-1 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-top-accent px-1 text-[10px] leading-none font-semibold text-top-accent-ink">
           {count > 99 ? "99+" : count}
         </span>
       )}
@@ -97,7 +105,7 @@ function ActivityButton({ label, name = label, keys, on, onClick, children }: Ac
         aria-label={name}
         aria-current={on ? "page" : undefined}
         onClick={onClick}
-        className={`relative grid h-12 w-[47px] place-items-center ${on ? "text-strong shadow-[inset_2px_0_0_var(--accent)]" : "text-muted hover:text-strong"}`}
+        className={`relative grid h-11 w-11 place-items-center rounded-lg ${on ? "text-top-ink" : "text-top-dim hover:text-top-ink"}`}
       >
         {children}
       </button>

@@ -1,4 +1,4 @@
-import { Codicon, Loader2 } from "../components/icons";
+import { Glyph, Loader2 } from "../components/icons";
 import type { Compiler, Engine } from "../lib/api";
 import { Menu, type MenuItem } from "../components/Menu";
 import { formatKeys } from "../commands/keys";
@@ -38,7 +38,7 @@ export function CompileControls() {
     xelatex: !!tc?.xelatex,
     lualatex: !!tc?.lualatex,
   };
-  const tick = (on: boolean) => (on ? <Codicon name="check" /> : <span className="inline-block w-4" />);
+  const tick = (on: boolean) => (on ? <Glyph name="check" /> : <span className="inline-block w-4" />);
 
   const items: (MenuItem | "divider")[] = [
     ...(Object.keys(ENGINE_NAMES) as Engine[]).map((e) => ({
@@ -63,23 +63,23 @@ export function CompileControls() {
     },
   ];
 
-  const part = "flex h-6 items-center bg-accent text-accent-ink hover:bg-accent-strong";
+  const part = "relative flex h-[30px] items-center bg-top-accent font-semibold text-top-accent-ink hover:brightness-110";
   return (
     <div className="flex items-center gap-px">
       {c.compiling ? (
-        <button type="button" onClick={() => void c.abort()} title="Stop compiling" className={`${part} gap-1.5 rounded-l-[4px] px-2.5 text-[13px]`}>
+        <button type="button" onClick={() => void c.abort()} title="Stop compiling" className={`${part} gap-1.5 rounded-l-md px-2.5 text-sm`}>
           <Loader2 size={14} className="animate-spin" />
           Compiling
-          <Codicon name="debug-stop" size={14} aria-label="Stop" />
+          <Glyph name="debug-stop" size={14} aria-label="Stop" />
         </button>
       ) : (
         <button
           type="button"
           onClick={() => void c.compile()}
           title={`${main ? `Compile ${main}` : "Compile"} (${formatKeys(KEYS["compile.run"])})`}
-          className={`${part} gap-1.5 rounded-l-[4px] px-2.5 text-[13px]`}
+          className={`${part} gap-1.5 rounded-l-md px-2.5 text-sm`}
         >
-          <Codicon name="play" size={14} />
+          <Glyph name="play" size={14} />
           <span className="max-w-40 truncate">{main ? `Compile ${baseName(main)}` : "Compile"}</span>
         </button>
       )}
@@ -92,9 +92,9 @@ export function CompileControls() {
             aria-expanded={open}
             title={`${ENGINE_NAMES[engine]}, ${COMPILER_NAMES[c.compiler]}`}
             onClick={toggle}
-            className={`${part} rounded-r-[4px] px-0.5`}
+            className={`${part} rounded-r-md px-1.5`}
           >
-            <Codicon name="chevron-down" size={14} />
+            <Glyph name="chevron-down" size={14} />
           </button>
         )}
         items={items}

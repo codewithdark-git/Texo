@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useAiTabs } from "../ai/tabs/aiTabsStore";
 import { formatKeys, runCommand } from "../commands/registry";
 import { KEYS } from "../commands/shortcuts";
-import { Codicon, Loader2 } from "../components/icons";
+import { Glyph, Loader2 } from "../components/icons";
 import { HistoryStatusItem } from "../history/HistoryPanel";
 import { formatRelative } from "../lib/projects";
 import { countMarkdownWords, countWords } from "../lib/wordcount";
@@ -74,7 +74,7 @@ export function languageText(path: string | null, visual: boolean): string {
 
 function Item({ title, onClick, className = "", label, children }: { title: string; onClick: () => void; className?: string; label?: string; children: ReactNode }) {
   return (
-    <button type="button" title={title} aria-label={label} onClick={onClick} className={`flex h-full shrink-0 items-center gap-1 px-1.5 hover:bg-surface-2 hover:text-text ${className}`}>
+    <button type="button" title={title} aria-label={label} onClick={onClick} className={`flex h-[22px] shrink-0 items-center gap-1 rounded-sm px-1.5 hover:bg-surface-2 hover:text-text ${className}`}>
       {children}
     </button>
   );
@@ -96,11 +96,11 @@ function CompileState() {
         </>
       ) : result?.status === "success" ? (
         <>
-          <Codicon name="check" size={14} /> Compiled
+          <Glyph name="check" size={14} /> Compiled
         </>
       ) : (
         <>
-          <Codicon name={failed ? "error" : "circle-slash"} size={14} className={failed ? "text-danger" : ""} /> {failed ? "Compile failed" : "Not compiled"}
+          <Glyph name={failed ? "error" : "circle-slash"} size={14} className={failed ? "text-danger" : ""} /> {failed ? "Compile failed" : "Not compiled"}
         </>
       )}
     </Item>
@@ -125,19 +125,19 @@ export function StatusBar({ project }: { project: string }) {
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   return (
-    <footer className="flex h-[22px] shrink-0 items-center overflow-hidden border-t border-border bg-surface px-1.5 text-xs whitespace-nowrap text-muted">
+    <footer className="flex h-7 shrink-0 items-center overflow-hidden bg-surface px-2 text-xs whitespace-nowrap text-muted">
       <Item
         title={`${count(errors, "error")}, ${count(warnings, "warning")} (${formatKeys(KEYS["view.problems"])})`}
         label={`Problems: ${count(errors, "error")}, ${count(warnings, "warning")}`}
         onClick={() => useLayout.getState().openPanel("problems")}
       >
-        <Codicon name="error" size={14} className={errors > 0 ? "text-danger" : ""} /> <span className="tabular-nums">{errors}</span>
-        <Codicon name="warning" size={14} className={`ml-1 ${warnings > 0 ? "text-warning" : ""}`} /> <span className="tabular-nums">{warnings}</span>
+        <Glyph name="error" size={14} className={errors > 0 ? "text-danger" : ""} /> <span className="tabular-nums">{errors}</span>
+        <Glyph name="warning" size={14} className={`ml-1 ${warnings > 0 ? "text-warning" : ""}`} /> <span className="tabular-nums">{warnings}</span>
       </Item>
       <CompileState />
       {taskLine && (
         <Item title="Open background tasks" onClick={() => useLayout.getState().showView("tasks")}>
-          {tasks.needsYou > 0 ? <Codicon name="bell-dot" size={14} /> : <Loader2 size={14} className="animate-spin" />} {taskLine}
+          {tasks.needsYou > 0 ? <Glyph name="bell-dot" size={14} /> : <Loader2 size={14} className="animate-spin" />} {taskLine}
         </Item>
       )}
       {/* Not announced: it changes at every pause in typing. A failed save and a conflict have alerts of their own. */}

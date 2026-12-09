@@ -1,13 +1,14 @@
 // The row under the window's own frame: the way back to the projects, the
 // menus, the search box that opens the palette, Compile, and what shows
 // around the editor.
-import { Codicon, type CodiconName } from "../components/icons";
+import { Glyph, type GlyphName } from "../components/icons";
+import { Wordmark } from "../components/Sidebar";
 import { formatKeys, runCommand } from "../commands/registry";
 import { KEYS } from "../commands/shortcuts";
 import { CompileControls } from "./CompileControls";
 import { MenuBar } from "./MenuBar";
 
-function Toggle({ command, label, icon, on, keys }: { command: string; label: string; icon: CodiconName; on: boolean; keys?: string }) {
+function Toggle({ command, label, icon, on, keys }: { command: string; label: string; icon: GlyphName; on: boolean; keys?: string }) {
   const name = `${on ? "Hide" : "Show"} the ${label}`;
   return (
     <button
@@ -16,9 +17,9 @@ function Toggle({ command, label, icon, on, keys }: { command: string; label: st
       aria-pressed={on}
       title={keys ? `${name} (${formatKeys(keys)})` : name}
       onClick={() => runCommand(command)}
-      className={`grid h-[22px] w-7 shrink-0 place-items-center rounded-[4px] hover:bg-surface-2 ${on ? "text-strong" : "text-muted hover:text-text"}`}
+      className={`grid size-[30px] shrink-0 place-items-center rounded-md hover:bg-top-hover ${on ? "text-top-ink" : "text-top-dim hover:text-top-ink"}`}
     >
-      <Codicon name={icon} />
+      <Glyph name={icon} size={18} filled={on} />
     </button>
   );
 }
@@ -35,16 +36,16 @@ interface TitleBarProps {
 
 export function TitleBar({ name, onBack, sidebar, panel, chat }: TitleBarProps) {
   return (
-    <header className="flex h-[35px] shrink-0 items-center gap-2 border-b border-border bg-surface pr-2 pl-1.5">
+    <header className="flex h-[46px] shrink-0 items-center gap-3 bg-top pr-2.5 pl-2 text-top-ink">
       <div className="flex min-w-max flex-1 items-center">
         <button
           type="button"
           onClick={onBack}
           aria-label="Texo: back to your projects"
           title="Back to your projects"
-          className="rounded-[4px] px-2 py-0.5 font-[Cambria,Georgia,serif] text-sm font-semibold text-strong hover:bg-surface-2"
+          className="mr-1 rounded-md px-2 py-0.5 text-[21px] leading-7 text-top-ink hover:bg-top-hover"
         >
-          Texo
+          <Wordmark />
         </button>
         <MenuBar />
       </div>
@@ -53,10 +54,11 @@ export function TitleBar({ name, onBack, sidebar, panel, chat }: TitleBarProps) 
         onClick={() => runCommand("palette.files")}
         aria-label={`${name}: go to a file`}
         title={`Go to a file (${formatKeys(KEYS["palette.files"])}), or run any command (${formatKeys(KEYS["palette.commands"])})`}
-        className="flex h-6 w-[min(460px,34vw)] min-w-0 items-center justify-center gap-1.5 rounded-[5px] border border-border-strong px-2 text-[13px] text-muted hover:bg-surface-2"
+        className="group flex h-[30px] w-[min(440px,34vw)] min-w-0 items-center gap-2 rounded-lg bg-top-field px-2.5 text-sm text-top-dim hover:bg-top-hover hover:text-top-ink"
       >
-        <Codicon name="search" size={14} />
-        <span className="truncate">{name}</span>
+        <Glyph name="search" size={14} />
+        <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+        <kbd className="shrink-0 font-sans text-xs opacity-80">{formatKeys(KEYS["palette.files"])}</kbd>
       </button>
       <div className="flex min-w-max flex-1 items-center justify-end gap-2">
         <CompileControls />

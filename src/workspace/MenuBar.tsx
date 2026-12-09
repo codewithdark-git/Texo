@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { dropdownPlace, menuKeyTarget } from "../components/Menu";
-import { Codicon } from "../components/icons";
+import { Glyph } from "../components/icons";
 import { modalOpen } from "../ai/composer/composerLogic";
 import { allCommands, canRun, formatKeys, runCommand, type Command } from "../commands/registry";
 import { CHECKED, MENUS, type MenuDef } from "./commands";
@@ -59,7 +59,7 @@ export function MenuList({ menu, style, onPick }: MenuListProps) {
       data-side="bottom"
       data-align="start"
       style={style}
-      className="texo-menu fixed z-50 overflow-y-auto rounded-[4px] border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]"
+      className="texo-menu fixed z-50 overflow-y-auto rounded-md border border-border-strong bg-raised p-1 shadow-[var(--shadow-pop)]"
     >
       {menuLines(menu).map((line, i) =>
         line === "divider" ? (
@@ -74,11 +74,11 @@ export function MenuList({ menu, style, onPick }: MenuListProps) {
             tabIndex={-1}
             onClick={() => line.enabled && onPick(line.id)}
             onPointerMove={(e) => line.enabled && e.currentTarget.focus()}
-            className={`flex h-[22px] w-full items-center gap-1 rounded-[3px] pr-2 pl-1 text-left text-[13px] outline-none ${
+            className={`flex h-7 w-full items-center gap-1 rounded-sm pr-2 pl-1 text-left text-sm outline-none ${
               line.enabled ? "text-text focus:bg-selected focus:text-selected-ink" : "text-muted opacity-60"
             }`}
           >
-            <span className="w-4 shrink-0">{line.checked && <Codicon name="check" size={14} />}</span>
+            <span className="w-4 shrink-0">{line.checked && <Glyph name="check" size={14} />}</span>
             <span className="flex-1 whitespace-nowrap">{line.title}</span>
             {line.keys && <span className="shrink-0 pl-6 text-xs opacity-80">{line.keys}</span>}
           </button>
@@ -282,7 +282,7 @@ export function MenuBar() {
           onFocus={() => setAt(i)}
           onClick={(e) => (open === i ? leave() : show(i, e.detail === 0))}
           onPointerEnter={() => open !== null && open !== i && show(i, false)}
-          className={`rounded-[4px] px-2 py-[3px] text-[13px] hover:bg-surface-2 ${open === i ? "bg-surface-2 text-strong" : "text-text"}`}
+          className={`rounded-md px-2 py-1 text-sm hover:bg-top-hover ${open === i ? "bg-top-hover text-top-ink" : "text-top-dim hover:text-top-ink"}`}
         >
           {letters ? (
             <>

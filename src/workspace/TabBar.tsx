@@ -4,7 +4,7 @@
 // middle-click, Delete or the cross closes one.
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { FileIcon, X } from "../components/icons";
-import { nextIndex } from "../components/ui/Tabs";
+import { nextIndex, useIndicator } from "../components/ui/Tabs";
 import { AI_TAB_PANEL_ID, AiTabLabel, aiTabDomId, aiTabLabel, closeAiTab } from "../ai/tabs/AiTabView";
 import { stripTabs, useAiTabs, type AiTabId, type StripTab } from "../ai/tabs/aiTabsStore";
 import { useRuns } from "../ai/agents/runsStore";
@@ -13,10 +13,9 @@ import { focusLost, holdTabFocus, releaseTabFocus } from "./tabFocus";
 import { useWorkspace } from "./store";
 
 const TAB =
-  "group relative flex max-w-56 shrink-0 cursor-default items-center gap-1.5 border-r border-border pr-1.5 pl-2.5 text-[13px] hover:text-text";
-/** The tab in front runs into the editor below it; the others sit on the strip's bottom line. */
-const tabTone = (selected: boolean) =>
-  selected ? "bg-bg text-strong shadow-[inset_0_1px_0_var(--accent)]" : "text-muted shadow-[inset_0_-1px_0_var(--border)]";
+  "group relative flex h-8 max-w-56 shrink-0 cursor-default items-center gap-1.5 rounded-md pr-1 pl-2.5 text-sm hover:text-text";
+/** A line slides under the tab in front. */
+const tabTone = (selected: boolean) => (selected ? "text-strong" : "text-muted hover:bg-surface-2");
 const fileTabId = (i: number) => `editor-tab-file-${i}`;
 
 export const SELECTED_TAB = "[data-editor-tabs] [role=tab][aria-selected=true]";
@@ -40,6 +39,7 @@ export function TabBar() {
   const runs = useRuns((s) => s.runs);
   const list = useRef<HTMLDivElement>(null);
   const all = stripTabs(tabs, aiTabs);
+  const line = useIndicator(list, [active, aiActive, tabs, aiTabs, runs]);
 
   // The tab in front is always in view, however many there are.
   useEffect(() => {
@@ -47,7 +47,7 @@ export function TabBar() {
   }, [active, aiActive, all.length]);
 
   // Empty, it still lines up with the PDF's strip beside it.
-  if (all.length === 0) return <div className="h-[35px] shrink-0 border-b border-border bg-surface" />;
+  if (all.length === 0) return <div className="h-10 shrink-0 border-b border-border" />;
 
   // Show the folder too when two open files share a name.
   const names = tabs.map(baseName);
@@ -98,7 +98,7 @@ export function TabBar() {
         e.stopPropagation();
         close(t);
       }}
-      className="relative flex size-5 shrink-0 items-center justify-center rounded-[3px] hover:bg-surface-2"
+      className="relative flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-surface-2"
     >
       {dirty ? (
         <>
@@ -112,16 +112,17 @@ export function TabBar() {
   );
 
   return (
-    <div className="flex h-[35px] shrink-0 bg-surface shadow-[inset_0_-1px_0_var(--border)]">
+    <div className="flex h-10 shrink-0 border-b border-border px-1.5">
       <div ref={list} role="tablist" aria-label="Open tabs" data-editor-tabs="" onKeyDown={onKeyDown} onWheel={(e) => {
           // No room for a scrollbar here: the wheel moves the strip sideways.
           if (!e.shiftKey && e.deltaY) e.currentTarget.scrollLeft += e.deltaY;
-        }} className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
+        }} className="relative flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {all.map((t, i) => {
           const sel = isSelected(t);
           const common = {
             role: "tab",
             "aria-selected": sel,
+            "data-selected": sel || undefined,
             tabIndex: i === selected ? 0 : -1,
             onClick: () => {
               releaseTabFocus();
@@ -154,6 +155,7 @@ export function TabBar() {
             </div>
           );
         })}
+        <span aria-hidden="true" style={line} className="texo-indicator pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-accent" />
       </div>
     </div>
   );

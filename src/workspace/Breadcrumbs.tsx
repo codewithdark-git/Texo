@@ -1,7 +1,7 @@
 // The row under the tabs: where the file in front is, the heading the cursor
 // is under, and the switch between Code and Visual.
 import { Fragment } from "react";
-import { Codicon } from "../components/icons";
+import { Glyph } from "../components/icons";
 import { formatKeys, runCommand } from "../commands/registry";
 import { KEYS } from "../commands/shortcuts";
 import { showsVisual, switchMode, VISUAL_MAX_BYTES } from "./editorBridge";
@@ -17,17 +17,17 @@ export function Breadcrumbs() {
   if (!active || !isText) return null;
   const heading = outline[headingAt(outline, line)];
   return (
-    <div className="flex h-[22px] shrink-0 items-center gap-2 bg-bg pr-2 pl-3 text-[13px] text-muted">
+    <div className="flex h-8 shrink-0 items-center gap-2 pr-2 pl-4 text-xs text-muted">
       <nav aria-label="Where you are" className="flex min-w-0 flex-1 items-center">
         {active.split("/").map((part, i) => (
           <Fragment key={i}>
-            {i > 0 && <Codicon name="chevron-right" size={14} />}
+            {i > 0 && <Glyph name="chevron-right" size={14} />}
             <span className="truncate">{part}</span>
           </Fragment>
         ))}
         {heading && (
           <>
-            <Codicon name="chevron-right" size={14} />
+            <Glyph name="chevron-right" size={14} />
             <button type="button" title="Go to a heading" onClick={() => runCommand("palette.headings")} className="min-w-0 truncate text-left hover:text-text">
               {heading.title}
             </button>
@@ -53,9 +53,9 @@ export function ModeSwitch({ path }: { path: string }) {
       disabled={tooLarge}
       title={tooLarge ? "This file is too large for the Visual editor (over 2 MB)" : visual ? `Back to the LaTeX or Markdown source (${keys})` : `Edit it as a page (${keys})`}
       onClick={() => switchMode(path, visual ? "code" : "visual")}
-      className="flex h-[20px] shrink-0 items-center gap-1 rounded-[3px] px-1.5 whitespace-nowrap enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
+      className="flex h-6 shrink-0 items-center gap-1 rounded-sm px-2 whitespace-nowrap enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
     >
-      <Codicon name={visual ? "code" : "eye"} size={14} />
+      <Glyph name={visual ? "code" : "eye"} size={14} />
       {visual ? "Open in Code" : "Open in Visual"}
     </button>
   );
