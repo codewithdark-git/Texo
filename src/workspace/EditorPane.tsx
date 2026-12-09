@@ -1,7 +1,12 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AlertTriangle, FileQuestion, FolderOpen, Loader2 } from "../components/icons";
+import { attachErrorNotes, attachLiveMath, lineErrors } from "../editor/liveLens";
 import { monaco } from "../editor/monaco";
+import { getLook, onThemeChange } from "../lib/theme";
+import { SHAPES, type Look } from "../lib/looks";
+import { explainIssue } from "../ai/fixStore";
+import { useAiSettings } from "../ai/aiPrefs";
 import { Button } from "../components/Dialog";
 import { Kbd } from "../components/ui/Kbd";
 import { formatKeys } from "../commands/keys";
@@ -75,6 +80,8 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+const codeFont = (look: Look) => `${SHAPES[look]["code-font"]}, "Cascadia Code", Consolas, monospace`;
+
 export function EditorPane() {
   const container = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -95,7 +102,7 @@ export function EditorPane() {
     const editor = monaco.editor.create(container.current!, {
       model: null,
       automaticLayout: true,
-      fontFamily: "'Cascadia Code', Consolas, monospace",
+      fontFamily: codeFont(getLook()),
       fontSize: prefs.fontSize,
       lineHeight: Math.round(prefs.fontSize * 1.6),
       wordWrap: prefs.wordWrap ? "on" : "off",
@@ -136,6 +143,25 @@ export function EditorPane() {
       },
     };
     setCodeEditor(asActive, editor);
+    // Each look has its own letters. Monaco measures them, so it must hear when they have loaded.
+    const wear = (look: Look) => {
+      editor.updateOptions({ fontFamily: codeFont(look) });
+      void document.fonts.load(`14px ${SHAPES[look]["code-font"]}`).then(() => monaco.editor.remeasureFonts());
+    };
+    wear(getLook());
+    const stopLook = onThemeChange((_, look) => wear(look));
+    const live = attachLiveMath(editor, () => getEditorPrefs().liveMath);
+    const notes = attachErrorNotes(editor);
+    const noteErrors = () => {
+      const { result, compiling } = useCompile.getState();
+      if (compiling) return;
+      const ai = useAiSettings.getState().settings.enabled;
+      notes.show(lineErrors(result?.issues ?? [], useWorkspace.getState().active), ai ? explainIssue : null);
+    };
+    const stopNotes = [
+      useCompile.subscribe((s, was) => (s.result !== was.result || s.compiling !== was.compiling) && noteErrors()),
+    ];
+    editor.onDidChangeModel(noteErrors);
     // Settings and zoom change these live.
     const stopPrefs = onEditorPrefs((p) => {
       editor.updateOptions({
@@ -144,6 +170,7 @@ export function EditorPane() {
         wordWrap: p.wordWrap ? "on" : "off",
       });
       applyVisualFontSize(p.fontSize);
+      live.refresh();
     });
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
@@ -218,6 +245,10 @@ export function EditorPane() {
 
     return () => {
       stopPrefs();
+      stopLook();
+      stopNotes.forEach((stop) => stop());
+      live.dispose();
+      notes.dispose();
       setCodeEditor(null, null);
       editorBridge.editor = null;
       editor.dispose();
@@ -341,7 +372,7 @@ function EmptyEditor() {
 function ConflictBar({ path }: { path: string }) {
   const resolve = useWorkspace((s) => s.resolveConflict);
   return (
-    <div role="alert" className="flex items-center gap-3 border-b border-border bg-surface py-1.5 pr-2 pl-3 text-[13px]">
+    <div role="alert" className="flex items-center gap-3 border-b border-border bg-surface py-1.5 pr-2 pl-3 text-sm">
       <AlertTriangle size={16} className="text-warning" />
       <span className="flex-1">This file changed on disk while you had unsaved edits.</span>
       <Button onClick={() => void resolve(path, "disk")}>Use disk version</Button>
