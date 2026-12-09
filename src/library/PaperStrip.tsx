@@ -48,7 +48,7 @@ export function PaperStrip({ papers }: { papers: unknown[] }) {
               >
                 <FileText size={13} className="mt-0.5 shrink-0 text-muted" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px]">{p.title || "Untitled"}</span>
+                  <span className="block truncate text-sm">{p.title || "Untitled"}</span>
                   <span className="block truncate text-xs text-muted">{meta}</span>
                   {badges.length > 0 && (
                     <span className="flex flex-wrap gap-x-3">

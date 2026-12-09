@@ -4,7 +4,7 @@
 // version, so nothing in history is ever lost.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, Codicon, History as HistoryIcon, Loader2, Power, TriangleAlert } from "../components/icons";
+import { Check, Glyph, History as HistoryIcon, Loader2, Power, TriangleAlert } from "../components/icons";
 import { Button, ConfirmDialog, Modal, PromptDialog } from "../components/Dialog";
 import { Menu, type MenuItem } from "../components/Menu";
 import { historyStatusText as statusText, type HistoryAuthorFilter, type HistoryEntry } from "../lib/historyApi";
@@ -85,7 +85,7 @@ export function HistoryPanel() {
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col text-[13px]">
+    <div className="flex min-h-0 flex-1 flex-col text-sm">
       <ViewHeader
         title="History"
         actions={
@@ -126,7 +126,7 @@ export function HistoryPanel() {
 
       <Banners onTurnOn={() => void st.setEnabled(true)} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto pb-[22px]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-7">
         {error && (
           <p role="alert" className="px-5 py-1.5 text-danger">
             {error}
@@ -171,8 +171,8 @@ export function HistoryPanel() {
                           title={[item.agent, item.model, item.steps ? `${item.steps} ${item.steps === 1 ? "step" : "steps"}` : null].filter(Boolean).join(", ")}
                           className={`gap-1 pr-3 pl-1 ${rowClass}`}
                         >
-                          <Codicon name={open[`run-${item.runId}`] ? "chevron-down" : "chevron-right"} className="text-muted" />
-                          <Codicon name="circle-filled" size={14} className="text-muted" />
+                          <Glyph name={open[`run-${item.runId}`] ? "chevron-down" : "chevron-right"} className="text-muted" />
+                          <Glyph name="circle-filled" size={14} className="text-muted" />
                           <span className="truncate pl-0.5">{item.agent}</span>
                           <span className="shrink-0 pl-1 text-xs text-muted">
                             {item.entries.length} {item.entries.length === 1 ? "change" : "changes"}
@@ -183,7 +183,7 @@ export function HistoryPanel() {
                           <>
                             <ul>{item.entries.map((e) => row(e, true))}</ul>
                             {canUndoRun(item, entries) && (
-                              <p className="flex h-[22px] items-center pl-[42px] text-xs">
+                              <p className="flex h-7 items-center pl-[42px] text-xs">
                                 <RowAction disabled={busy} onClick={() => setAsk({ type: "undo", group: item })}>
                                   Undo all of this
                                 </RowAction>
@@ -401,12 +401,12 @@ function EntryRow({
         style={{ paddingLeft: pad }}
         className={`gap-1 pr-3 ${rowClass}`}
       >
-        <Codicon name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
-        <Codicon name={byTexo ? "circle-filled" : "circle-outline"} size={14} className="text-muted" aria-label={byTexo ? "By Texo" : "By you"} />
+        <Glyph name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
+        <Glyph name={byTexo ? "circle-filled" : "circle-outline"} size={14} className="text-muted" aria-label={byTexo ? "By Texo" : "By you"} />
         <span className="truncate pl-0.5">{entryTitle(entry)}</span>
         {entry.labels.map((l) => (
           <span key={l.name} title={l.auto ? `${l.name} (added by Texo)` : l.name} className="flex min-w-6 shrink-[4] items-center gap-1 pl-1 text-xs text-muted">
-            <Codicon name="tag" size={12} />
+            <Glyph name="tag" size={12} />
             <span className="truncate">{l.name}</span>
           </span>
         ))}
@@ -415,7 +415,7 @@ function EntryRow({
       {open && (
         <div className="pb-1">
           {changes === undefined || changes === "loading" ? (
-            <p style={inside} className="flex h-[22px] items-center gap-1.5 text-xs text-muted">
+            <p style={inside} className="flex h-7 items-center gap-1.5 text-xs text-muted">
               <Loader2 size={12} className="animate-spin" /> Loading files…
             </p>
           ) : "error" in changes ? (
@@ -466,7 +466,7 @@ function EntryRow({
   );
 }
 
-/** "History on · 42 versions" in the status bar; a click opens History. */
+/** "History on, 42 versions" in the status bar; a click opens History. */
 export function HistoryStatusItem({ onOpen }: { onOpen: () => void }) {
   const status = useHistory((s) => s.status);
   const text = useHistory((s) => (s.status ? statusText(s.status) : ""));

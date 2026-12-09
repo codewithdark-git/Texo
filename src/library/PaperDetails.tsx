@@ -96,12 +96,12 @@ function DetailsBody({ paper, bibFiles, onClose }: { paper: LibraryPaper; bibFil
 
   return (
     <>
-      <div className="flex h-[35px] shrink-0 items-center gap-1 border-b border-border px-2">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2">
         <button
           ref={back}
           type="button"
           onClick={onClose}
-          className="inline-flex h-[26px] items-center gap-1.5 rounded-sm px-2 text-xs text-muted hover:bg-surface-2 hover:text-text"
+          className="inline-flex h-[30px] items-center gap-1.5 rounded-sm px-2 text-xs text-muted hover:bg-surface-2 hover:text-text"
         >
           <ArrowLeft size={14} /> Results
         </button>
@@ -111,7 +111,7 @@ function DetailsBody({ paper, bibFiles, onClose }: { paper: LibraryPaper; bibFil
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px] @max-[260px]/papers:px-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-sm @max-[260px]/papers:px-3">
         <h2 className="text-base font-semibold break-words text-strong select-text">{paper.title || "Untitled"}</h2>
         <p className="mt-1 text-xs text-muted select-text">{paper.authors.length > 12 ? authorLine(paper.authors) : paper.authors.join(", ") || "Unknown authors"}</p>
         {citationLine(paper) && <p className="mt-0.5 text-xs text-muted select-text">{citationLine(paper)}</p>}
@@ -172,7 +172,7 @@ function Section({ title, children, action }: { title: string; children: ReactNo
   return (
     <section className="mt-4">
       <div className="mb-1.5 flex items-center gap-2">
-        <h3 className="text-[13px] font-semibold text-strong">{title}</h3>
+        <h3 className="text-sm font-semibold text-strong">{title}</h3>
         <span className="flex-1" />
         {action}
       </div>
@@ -188,7 +188,7 @@ function DrawerButton({ children, onClick, disabled, title }: { children: ReactN
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-[26px] items-center gap-1.5 rounded-sm border border-border-strong px-2.5 text-[13px] text-text enabled:hover:bg-surface-2 disabled:opacity-50"
+      className="inline-flex h-[30px] items-center gap-1.5 rounded-sm border border-border-strong px-2.5 text-sm text-text enabled:hover:bg-surface-2 disabled:opacity-50"
     >
       {children}
     </button>
@@ -199,7 +199,7 @@ function BibButton({ paper, bibFiles, busy }: { paper: LibraryPaper; bibFiles: s
   const cited = !!paper.inProject?.citeKey;
   const add = (file?: string) => void useLibrary.getState().addToBibliography(paper, bibFiles, file);
   const className =
-    "inline-flex h-[26px] items-center gap-1.5 rounded-sm bg-accent px-2.5 text-[13px] text-accent-ink enabled:hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted";
+    "inline-flex h-[30px] items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm text-accent-ink enabled:hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted";
   const content = (
     <>
       {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
@@ -337,7 +337,7 @@ function RelatedLists({ paper, project }: { paper: LibraryPaper; project: string
             type="button"
             aria-pressed={kind === r.kind}
             onClick={() => void load(r.kind)}
-            className={`h-[22px] border-b text-[13px] ${kind === r.kind ? "border-accent text-strong" : "border-transparent text-muted hover:text-text"}`}
+            className={`h-7 border-b text-sm ${kind === r.kind ? "border-accent text-strong" : "border-transparent text-muted hover:text-text"}`}
           >
             {r.label}
           </button>

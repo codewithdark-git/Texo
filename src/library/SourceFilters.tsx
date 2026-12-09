@@ -2,7 +2,7 @@
 // and the line of sources an online search fills in: a spinner while a
 // source is asked, its count when it answered, and a plain note when it was
 // busy, failed or is off. A failed source is named, never an empty list.
-import { AlertTriangle, Check, Clock, Codicon, Loader2, MinusCircle, X } from "../components/icons";
+import { AlertTriangle, Check, Clock, Glyph, Loader2, MinusCircle, X } from "../components/icons";
 import { useState, type ReactNode } from "react";
 import { inputClass } from "../components/ui/Input";
 import { Popover } from "../components/ui/Popover";
@@ -43,11 +43,11 @@ export function FilterButton({ filters, onChange }: { filters: PanelFilters; onC
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={`relative inline-flex h-[26px] items-center gap-1 rounded-sm border px-2 text-xs ${
+          className={`relative inline-flex h-[30px] items-center gap-1 rounded-sm border px-2 text-xs ${
             count ? "border-accent text-text" : "border-border-strong text-muted hover:bg-surface-2 hover:text-text"
           }`}
         >
-          <Codicon name="filter" size={14} />
+          <Glyph name="filter" size={14} />
           {count > 0 && <span className="text-xs tabular-nums">{count}</span>}
         </button>
       }

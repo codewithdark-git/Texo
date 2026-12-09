@@ -159,7 +159,7 @@ export function LibraryPanel({ project }: { project: string }) {
   };
 
   return (
-    <div ref={root} onKeyDown={onKeyDown} className="@container/papers relative flex min-h-0 flex-1 flex-col overflow-hidden text-[13px] [&_.texo-menu]:max-w-full [&_.texo-menu-out]:max-w-full">
+    <div ref={root} onKeyDown={onKeyDown} className="@container/papers relative flex min-h-0 flex-1 flex-col overflow-hidden text-sm [&_.texo-menu]:max-w-full [&_.texo-menu-out]:max-w-full">
       <div className="flex shrink-0 flex-col gap-2 border-b border-border px-3 py-2.5 @max-[259px]/papers:px-2">
         <div className="flex items-center gap-1.5">
           <div className="relative min-w-0 flex-1">
@@ -195,7 +195,7 @@ export function LibraryPanel({ project }: { project: string }) {
             aria-label="Search online"
             title={s.online ? "Searching online too: press Enter to ask the paper services" : "Also search Semantic Scholar, arXiv, OpenAlex and Crossref"}
             onClick={() => lib().setOnline(!s.online)}
-            className={`inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-sm border px-2 text-[13px] ${
+            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-sm border px-2 text-sm ${
               s.online ? "border-accent bg-selected text-selected-ink" : "border-border-strong hover:bg-surface-2"
             }`}
           >
@@ -216,7 +216,7 @@ export function LibraryPanel({ project }: { project: string }) {
                   aria-checked={on}
                   title={scopeLabel(o, width) === o.label ? undefined : o.label}
                   onClick={() => lib().setScope(o.value)}
-                  className={`h-[26px] shrink-0 border-b px-2 text-[13px] whitespace-nowrap ${on ? "border-accent text-strong" : "border-transparent text-muted hover:text-text"}`}
+                  className={`h-[30px] shrink-0 border-b px-2 text-sm whitespace-nowrap ${on ? "border-accent text-strong" : "border-transparent text-muted hover:text-text"}`}
                 >
                   {scopeLabel(o, width)}
                 </button>
@@ -244,7 +244,7 @@ export function LibraryPanel({ project }: { project: string }) {
               aria-label="Sort by"
               value={s.sort}
               onChange={(e) => lib().setSort(e.target.value as LibrarySort)}
-              className="h-[26px] min-w-0 rounded-sm border border-border-strong bg-input px-1 text-[13px] text-text"
+              className="h-[30px] min-w-0 rounded-sm border border-border-strong bg-input px-1 text-sm text-text"
             >
               {SORTS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -267,7 +267,7 @@ export function LibraryPanel({ project }: { project: string }) {
                 aria-expanded={open}
                 disabled={!!s.unavailable}
                 onClick={toggle}
-                className="grid size-[22px] place-items-center rounded-[3px] text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-40"
+                className="grid size-[26px] place-items-center rounded-sm text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-40"
               >
                 <MoreHorizontal />
               </button>
@@ -432,8 +432,8 @@ function EmptyState({ running }: { running: boolean }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-10 text-center @max-[259px]/papers:px-3 @max-[259px]/papers:py-8" aria-live="polite">
       {running ? <Loader2 size={20} className="animate-spin text-muted" /> : <BookOpen size={20} className="text-muted" />}
-      <p className="text-[13px]">{title}</p>
-      {hint && <p className="max-w-72 text-[13px] text-muted">{hint}</p>}
+      <p className="text-sm">{title}</p>
+      {hint && <p className="max-w-72 text-sm text-muted">{hint}</p>}
     </div>
   );
 }

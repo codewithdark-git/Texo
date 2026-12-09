@@ -66,7 +66,7 @@ export function ProjectRefs({ papers }: { papers: LibraryPaper[] }) {
           disabled={running || !!unavailable}
           onClick={() => void lib().rescanBib()}
           title="Read the project's .bib files again"
-          className="inline-flex h-[26px] items-center gap-1 rounded-sm px-2 text-[13px] text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
+          className="inline-flex h-[30px] items-center gap-1 rounded-sm px-2 text-sm text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
         >
           <RefreshCw size={14} /> Re-scan
         </button>
@@ -74,7 +74,7 @@ export function ProjectRefs({ papers }: { papers: LibraryPaper[] }) {
           <button
             type="button"
             onClick={() => void lib().verifyAll()}
-            className="inline-flex h-[26px] items-center gap-1.5 rounded-sm border border-border-strong px-3 text-[13px] hover:bg-surface-2"
+            className="inline-flex h-[30px] items-center gap-1.5 rounded-sm border border-border-strong px-3 text-sm hover:bg-surface-2"
           >
             Check all citations
           </button>
@@ -103,7 +103,7 @@ export function ProjectRefs({ papers }: { papers: LibraryPaper[] }) {
           <button
             type="button"
             onClick={() => lib().cancelVerify()}
-            className="inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-[13px] text-muted hover:bg-surface-2 hover:text-text"
+            className="inline-flex h-[30px] shrink-0 items-center gap-1 rounded-sm px-2 text-sm text-muted hover:bg-surface-2 hover:text-text"
           >
             <X size={14} /> Cancel
           </button>

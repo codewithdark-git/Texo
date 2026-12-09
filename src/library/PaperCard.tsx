@@ -196,7 +196,7 @@ export function PaperCard({ paper, bibFiles, active = false, id, onOpen }: Paper
         type="button"
         tabIndex={-1}
         onClick={() => onOpen(paper)}
-        className="block w-full text-left text-[13px] leading-snug hover:underline"
+        className="block w-full text-left text-sm leading-snug hover:underline"
       >
         <span className="line-clamp-2 font-semibold break-words">{paper.title || "Untitled"}</span>
       </button>
