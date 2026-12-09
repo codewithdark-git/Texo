@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as pdfjs from "pdfjs-dist";
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
 import "pdfjs-dist/web/pdf_viewer.css";
@@ -6,7 +6,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { invoke } from "@tauri-apps/api/core";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Codicon, Loader2 } from "../components/icons";
+import { Glyph, Loader2 } from "../components/icons";
 import { Menu, type MenuItem } from "../components/Menu";
 import { inputClass } from "../components/ui/Input";
 import { api, errorText } from "../lib/api";
@@ -73,8 +73,8 @@ export async function syncToPdf(file: string, line: number): Promise<boolean> {
   return true;
 }
 
-/** The PDF of the last compile, under its toolbar. `status` shows at the toolbar's right while there is room. */
-export function PdfViewer({ status }: { status?: ReactNode }) {
+/** The PDF of the last compile, under its toolbar. */
+export function PdfViewer() {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
   const pdfViewer = useRef<PDFViewer | null>(null);
@@ -308,12 +308,12 @@ export function PdfViewer({ status }: { status?: ReactNode }) {
   const more: MenuItem[] = [
     {
       label: prefs.dark ? "Show in light colours" : "Show in dark colours",
-      icon: <Codicon name="color-mode" />,
+      icon: <Glyph name="color-mode" />,
       onSelect: () => updatePrefs({ dark: !prefs.dark }),
     },
   ];
-  if (pdfPath && project) more.push({ label: "Save PDF as…", icon: <Codicon name="save-as" />, onSelect: () => void savePdfCopy(project, pdfPath) });
-  if (pdfPath) more.push({ label: "Open in your PDF app", icon: <Codicon name="link-external" />, onSelect: () => void openPath(pdfPath) });
+  if (pdfPath && project) more.push({ label: "Save PDF as…", icon: <Glyph name="save-as" />, onSelect: () => void savePdfCopy(project, pdfPath) });
+  if (pdfPath) more.push({ label: "Open in your PDF app", icon: <Glyph name="link-external" />, onSelect: () => void openPath(pdfPath) });
 
   return (
     <div
@@ -326,7 +326,7 @@ export function PdfViewer({ status }: { status?: ReactNode }) {
         }
       }}
     >
-      <div role="toolbar" aria-label="PDF" className="@container flex h-[30px] shrink-0 items-center border-b border-border px-1.5 text-[13px]">
+      <div role="toolbar" aria-label="PDF" className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border px-2 text-sm">
         <input
           aria-label="Page number"
           value={page}
@@ -334,16 +334,16 @@ export function PdfViewer({ status }: { status?: ReactNode }) {
             const n = Number(e.target.value);
             if (n >= 1 && n <= pages && pdfViewer.current) pdfViewer.current.currentPageNumber = n;
           }}
-          className="h-[22px] w-8 rounded-sm border border-transparent bg-transparent text-center tabular-nums hover:border-border-strong focus:border-border-strong focus:bg-input"
+          className="h-7 w-8 rounded-sm border border-transparent bg-transparent text-center tabular-nums hover:border-border-strong focus:border-border-strong focus:bg-input"
         />
-        <span className="pr-1.5 text-muted tabular-nums">/ {pages || "–"}</span>
+        <span className="pr-1.5 whitespace-nowrap text-muted tabular-nums">/ {pages || "–"}</span>
         <IconButton label="Zoom out" icon="zoom-out" onClick={() => zoomBy(-1)} />
         <select
           aria-label="Zoom"
           title="Zoom"
           value={knownZoom ? scale : "custom"}
           onChange={(e) => setZoom(e.target.value)}
-          className="h-[22px] w-[74px] rounded-sm bg-transparent px-0.5 hover:bg-surface-2"
+          className="h-7 w-[74px] rounded-sm bg-transparent px-0.5 hover:bg-surface-2"
         >
           {!knownZoom && <option value="custom">{Math.round(Number(scale) * 100)}%</option>}
           {ZOOMS.map(([v, label]) => (
@@ -364,8 +364,7 @@ export function PdfViewer({ status }: { status?: ReactNode }) {
             setTimeout(() => findInput.current?.focus(), 0);
           }}
         />
-        <span className="hidden min-w-0 flex-1 truncate px-2 text-right text-xs text-muted @min-[360px]:block">{status}</span>
-        <span className="flex-1 @min-[360px]:hidden" />
+        <span className="flex-1" />
         {loading && <Loader2 size={14} className="shrink-0 animate-spin text-muted" aria-label="Loading the PDF" />}
         <Menu items={more} trigger={({ open, toggle }) => <IconButton label="More PDF actions" icon="ellipsis" aria-haspopup="menu" aria-expanded={open} onClick={toggle} />} />
       </div>
@@ -394,7 +393,7 @@ export function PdfViewer({ status }: { status?: ReactNode }) {
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1 bg-bg">
+      <div className="relative min-h-0 flex-1 bg-pdf-bg">
         <div
           ref={containerRef}
           onDoubleClick={(e) => void onDoubleClick(e)}
@@ -410,16 +409,16 @@ export function PdfViewer({ status }: { status?: ReactNode }) {
           <div ref={viewerRef} className="pdfViewer" />
         </div>
         {!pdfPath && (
-          <p className="absolute inset-x-0 top-0 p-5 text-[13px] text-muted">{compiling ? "Compiling…" : "The PDF shows here after a successful compile (Ctrl+Enter)."}</p>
+          <p className="absolute inset-x-0 top-0 p-5 text-sm text-muted">{compiling ? "Compiling…" : "The PDF shows here after a successful compile (Ctrl+Enter)."}</p>
         )}
         {error && (
-          <p role="alert" className="absolute inset-x-0 top-0 flex gap-2 border-b border-border bg-surface px-3 py-1.5 text-[13px]">
-            <Codicon name="error" className="mt-px text-danger" />
+          <p role="alert" className="absolute inset-x-0 top-0 flex gap-2 border-b border-border bg-bg px-3.5 py-2 text-sm">
+            <Glyph name="error" className="mt-px text-danger" />
             <span>Couldn't show the PDF: {error}</span>
           </p>
         )}
         {hint && (
-          <p role="status" className="absolute inset-x-0 bottom-0 border-t border-border bg-surface px-3 py-1.5 text-[13px]">
+          <p role="status" className="texo-toast absolute inset-x-4 bottom-4 mx-auto w-fit rounded-lg bg-raised px-3 py-1.5 text-sm shadow-[var(--shadow-pop)]">
             {hint}
           </p>
         )}

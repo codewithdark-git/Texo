@@ -2,7 +2,7 @@
 // The toolbar says which document it is and how old it is. The viewer stays
 // mounted under the notices, so its zoom and scroll survive them.
 import { useEffect, useState } from "react";
-import { Codicon, FileIcon } from "../../components/icons";
+import { FileIcon } from "../../components/icons";
 import { formatRelative } from "../../lib/projects";
 import { useCompile } from "../compileStore";
 import { baseName } from "../paths";
@@ -10,6 +10,7 @@ import { PdfViewer } from "../PdfViewer";
 import { useWorkspace } from "../store";
 import { CompileBlockNote, CompileError, TrustBanner } from "./compileNotices";
 import { useCompileBlock } from "./compileState";
+import { IconButton } from "./ViewHeader";
 
 /** "main.tex, 2 min ago", or what to know about a PDF the last compile didn't make. */
 export function pdfAge(main: string | null, compile: { compiling: boolean; status?: string; finishedAt: number | null }): string {
@@ -38,6 +39,8 @@ export function PdfGroup({ onClose }: PdfGroupProps) {
   const finishedAt = useCompile((s) => s.finishedAt);
   const block = useCompileBlock();
   const name = pdfName(main);
+  const stale = !compiling && result?.status !== "success" && !!result?.pdfPath;
+  const status = result?.pdfPath ? pdfAge(main, { compiling, status: result.status, finishedAt }) : compiling ? "Compiling…" : "";
 
   // "2 min ago" moves on by itself.
   const [, tick] = useState(0);
@@ -48,24 +51,29 @@ export function PdfGroup({ onClose }: PdfGroupProps) {
 
   return (
     <section aria-label="PDF" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-[35px] shrink-0 bg-surface shadow-[inset_0_-1px_0_var(--border)]">
-        <div className="relative flex min-w-0 items-center gap-1.5 border-r border-border bg-bg pr-2 pl-3 text-[13px] text-strong">
-          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-accent" />
+      <div className="relative flex h-10 shrink-0 items-center border-b border-border pr-1.5 pl-3.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-strong">
           <FileIcon path={name} />
           <span className="truncate" title={name}>
             {name}
           </span>
-          {onClose && (
-            <button type="button" aria-label="Close the PDF" title="Close the PDF" onClick={onClose} className="grid size-5 shrink-0 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text">
-              <Codicon name="close" />
-            </button>
+          {status && (
+            <span title={status} className={`ml-1 min-w-0 truncate text-xs ${stale ? "text-danger" : "text-muted"}`}>
+              {status}
+            </span>
           )}
         </div>
+        {onClose && <IconButton label="Close the PDF" icon="close" onClick={onClose} />}
+        {compiling && (
+          <span aria-hidden="true" className="texo-fade-in absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
+            <span className="texo-bar-indeterminate block h-full rounded-full bg-accent" />
+          </span>
+        )}
       </div>
       <CompileError />
       {block ? <CompileBlockNote block={block} /> : <TrustBanner />}
       <div className={block ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-        <PdfViewer status={result?.pdfPath ? pdfAge(main, { compiling, status: result.status, finishedAt }) : compiling ? "Compiling…" : ""} />
+        <PdfViewer />
       </div>
     </section>
   );
