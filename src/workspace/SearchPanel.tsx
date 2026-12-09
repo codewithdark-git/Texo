@@ -3,7 +3,7 @@
 // edits count; everything else is read from disk.
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/Dialog";
-import { Codicon, FileIcon, Loader2, type CodiconName } from "../components/icons";
+import { Glyph, FileIcon, Loader2, type GlyphName } from "../components/icons";
 import { inputClass } from "../components/ui/Input";
 import { errorText } from "../lib/api";
 import { revealSource } from "./EditorPane";
@@ -22,7 +22,7 @@ const MAX_NAMED = 5;
 /** Text before a match that is being replaced: less, so what it becomes fits too. */
 const SHORT_LEAD = 12;
 
-function OptionToggle({ label, icon, on, onClick }: { label: string; icon: CodiconName; on: boolean; onClick: () => void }) {
+function OptionToggle({ label, icon, on, onClick }: { label: string; icon: GlyphName; on: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -30,15 +30,15 @@ function OptionToggle({ label, icon, on, onClick }: { label: string; icon: Codic
       title={label}
       aria-pressed={on}
       onClick={onClick}
-      className={`grid size-5 shrink-0 place-items-center rounded-[3px] ${on ? "bg-selected text-selected-ink" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+      className={`grid size-5 shrink-0 place-items-center rounded-sm ${on ? "bg-selected text-selected-ink" : "text-muted hover:bg-surface-2 hover:text-text"}`}
     >
-      <Codicon name={icon} />
+      <Glyph name={icon} />
     </button>
   );
 }
 
 /** The button at the end of a row, there while the pointer or the keyboard is on the row. */
-function ReplaceRow({ label, icon, disabled, onRun }: { label: string; icon: CodiconName; disabled: boolean; onRun: (button: HTMLElement) => void }) {
+function ReplaceRow({ label, icon, disabled, onRun }: { label: string; icon: GlyphName; disabled: boolean; onRun: (button: HTMLElement) => void }) {
   return (
     <IconButton
       label={label}
@@ -74,7 +74,7 @@ export function HitText({ hit, to }: { hit: SearchHit; to: string | null }) {
 /** How the last replacing went, with the way back. */
 export function ReplaceNote({ last, busy, onUndo }: { last: LastReplace; busy: boolean; onUndo: () => void }) {
   return (
-    <div role="status" className="mt-1.5 text-[13px]">
+    <div role="status" className="mt-1.5 text-sm">
       <p>
         {last.text}{" "}
         {last.changed.length > 0 && (
@@ -256,9 +256,9 @@ export function SearchPanel({ focusKey }: { focusKey: number }) {
             title={replacing ? "Hide replace" : "Show replace"}
             aria-expanded={replacing}
             onClick={() => useSearchState.setState({ replacing: !replacing })}
-            className="absolute inset-y-0 -left-[18px] grid w-4 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text"
+            className="absolute inset-y-0 -left-[18px] grid w-4 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
           >
-            <Codicon name={replacing ? "chevron-down" : "chevron-right"} />
+            <Glyph name={replacing ? "chevron-down" : "chevron-right"} />
           </button>
           <input
             ref={input}
@@ -298,7 +298,7 @@ export function SearchPanel({ focusKey }: { focusKey: number }) {
         )}
         {last && last.project === projectPath && <ReplaceNote last={last} busy={working} onUndo={() => void undoLast()} />}
         {result && !error && (
-          <p role="status" className="mt-1.5 text-[13px] text-muted">
+          <p role="status" className="mt-1.5 text-sm text-muted">
             {result.total === 0 ? "No results." : `${count(result.total, "result")} in ${count(result.files.length, "file")}`}
           </p>
         )}
@@ -309,7 +309,7 @@ export function SearchPanel({ focusKey }: { focusKey: number }) {
         )}
       </div>
 
-      <div ref={list} className="min-h-0 flex-1 overflow-auto pb-[22px]">
+      <div ref={list} className="min-h-0 flex-1 overflow-auto px-1.5 pb-7">
         {result?.files.map((file) => {
           const open = !collapsed.has(file.path);
           const dir = parentDir(file.path);
@@ -317,7 +317,7 @@ export function SearchPanel({ focusKey }: { focusKey: number }) {
             <div key={file.path}>
               <div className="group relative">
                 <button type="button" data-row aria-expanded={open} onClick={() => toggleFile(file.path)} title={file.path} className={`gap-1 pr-2 pl-1 ${rowClass}`}>
-                  <Codicon name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
+                  <Glyph name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
                   <FileIcon path={file.path} />
                   <span className="truncate pl-0.5">{baseName(file.path)}</span>
                   {dir && <span className="truncate pl-1 text-xs text-muted">{dir}</span>}

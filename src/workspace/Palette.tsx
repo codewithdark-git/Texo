@@ -67,7 +67,7 @@ export function PaletteRow({ item, id, selected, onPick, onPoint }: { item: Pale
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
       style={indent > 1 ? { paddingLeft: 8 + (indent - 1) * 12 } : undefined}
-      className={`flex h-[22px] items-center gap-1.5 rounded-[3px] px-2 text-[13px] ${selected ? "bg-selected text-selected-ink" : ""}`}
+      className={`flex h-7 items-center gap-1.5 rounded-sm px-2 text-sm ${selected ? "bg-selected text-selected-ink" : ""}`}
     >
       {icon}
       <span className="shrink-0 truncate">{name}</span>
@@ -161,7 +161,7 @@ export function Palette() {
         role="dialog"
         aria-modal="true"
         aria-label={parseInput(text).mode === "commands" ? "Run a command" : "Go to a file"}
-        className="texo-menu flex max-h-[min(60vh,430px)] w-full max-w-[600px] flex-col rounded-[6px] border border-border-strong bg-surface shadow-[var(--shadow-pop)]"
+        className="texo-menu flex max-h-[min(60vh,430px)] w-full max-w-[600px] flex-col rounded-xl border border-border-strong bg-raised shadow-[var(--shadow-pop)]"
       >
         <div className="p-1.5">
           <input
@@ -178,7 +178,7 @@ export function Palette() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
-            className="h-[26px] w-full rounded-sm border border-border-strong bg-input px-2 text-[13px] text-text"
+            className="h-[30px] w-full rounded-sm border border-border-strong bg-input px-2 text-sm text-text"
           />
         </div>
         <ul ref={list} id={LIST_ID} role="listbox" aria-label="Results" className="min-h-0 overflow-y-auto px-1.5 pb-1.5">
@@ -187,7 +187,7 @@ export function Palette() {
           ))}
         </ul>
         {items.length === 0 && (
-          <p role="status" className="px-3.5 pb-2.5 text-[13px] text-muted">
+          <p role="status" className="px-3.5 pb-2.5 text-sm text-muted">
             {emptyText(text, sources)}
           </p>
         )}

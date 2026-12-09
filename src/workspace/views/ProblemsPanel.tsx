@@ -2,7 +2,7 @@
 // with filters, "Fix issues", and the errors' explanations. A row jumps to its
 // line. The shell draws the panel's tabs; this is what is under them.
 import { useState } from "react";
-import { Codicon, FileIcon, type CodiconName } from "../../components/icons";
+import { Glyph, FileIcon, type GlyphName } from "../../components/icons";
 import { ExplainIssueButton, FixIssuesButton } from "../../ai/AiButtons";
 import type { Issue, Severity } from "../../lib/api";
 import { useCompile } from "../compileStore";
@@ -15,7 +15,7 @@ import { noteClass, rowClass } from "./ViewHeader";
 
 type Filter = "all" | Severity;
 
-const ICONS: Record<Severity, [CodiconName, string, string]> = {
+const ICONS: Record<Severity, [GlyphName, string, string]> = {
   error: ["error", "text-danger", "Error"],
   warning: ["warning", "text-warning", "Warning"],
   badbox: ["info", "text-info", "Layout"],
@@ -35,9 +35,9 @@ function ProblemRow({ issue }: { issue: Issue }) {
         disabled={!issue.file}
         onClick={() => void (issue.file && revealSource(issue.file, issue.line ?? 1))}
         title={aside ? `${issue.message}\n${aside}` : undefined}
-        className="flex min-h-[22px] min-w-0 flex-1 gap-1.5 py-0.5 pr-2 pl-10 text-left text-[13px]"
+        className="flex min-h-7 min-w-0 flex-1 gap-1.5 py-0.5 pr-2 pl-10 text-left text-sm"
       >
-        <Codicon name={icon} className={`mt-px ${tone}`} aria-label={word} />
+        <Glyph name={icon} className={`mt-px ${tone}`} aria-label={word} />
         <span className={`min-w-0 flex-1 ${isError ? "break-words" : "truncate"}`}>
           {issue.message}
           {issue.line && <span className="text-muted tabular-nums"> [Ln {issue.line}]</span>}
@@ -59,7 +59,7 @@ function FileGroup({ file, issues }: { file: string | null; issues: Issue[] }) {
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} title={file ?? undefined} className={`gap-1 pr-3 pl-2 ${rowClass}`}>
-        <Codicon name={open ? "chevron-down" : "chevron-right"} />
+        <Glyph name={open ? "chevron-down" : "chevron-right"} />
         {file && <FileIcon path={file} />}
         <span className="shrink-0">{file ? baseName(file) : "The whole document"}</span>
         {file && <span className="min-w-0 truncate text-xs text-muted">{folderOf(file)}</span>}
@@ -91,7 +91,7 @@ export function ProblemList({ issues }: { issues: Issue[] }) {
       {consequences.length > 0 && (
         <li>
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`gap-1 pr-3 pl-2 ${rowClass}`}>
-            <Codicon name={open ? "chevron-down" : "chevron-right"} />
+            <Glyph name={open ? "chevron-down" : "chevron-right"} />
             <span className="truncate text-muted">{consequenceSummary(consequences)}. Fix the error above first.</span>
           </button>
           {open && (
@@ -141,7 +141,7 @@ export function ProblemsPanel({ project }: { project: string }) {
                     type="button"
                     aria-pressed={filter === value}
                     onClick={() => setFilter(value)}
-                    className={`h-[22px] tabular-nums hover:text-text ${filter === value ? "text-text underline decoration-accent underline-offset-4" : "text-muted"}`}
+                    className={`h-7 tabular-nums hover:text-text ${filter === value ? "text-text underline decoration-accent underline-offset-4" : "text-muted"}`}
                   >
                     {label}
                   </button>
@@ -151,7 +151,7 @@ export function ProblemsPanel({ project }: { project: string }) {
               </span>
             </div>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto px-1.5">
             <TrustBanner />
             <CompileHints />
             <ProblemList issues={shown} />

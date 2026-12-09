@@ -1,9 +1,9 @@
-// The project's files as a tree: 22 px rows that the arrow keys walk through,
+// The project's files as a tree: rows that the arrow keys walk through,
 // with the file actions on the header and in the right-click menu.
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Codicon, ExternalLink, FileIcon, FilePlus, FolderOpen, FolderPlus, Pencil, Star, Trash2, Upload } from "../components/icons";
+import { Glyph, ExternalLink, FileIcon, FilePlus, FolderOpen, FolderPlus, Pencil, Star, Trash2, Upload } from "../components/icons";
 import { ConfirmDialog, PromptDialog } from "../components/Dialog";
 import { isHiddenPath, useShowHidden } from "../lib/hiddenFiles";
 import { fileManagerName, trashName } from "../ui";
@@ -166,7 +166,7 @@ export function FileTree({ dropTarget, open: shown = true, onToggle }: FileTreeP
           style={{ paddingLeft: 4 + depth * 12 }}
           className={`gap-1 pr-2 ${isActive ? selectedRowClass : rowClass} ${dropHere ? "outline outline-accent -outline-offset-1" : ""}`}
         >
-          <span className="w-4 shrink-0 text-muted">{node.isDir && <Codicon name={open ? "chevron-down" : "chevron-right"} />}</span>
+          <span className="w-4 shrink-0 text-muted">{node.isDir && <Glyph name="chevron-right" size={12} className={`m-0.5 transition-transform duration-[var(--dur-2)] ${open ? "rotate-90" : ""}`} />}</span>
           <FileIcon path={node.name} folder={node.isDir} open={open} />
           <span className="truncate pl-0.5">{node.name}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-xs text-muted">
@@ -200,7 +200,7 @@ export function FileTree({ dropTarget, open: shown = true, onToggle }: FileTreeP
         <div
           data-drop-dir=""
           onContextMenu={(e) => onContext(e, null)}
-          className={`min-h-0 flex-1 overflow-auto pb-[22px] ${dropTarget === "" ? "bg-surface-2 outline outline-accent -outline-offset-1" : ""}`}
+          className={`min-h-0 flex-1 overflow-auto px-1.5 pb-7 ${dropTarget === "" ? "bg-surface-2 outline outline-accent -outline-offset-1" : ""}`}
         >
           <div ref={rowsRef} role="tree" aria-label="Files" onKeyDown={onTreeKey}>
             {tree.map((n) => renderNode(n, 0))}

@@ -39,7 +39,7 @@ export function ExplorerView({ project, dropTarget }: ExplorerViewProps) {
     saveExplorer(prefs);
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    const step = e.key === "ArrowUp" ? 22 : e.key === "ArrowDown" ? -22 : 0;
+    const step = e.key === "ArrowUp" ? 28 : e.key === "ArrowDown" ? -28 : 0;
     if (!step) return;
     e.preventDefault();
     update({ outlineHeight: clampOutline(prefs.outlineHeight + step) });

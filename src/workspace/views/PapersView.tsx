@@ -3,7 +3,7 @@
 // library, online search and citation checks are.
 import { useEffect, useState } from "react";
 import { openPapersTab } from "../../ai/tabs/aiTabsStore";
-import { Codicon } from "../../components/icons";
+import { Glyph } from "../../components/icons";
 import { Input } from "../../components/ui/Input";
 import { SEARCH_DEBOUNCE_MS, searchArgs, useLibrary } from "../../library/libraryStore";
 import { openInLibrary } from "../../library/PaperStrip";
@@ -144,10 +144,10 @@ export function PapersView({ project }: { project: string }) {
           }}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-[22px]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-7">
         {unavailable ? (
           <p role="status" className="flex gap-2 px-5 py-1.5">
-            <Codicon name="warning" className="mt-px text-warning" />
+            <Glyph name="warning" className="mt-px text-warning" />
             <span>{unavailable}</span>
           </p>
         ) : error ? (
@@ -180,7 +180,7 @@ export function PapersView({ project }: { project: string }) {
         )}
         {q && (
           <button type="button" onClick={searchOnline} className={`gap-2 pr-3 pl-5 text-accent! ${rowClass}`}>
-            <Codicon name="globe" />
+            <Glyph name="globe" />
             <span className="truncate">Search online for “{q}”</span>
           </button>
         )}

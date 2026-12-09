@@ -2,7 +2,7 @@
 // then the finished ones. A row opens the task's own tab; its right-click
 // menu has the same actions as that page.
 import { useCallback, useState, type MouseEvent } from "react";
-import { Codicon } from "../../components/icons";
+import { Glyph } from "../../components/icons";
 import { ContextMenu, Menu, type MenuItem } from "../../components/Menu";
 import { Input } from "../../components/ui/Input";
 import { ProgressBar } from "../../components/ui/ProgressBar";
@@ -60,14 +60,14 @@ export function TaskRow({ run, stream, onMenu }: { run: RunSummary; stream?: str
 
 /** The right-click menu of a task: what its page offers, for the state it is in. */
 export function taskMenu(project: string, run: RunSummary): (MenuItem | "divider")[] {
-  const items: (MenuItem | "divider")[] = [{ label: "Open", icon: <Codicon name="go-to-file" />, onSelect: () => openRunTab(run.id) }];
-  const add = (label: string, icon: Parameters<typeof Codicon>[0]["name"], onSelect: () => void) => items.push({ label, icon: <Codicon name={icon} />, onSelect });
+  const items: (MenuItem | "divider")[] = [{ label: "Open", icon: <Glyph name="go-to-file" />, onSelect: () => openRunTab(run.id) }];
+  const add = (label: string, icon: Parameters<typeof Glyph>[0]["name"], onSelect: () => void) => items.push({ label, icon: <Glyph name={icon} />, onSelect });
   if (run.status === "awaiting_input" && isRebuttalPlan(run.awaiting)) add("Review the plan", "checklist", () => openAgentDialog({ type: "plan", runId: run.id }));
   if (run.pendingFiles > 0 || run.conflictFiles > 0) add("Review changes", "diff", () => openAgentDialog({ type: "changes", runId: run.id }));
   if (run.hasReport) add("Open report", "file-text", () => openAgentDialog({ type: "report", runId: run.id }));
   if (isActive(run.status)) add("Stop", "debug-stop", () => void stopRun(run.id));
   if (canRetry(run)) add("Retry", "debug-restart", () => void retryRun(project, run.id));
-  items.push("divider", { label: "Delete", icon: <Codicon name="trash" />, danger: true, onSelect: () => openAgentDialog({ type: "delete", run }) });
+  items.push("divider", { label: "Delete", icon: <Glyph name="trash" />, danger: true, onSelect: () => openAgentDialog({ type: "delete", run }) });
   return items;
 }
 
@@ -116,8 +116,8 @@ export function TasksView({ project }: { project: string }) {
             />
             <Menu
               items={[
-                { label: "Manage agents…", icon: <Codicon name="settings-gear" />, onSelect: () => useUi.getState().openSettings("agents") },
-                { label: "Refresh", icon: <Codicon name="refresh" />, onSelect: () => void useRuns.getState().load(project) },
+                { label: "Manage agents…", icon: <Glyph name="settings-gear" />, onSelect: () => useUi.getState().openSettings("agents") },
+                { label: "Refresh", icon: <Glyph name="refresh" />, onSelect: () => void useRuns.getState().load(project) },
               ]}
               trigger={({ open, toggle }) => <IconButton label="More task actions" icon="ellipsis" aria-haspopup="menu" aria-expanded={open} onClick={toggle} />}
             />

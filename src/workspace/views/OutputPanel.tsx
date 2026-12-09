@@ -64,7 +64,7 @@ export function OutputPanel() {
             }}
             className="min-h-0 flex-1 overflow-auto px-5 py-1.5 font-mono text-xs leading-[18px] whitespace-pre-wrap select-text"
           >
-            {text || <span className="font-sans text-[13px] text-muted">{fullLog ? "No log file yet." : "No output yet."}</span>}
+            {text || <span className="font-sans text-sm text-muted">{fullLog ? "No log file yet." : "No output yet."}</span>}
           </pre>
         </>
       )}

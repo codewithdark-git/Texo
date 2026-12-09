@@ -3,7 +3,7 @@
 // with the button that applies them.
 import type { ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Codicon } from "../../components/icons";
+import { Glyph } from "../../components/icons";
 import { Button } from "../../components/Dialog";
 import { bibtexBackendEdit, parseHint } from "../../editor/biblatexFix";
 import { toast } from "../../ui";
@@ -14,7 +14,7 @@ import { compileNews, type CompileBlock } from "./compileState";
 
 function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex shrink-0 gap-2 border-b border-border px-5 py-2 text-[13px]">
+    <div className="flex shrink-0 gap-2 border-b border-border px-5 py-2 text-sm">
       <span className="mt-px shrink-0">{icon}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
@@ -27,7 +27,7 @@ export function TrustBanner() {
   const trust = useCompile((s) => s.trust);
   if (!ignored) return null;
   return (
-    <Note icon={<Codicon name="warning" className="text-warning" />}>
+    <Note icon={<Glyph name="warning" className="text-warning" />}>
       <p>
         This project has a <span className="font-mono">latexmkrc</span> file. It can run programs on your PC, so Texo skipped it. Trust the project only if you know where it came from.
       </p>
@@ -80,7 +80,7 @@ export function CompileHints() {
   return hints?.map((hint) => {
     const { fix, arg, text } = parseHint(hint);
     return (
-      <Note key={hint} icon={<Codicon name="info" className="text-info" />}>
+      <Note key={hint} icon={<Glyph name="info" className="text-info" />}>
         <p>{text}</p>
         {fix === "biblatex-bibtex" && (
           <Button className="mt-1.5" onClick={() => void switchToBibtexBackend()}>
@@ -112,7 +112,7 @@ export function CompileError() {
   if (!error) return null;
   return (
     <div role="alert">
-      <Note icon={<Codicon name="error" className="text-danger" />}>{error}</Note>
+      <Note icon={<Glyph name="error" className="text-danger" />}>{error}</Note>
     </div>
   );
 }
@@ -122,9 +122,9 @@ export function CompileBlockNote({ block }: { block: CompileBlock }) {
   const refresh = useCompile((s) => s.refreshToolchains);
   if (!block) return null;
   if (block === "noMainDocument")
-    return <p className="px-5 py-2 text-[13px]">There's no main document to compile. Right-click a .tex file in the Explorer and choose “Set as main document”.</p>;
+    return <p className="px-5 py-2 text-sm">There's no main document to compile. Right-click a .tex file in the Explorer and choose “Set as main document”.</p>;
   return (
-    <div className="max-w-[60ch] px-5 py-2 text-[13px]">
+    <div className="max-w-[60ch] px-5 py-2 text-sm">
       <p className="font-semibold">No LaTeX installation found</p>
       <p className="mt-1">
         Texo's built-in engine is missing, and no MiKTeX or TeX Live was found. Reinstall Texo to restore the built-in engine, or install MiKTeX, then check again.
