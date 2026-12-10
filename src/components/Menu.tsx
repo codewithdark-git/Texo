@@ -160,7 +160,7 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => onMenuKey(e, () => close(true))}
       style={{ ...(place?.style ?? { top: 0, left: 0 }), visibility: place ? undefined : "hidden" }}
-      className="texo-menu fixed z-50 rounded-[4px] border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]"
+      className="texo-menu fixed z-50 rounded-md border border-border-strong bg-raised p-1 shadow-[var(--shadow-pop)]"
     >
       {items.map((item, i) =>
         item === "divider" ? (
@@ -175,7 +175,7 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
               close(true);
               item.onSelect();
             }}
-            className={`group flex w-full items-start gap-2 rounded-[3px] px-2 py-1 text-left text-[13px] outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
+            className={`group flex w-full items-start gap-2 rounded-sm px-2 py-1 text-left text-sm outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
               item.danger ? "text-danger" : "text-text"
             }`}
           >
@@ -263,7 +263,7 @@ export function ContextMenu({
       data-align="start"
       onKeyDown={(e) => onMenuKey(e, close)}
       style={{ left: pos.x, top: pos.y }}
-      className="texo-menu fixed z-50 min-w-52 rounded-[4px] border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]"
+      className="texo-menu fixed z-50 min-w-52 rounded-md border border-border-strong bg-raised p-1 shadow-[var(--shadow-pop)]"
     >
       {items.map((item, i) =>
         item === "divider" ? (
@@ -278,7 +278,7 @@ export function ContextMenu({
               close();
               item.onSelect();
             }}
-            className={`group flex w-full items-center gap-2 rounded-[3px] px-2 py-1 text-left text-[13px] outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
+            className={`group flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-sm outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
               item.danger ? "text-danger" : "text-text"
             }`}
           >

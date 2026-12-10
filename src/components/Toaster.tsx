@@ -25,7 +25,7 @@ export function Toaster() {
             // Moving between its own buttons keeps the hold.
             onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && resumeToast(t.id, "focus")}
             onAnimationEnd={(e) => t.leaving && e.target === e.currentTarget && removeToast(t.id)}
-            className={`${t.leaving ? "texo-toast-out" : "texo-toast"} pointer-events-auto flex items-start gap-2 rounded-[4px] border border-border-strong bg-surface px-3 py-2 text-[13px] shadow-[var(--shadow-pop)]`}
+            className={`${t.leaving ? "texo-toast-out" : "texo-toast"} pointer-events-auto flex items-start gap-2 rounded-md border border-border-strong bg-raised px-3 py-2 text-sm shadow-[var(--shadow-pop)]`}
           >
             <Icon size={16} className={`mt-px shrink-0 ${className}`} />
             <span className="flex-1 break-words">{t.text}</span>

@@ -45,7 +45,7 @@ export function Modal({ title, children, onClose, wide, extraWide }: ModalProps)
         aria-modal="true"
         aria-label={title}
         onKeyDown={trapTab}
-        className={`texo-pop max-h-[calc(100vh-2rem)] w-full overflow-y-auto rounded-[6px] border border-border-strong bg-surface p-4 shadow-[var(--shadow-pop)] ${extraWide ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md"}`}
+        className={`texo-pop max-h-[calc(100vh-2rem)] w-full overflow-y-auto rounded-xl border border-border-strong bg-raised p-4 shadow-[var(--shadow-pop)] ${extraWide ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md"}`}
       >
         <h2 className="mb-3 text-base font-semibold text-strong">{title}</h2>
         {children}
@@ -73,7 +73,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex h-[26px] items-center gap-1.5 rounded-sm px-3 text-[13px] whitespace-nowrap disabled:opacity-50 ${styles} ${className}`}
+      className={`inline-flex h-[30px] items-center gap-1.5 rounded-sm px-3 text-sm whitespace-nowrap disabled:opacity-50 ${styles} ${className}`}
       {...props}
     />
   );
@@ -112,7 +112,7 @@ export function PromptDialog({
           if (value.trim()) onSubmit(value.trim());
         }}
       >
-        <label htmlFor={id} className="mb-1 block text-[13px]">{label}</label>
+        <label htmlFor={id} className="mb-1 block text-sm">{label}</label>
         <Input
           id={id}
           ref={input}
@@ -151,7 +151,7 @@ export function ConfirmDialog({
 }: ConfirmProps) {
   return (
     <Modal title={title} onClose={onClose}>
-      <div className="text-[13px] leading-[1.45]">{message}</div>
+      <div className="text-sm leading-[1.45]">{message}</div>
       <div className="mt-4 flex justify-end gap-2">
         <Button onClick={onClose}>Cancel</Button>
         <Button autoFocus variant={danger ? "danger" : "primary"} onClick={onConfirm}>

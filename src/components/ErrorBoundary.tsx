@@ -51,7 +51,7 @@ export function Crashed({ part, as = "area", other, error, onRetry }: Omit<Props
   );
   if (as === "bar") {
     return (
-      <div role="alert" title={said} className="flex h-[35px] shrink-0 items-center gap-2 border-y border-border bg-surface px-3 text-[13px]">
+      <div role="alert" title={said} className="flex h-10 shrink-0 items-center gap-2 border-y border-border bg-surface px-3 text-sm">
         {part} stopped working.
         <button type="button" onClick={onRetry} className="text-link hover:underline">
           Try again
@@ -68,7 +68,7 @@ export function Crashed({ part, as = "area", other, error, onRetry }: Omit<Props
   if (as === "dialog") {
     return (
       <Modal title={`${part} stopped working`} onClose={other ? () => (other.run(), onRetry()) : onRetry}>
-        <div role="alert" className="text-[13px] leading-[1.45]">
+        <div role="alert" className="text-sm leading-[1.45]">
           {body}
         </div>
         <div className="mt-4 flex justify-end gap-2">
@@ -81,7 +81,7 @@ export function Crashed({ part, as = "area", other, error, onRetry }: Omit<Props
     );
   }
   return (
-    <div role="alert" className="h-full min-h-0 w-full flex-1 overflow-auto p-5 text-[13px] leading-[1.45]">
+    <div role="alert" className="h-full min-h-0 w-full flex-1 overflow-auto p-5 text-sm leading-[1.45]">
       <p className="font-semibold text-strong">{part} stopped working.</p>
       {body}
       <div className="mt-3 flex flex-wrap gap-2">

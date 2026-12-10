@@ -1,6 +1,6 @@
 // The small building blocks of the settings pages, shared by their sections.
 import { isValidElement, type ReactNode } from "react";
-import { Codicon } from "./icons";
+import { Glyph } from "./icons";
 import { SegmentedControl } from "./ui/SegmentedControl";
 
 /**
@@ -9,12 +9,12 @@ import { SegmentedControl } from "./ui/SegmentedControl";
  * click target.
  */
 export function Row({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
-  const name = "text-[13px] font-semibold text-strong";
+  const name = "text-sm font-semibold text-strong";
   if (isValidElement(children) && children.type === Toggle) {
     return (
       <div className="py-2.5">
         {help && <div className={`mb-1 ${name}`}>{label}</div>}
-        <label className="flex items-start gap-2 text-[13px]">
+        <label className="flex items-start gap-2 text-sm">
           {children}
           <span className={help ? "text-muted" : name}>{help ?? label}</span>
         </label>
@@ -24,7 +24,7 @@ export function Row({ label, help, children }: { label: string; help?: string; c
   return (
     <div className="py-2.5">
       <div className={name}>{label}</div>
-      {help && <div className="mt-0.5 text-[13px] text-muted">{help}</div>}
+      {help && <div className="mt-0.5 text-sm text-muted">{help}</div>}
       <div className="mt-1.5 flex flex-wrap items-center gap-2">{children}</div>
     </div>
   );
@@ -43,7 +43,7 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
         checked ? "border-accent bg-accent text-accent-ink" : "border-border-strong bg-input"
       }`}
     >
-      {checked && <Codicon name="check" size={14} />}
+      {checked && <Glyph name="check" size={14} />}
     </button>
   );
 }
