@@ -4,7 +4,7 @@
 
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Codicon, FileIcon, Loader2 } from "../../components/icons";
+import { Glyph, FileIcon, Loader2 } from "../../components/icons";
 import { Button } from "../../components/Dialog";
 import type { ChatMessage, ProposedTask, ToolUse } from "../../lib/chatApi";
 import { agentsApi } from "../../lib/agentsApi";
@@ -122,7 +122,7 @@ function ToolList({ tools }: { tools: (ToolUse & { running?: boolean })[] }) {
     <ul className="mb-1.5 text-xs text-muted">
       {tools.map((t, i) => (
         <li key={i} className="flex min-h-5 items-center gap-1.5" title={t.summary || t.name}>
-          {t.running ? <Loader2 size={14} className="shrink-0 animate-spin" /> : <Codicon name={t.ok ? "check" : "error"} size={14} className={t.ok ? "" : "text-danger"} />}
+          {t.running ? <Loader2 size={14} className="shrink-0 animate-spin" /> : <Glyph name={t.ok ? "check" : "error"} size={14} className={t.ok ? "" : "text-danger"} />}
           <span className="truncate">{t.summary || t.name}</span>
         </li>
       ))}
@@ -190,7 +190,7 @@ function AssistantMessage({ message, last }: { message: ChatMessage; last: boole
       {message.stopped && <Aside>Stopped</Aside>}
       {message.error && (
         <div role="alert" className="mt-1 flex items-start gap-2">
-          <Codicon name="error" className="mt-0.5 text-danger" />
+          <Glyph name="error" className="mt-0.5 text-danger" />
           <div className="min-w-0 flex-1">
             <p className="break-words">{message.error.message}</p>
             {last && (
@@ -250,7 +250,7 @@ export function MessageList({ messages, pending }: { messages: ChatMessage[]; pe
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
-      className="min-h-0 flex-1 overflow-y-auto text-[13px]"
+      className="min-h-0 flex-1 overflow-y-auto text-sm"
     >
       {messages.map((m, i) =>
         m.role === "user" ? <UserMessage key={m.id} message={m} /> : <AssistantMessage key={m.id} message={m} last={i === lastAssistant} />,

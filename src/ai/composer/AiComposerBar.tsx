@@ -9,7 +9,7 @@
 // The "+" menu has files, pictures and the same agents.
 
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FocusEvent, type KeyboardEvent, type RefObject } from "react";
-import { Codicon, FileIcon, Loader2 } from "../../components/icons";
+import { Glyph, FileIcon, Loader2 } from "../../components/icons";
 import type { AiProviderInfo } from "../../lib/api";
 import { useUi, toast } from "../../ui";
 import { useWorkspace } from "../../workspace/store";
@@ -72,7 +72,7 @@ function SetupLine({ text, onClick }: { text: string; onClick: () => void }) {
         ref={button}
         type="button"
         onClick={onClick}
-        className="flex h-[26px] w-full items-center rounded-sm border border-border-strong px-2 text-left text-[13px] hover:bg-surface-2"
+        className="flex h-[30px] w-full items-center rounded-sm border border-border-strong px-2 text-left text-sm hover:bg-surface-2"
       >
         <span className="truncate">{text}</span>
       </button>
@@ -353,7 +353,7 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
   };
 
   return (
-    <div className="relative mx-2.5 mt-1.5 mb-2.5 shrink-0 text-[13px]">
+    <div className="relative mx-2.5 mt-1.5 mb-2.5 shrink-0 text-sm">
       {slashOpen && (
         <SuggestList
           label="Agents"
@@ -391,8 +391,8 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
         {picker(imagePicker, IMAGE_ACCEPT)}
         {attachments.length > 0 && <AttachmentList />}
         {agent && (
-          <div className="flex h-[26px] items-center gap-1.5 border-b border-border pr-1 pl-2" title={agent.hint}>
-            <Codicon name={AGENT_ICONS[agent.icon]} className="text-muted" />
+          <div className="flex h-[30px] items-center gap-1.5 border-b border-border pr-1 pl-2" title={agent.hint}>
+            <Glyph name={AGENT_ICONS[agent.icon]} className="text-muted" />
             <span className="min-w-0 flex-1 truncate">
               {agent.label} <span className="font-mono text-xs text-muted">/{agent.slug}</span>
             </span>
@@ -401,9 +401,9 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
               aria-label={`Leave ${agent.label}`}
               title="Back to chat (Backspace at the start)"
               onClick={leaveAgent}
-              className="grid size-[22px] shrink-0 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text"
+              className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
             >
-              <Codicon name="close" />
+              <Glyph name="close" />
             </button>
           </div>
         )}
@@ -446,9 +446,9 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => openMenu(!menuOpen)}
-                className="grid size-[22px] shrink-0 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text"
+                className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
               >
-                <Codicon name="add" />
+                <Glyph name="add" />
               </button>
             }
           >
@@ -480,9 +480,9 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
               aria-pressed={including}
               onClick={() => useChat.getState().setIncludeContext(!includeOn)}
               title={includeHint(editorNow, including)}
-              className="inline-flex h-[22px] min-w-0 shrink items-center gap-1 rounded-[3px] px-1 text-xs text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
+              className="inline-flex h-7 min-w-0 shrink items-center gap-1 rounded-sm px-1 text-xs text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
             >
-              <Codicon name={including ? "check" : "circle-slash"} size={14} />
+              <Glyph name={including ? "check" : "circle-slash"} size={14} />
               <span className="truncate">{includeLabel(editorNow)}</span>
             </button>
           )}
@@ -496,7 +496,7 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
               disabled={!canSend}
               aria-label={start?.full}
               title={`${start?.full} (Enter)`}
-              className="flex h-[22px] shrink-0 items-center gap-1 rounded-sm bg-accent px-2 text-xs text-accent-ink hover:bg-accent-strong disabled:opacity-50"
+              className="flex h-7 shrink-0 items-center gap-1 rounded-sm bg-accent px-2 text-xs text-accent-ink hover:bg-accent-strong disabled:opacity-50"
             >
               {starting && <Loader2 size={12} className="animate-spin" />}
               {start?.short}
@@ -508,9 +508,9 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
               disabled={pending.stopping}
               aria-label="Stop the answer"
               title="Stop the answer"
-              className="grid size-[22px] shrink-0 place-items-center rounded-[3px] text-text hover:bg-surface-2 disabled:opacity-50"
+              className="grid size-[26px] shrink-0 place-items-center rounded-sm text-text hover:bg-surface-2 disabled:opacity-50"
             >
-              <Codicon name="debug-stop" />
+              <Glyph name="debug-stop" />
             </button>
           ) : (
             <button
@@ -519,9 +519,9 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
               disabled={!canSend}
               aria-label="Send"
               title={reading ? "Reading attachments…" : "Send (Enter). Shift+Enter starts a new line."}
-              className="grid size-[22px] shrink-0 place-items-center rounded-[3px] text-accent enabled:hover:bg-surface-2 disabled:text-muted disabled:opacity-60"
+              className="grid size-[26px] shrink-0 place-items-center rounded-sm text-accent enabled:hover:bg-surface-2 disabled:text-muted disabled:opacity-60"
             >
-              <Codicon name="send" />
+              <Glyph name="send" />
             </button>
           )}
         </div>
@@ -539,7 +539,7 @@ function AttachmentList() {
   return (
     <ul aria-label="Attachments" className="max-h-28 overflow-y-auto border-b border-border py-0.5">
       {attachments.map((a) => (
-        <li key={a.id} title={a.note ?? a.name} className="flex h-[22px] items-center gap-1.5 pr-1 pl-2 text-xs">
+        <li key={a.id} title={a.note ?? a.name} className="flex h-7 items-center gap-1.5 pr-1 pl-2 text-xs">
           {a.status === "reading" ? (
             <Loader2 size={14} className="shrink-0 animate-spin text-muted" />
           ) : a.kind === "image" && a.dataUrl ? (
@@ -553,9 +553,9 @@ function AttachmentList() {
             aria-label={`Remove ${a.name}`}
             title="Remove"
             onClick={() => useChat.getState().removeAttachment(a.id)}
-            className="grid size-[18px] shrink-0 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text"
+            className="grid size-[18px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
           >
-            <Codicon name="close" size={14} />
+            <Glyph name="close" size={14} />
           </button>
         </li>
       ))}

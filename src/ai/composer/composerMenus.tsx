@@ -2,13 +2,13 @@
 // "@", and the "+" menu (files, pictures, agents).
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Codicon, FileIcon, type CodiconName } from "../../components/icons";
+import { Glyph, FileIcon, type GlyphName } from "../../components/icons";
 import { Input } from "../../components/ui/Input";
 import type { FileEntry } from "../../lib/api";
 import type { AgentEntry, AgentIcon } from "./agentMenu";
 import { attachableFiles, suggestFiles } from "./composerLogic";
 
-export const AGENT_ICONS: Record<AgentIcon, CodiconName> = {
+export const AGENT_ICONS: Record<AgentIcon, GlyphName> = {
   fix: "tools",
   review: "checklist",
   respond: "comment-discussion",
@@ -39,7 +39,7 @@ export function SuggestList<T>({ label, items, pick, empty, keyOf, render, onPic
     list.current?.children[pick]?.scrollIntoView({ block: "nearest" });
   }, [pick]);
   return (
-    <div data-side="top" className="texo-menu absolute inset-x-0 bottom-full z-40 mb-1 overflow-hidden rounded-lg border border-border-strong bg-surface py-1 shadow-[var(--shadow-pop)]">
+    <div data-side="top" className="texo-menu absolute inset-x-0 bottom-full z-40 mb-1 overflow-hidden rounded-lg border border-border-strong bg-raised py-1 shadow-[var(--shadow-pop)]">
       {items.length === 0 ? (
         <p className="px-3 py-1 text-muted">{empty}</p>
       ) : (
@@ -57,7 +57,7 @@ export function SuggestList<T>({ label, items, pick, empty, keyOf, render, onPic
                   onPick(item);
                 }}
                 onMouseEnter={() => onHover(i)}
-                className={`flex min-h-[22px] w-full items-center gap-2 px-3 py-0.5 text-left ${i === pick ? "bg-selected text-selected-ink" : ""}`}
+                className={`flex min-h-7 w-full items-center gap-2 px-3 py-0.5 text-left ${i === pick ? "bg-selected text-selected-ink" : ""}`}
               >
                 {render(item)}
               </button>
@@ -73,7 +73,7 @@ export function SuggestList<T>({ label, items, pick, empty, keyOf, render, onPic
 export function AgentOption({ agent }: { agent: AgentEntry }) {
   return (
     <>
-      <Codicon name={AGENT_ICONS[agent.icon]} />
+      <Glyph name={AGENT_ICONS[agent.icon]} />
       <span className="min-w-0 flex-1 truncate" title={agent.hint}>
         {agent.label}
       </span>
@@ -209,7 +209,7 @@ export function PlusMenu({ view, onView, files, entries, current, onComputerFile
 const Divider = () => <div className="my-1 h-px bg-border" />;
 
 interface MenuRowProps {
-  icon: CodiconName | ReactNode;
+  icon: GlyphName | ReactNode;
   label: string;
   /** Shown on hover. */
   hint?: string;
@@ -229,13 +229,13 @@ function MenuRow({ icon, label, hint, trail, submenu, active, onSelect }: MenuRo
       aria-current={active ? "true" : undefined}
       data-submenu={submenu ? "" : undefined}
       onClick={onSelect}
-      className="flex min-h-6 w-full items-center gap-2 px-3 text-left text-[13px] text-text hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink"
+      className="flex min-h-6 w-full items-center gap-2 px-3 text-left text-sm text-text hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink"
     >
-      <span className="shrink-0">{typeof icon === "string" ? <Codicon name={icon as CodiconName} /> : icon}</span>
+      <span className="shrink-0">{typeof icon === "string" ? <Glyph name={icon as GlyphName} /> : icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {trail && <span className="shrink-0 font-mono text-xs opacity-80">{trail}</span>}
-      {active && <Codicon name="check" />}
-      {submenu && <Codicon name="chevron-right" />}
+      {active && <Glyph name="check" />}
+      {submenu && <Glyph name="chevron-right" />}
     </button>
   );
 }

@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Codicon } from "../../components/icons";
+import { Glyph } from "../../components/icons";
 import { type AiProviderInfo } from "../../lib/api";
 import { useUi, toast } from "../../ui";
 import { Button } from "../../components/Dialog";
@@ -44,7 +44,7 @@ export const columnClass = "mx-auto w-full max-w-3xl px-5";
 function SetupNote({ children, action, more }: { children: ReactNode; action: string; more?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   return (
-    <div ref={box} className={`${columnClass} py-2 text-[13px]`}>
+    <div ref={box} className={`${columnClass} py-2 text-sm`}>
       <p>{children}</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         <Button variant="primary" onClick={toAiSettings}>
@@ -92,7 +92,7 @@ function Notice({ provider, onAccepted }: { provider: AiProviderInfo; onAccepted
     }
   };
   return (
-    <section ref={box} aria-label="AI privacy note" className="max-h-[70%] shrink-0 overflow-y-auto border-t border-border text-[13px]">
+    <section ref={box} aria-label="AI privacy note" className="max-h-[70%] shrink-0 overflow-y-auto border-t border-border text-sm">
       <div className={`${columnClass} py-3`}>
         <p className="font-semibold">Before you chat with {provider.label}</p>
         <p className="mt-1">When you send a message, Texo sends {provider.label}:</p>
@@ -149,9 +149,9 @@ function FailureBanner({ failure, recheck }: { failure: SendFailure; recheck: ()
   }, [failure.at, failure.kind, recheck]);
   const toSettings = SETTINGS_KINDS.includes(failure.kind);
   return (
-    <div role="alert" className="shrink-0 border-t border-border text-[13px]">
+    <div role="alert" className="shrink-0 border-t border-border text-sm">
       <div className={`${columnClass} flex items-start gap-2 py-2 pr-2`}>
-        <Codicon name="error" className="mt-0.5 text-danger" />
+        <Glyph name="error" className="mt-0.5 text-danger" />
         <div className="min-w-0 flex-1">
           <p className="break-words">{text}</p>
           {toSettings ? (
@@ -167,8 +167,8 @@ function FailureBanner({ failure, recheck }: { failure: SendFailure; recheck: ()
             )
           )}
         </div>
-        <button type="button" aria-label="Dismiss" title="Dismiss" onClick={dismiss} className="grid size-[22px] shrink-0 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text">
-          <Codicon name="close" />
+        <button type="button" aria-label="Dismiss" title="Dismiss" onClick={dismiss} className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text">
+          <Glyph name="close" />
         </button>
       </div>
     </div>
@@ -180,7 +180,7 @@ const STARTERS = ["Summarise my paper in five sentences.", "What is unclear in m
 function EmptyChat({ onStarter }: { onStarter: (text: string) => void }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={`${columnClass} py-2 text-[13px]`}>
+      <div className={`${columnClass} py-2 text-sm`}>
         <p>Ask about your paper, or for help with a passage. It can read your project but never changes it; for changes it suggests a task you can run. Answers can be wrong, so check them.</p>
         <p className="mt-3 mb-0.5 text-muted">For example</p>
         <ul>
@@ -235,13 +235,13 @@ export function ChatBody({ project }: { project: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {!online && (
-        <p role="status" className="flex shrink-0 gap-2 border-b border-border px-5 py-1.5 text-[13px]">
-          <Codicon name="warning" className="mt-px text-warning" />
+        <p role="status" className="flex shrink-0 gap-2 border-b border-border px-5 py-1.5 text-sm">
+          <Glyph name="warning" className="mt-px text-warning" />
           <span>You're offline. Messages can't be answered until you're back online.</span>
         </p>
       )}
       {listError && !current && (
-        <p role="alert" className="shrink-0 px-5 py-1.5 text-[13px] text-danger">
+        <p role="alert" className="shrink-0 px-5 py-1.5 text-sm text-danger">
           {listError}
         </p>
       )}
@@ -270,17 +270,17 @@ export function ChatTab({ project }: { project: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <ChatHistory className="mx-auto w-full max-w-3xl shrink-0">
         {({ open, toggle }) => (
-          <div className="flex h-[35px] items-center gap-0.5 pr-3.5 pl-4">
+          <div className="flex h-10 items-center gap-0.5 pr-3.5 pl-4">
             <button
               type="button"
               aria-haspopup="listbox"
               aria-expanded={open}
               onClick={toggle}
               title="Your chats in this project"
-              className="flex h-[22px] min-w-0 items-center gap-1 rounded-[3px] px-1 text-left text-[13px] hover:bg-surface-2"
+              className="flex h-7 min-w-0 items-center gap-1 rounded-sm px-1 text-left text-sm hover:bg-surface-2"
             >
               <span className="truncate">{title ?? "New chat"}</span>
-              <Codicon name="chevron-down" className="text-muted" />
+              <Glyph name="chevron-down" className="text-muted" />
             </button>
             <span className="flex-1" />
             <button
@@ -288,9 +288,9 @@ export function ChatTab({ project }: { project: string }) {
               aria-label="New chat"
               title="New chat"
               onClick={() => useChat.getState().startNew()}
-              className="grid size-[22px] shrink-0 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text"
+              className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
             >
-              <Codicon name="add" />
+              <Glyph name="add" />
             </button>
           </div>
         )}

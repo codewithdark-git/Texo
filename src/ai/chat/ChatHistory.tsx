@@ -3,7 +3,7 @@
 // button; the side bar has a small one in its title row.
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Codicon, Loader2 } from "../../components/icons";
+import { Glyph, Loader2 } from "../../components/icons";
 import { ConfirmDialog, PromptDialog } from "../../components/Dialog";
 import { Input } from "../../components/ui/Input";
 import { matchesText } from "../../lib/fuzzy";
@@ -19,7 +19,7 @@ interface ChatHistoryProps {
   className?: string;
 }
 
-const rowButton = "grid size-[22px] shrink-0 place-items-center rounded-[3px] opacity-0 hover:bg-surface focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100";
+const rowButton = "grid size-[26px] shrink-0 place-items-center rounded-sm opacity-0 hover:bg-surface focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100";
 
 export function ChatHistory({ children, className = "" }: ChatHistoryProps) {
   const chats = useChat((s) => s.chats);
@@ -111,7 +111,7 @@ export function ChatHistory({ children, className = "" }: ChatHistoryProps) {
           ref={list}
           tabIndex={-1}
           onKeyDown={onListKeys}
-          className="texo-menu absolute inset-x-2 top-full z-30 max-h-80 max-w-md overflow-y-auto rounded-lg border border-border-strong bg-surface py-1 text-[13px] shadow-[var(--shadow-pop)]"
+          className="texo-menu absolute inset-x-2 top-full z-30 max-h-80 max-w-md overflow-y-auto rounded-lg border border-border-strong bg-raised py-1 text-sm shadow-[var(--shadow-pop)]"
         >
           {chats.length === 0 && <p className="px-3 py-1 text-muted">No chats yet. Your first message starts one.</p>}
           {chats.length > 0 && (
@@ -147,7 +147,7 @@ export function ChatHistory({ children, className = "" }: ChatHistoryProps) {
                       setRenaming({ id: c.id, title: c.title });
                     }}
                   >
-                    <Codicon name="edit" size={14} />
+                    <Glyph name="edit" size={14} />
                   </button>
                   <button
                     type="button"
@@ -159,7 +159,7 @@ export function ChatHistory({ children, className = "" }: ChatHistoryProps) {
                       setDeleting({ id: c.id, title: c.title });
                     }}
                   >
-                    <Codicon name="trash" size={14} />
+                    <Glyph name="trash" size={14} />
                   </button>
                 </div>
               );

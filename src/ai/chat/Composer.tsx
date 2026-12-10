@@ -59,7 +59,7 @@ export function ModelPicker({ provider, disabled, className = "max-w-[50%]" }: {
         }
         setChoice(next);
       }}
-      className={`h-[22px] min-w-0 ${className} shrink truncate rounded-[3px] border-0 bg-transparent px-1 text-xs text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50`}
+      className={`h-7 min-w-0 ${className} shrink truncate rounded-sm border-0 bg-transparent px-1 text-xs text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50`}
     >
       <option value="">{defaultLabel}</option>
       {extra.map((m) => (
