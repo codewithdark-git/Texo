@@ -14,13 +14,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         type="button"
         aria-label="Close settings"
         onClick={onClose}
-        className="float-right -mt-[34px] grid size-[22px] place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
+        className="float-right -mt-[34px] grid size-[26px] place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
       >
         <X size={16} />
       </button>
       {/* As tall as the window allows: its height less the dialog's margins, border, padding and title. */}
       <div className="-mx-4 -mb-4 flex h-[calc(100vh-82px)] flex-col border-t border-border">
-        <Suspense fallback={<p className="p-4 text-[13px] text-muted">Loading…</p>}>
+        <Suspense fallback={<p className="p-4 text-sm text-muted">Loading…</p>}>
           <SettingsPage project={null} />
         </Suspense>
       </div>

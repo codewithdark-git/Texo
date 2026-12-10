@@ -174,14 +174,14 @@ describe("Support entry points", () => {
   it("the activity bar, and the heart at its foot, fit the smallest window (860x540)", () => {
     for (const layout of ["split", "code", "pdf"] as Layout[]) {
       for (const asked of [null, "chat", "sidebar"] as const) {
-        expect(fitColumns(860, { ...DEFAULT_LAYOUT, layout, asked, chatOpen: true, sidebar: 520, chatWidth: 640 }).activity).toBe(48);
+        expect(fitColumns(860, { ...DEFAULT_LAYOUT, layout, asked, chatOpen: true, sidebar: 520, chatWidth: 640 }).activity).toBe(52);
       }
     }
     const html = renderToStaticMarkup(createElement(ActivityBar, { shown: null, onView: () => {}, tasks: 0 }));
     const buttons = html.match(/<button[^>]*>/g)!;
-    for (const b of buttons) expect(b).toMatch(/\bh-12\b/);
+    for (const b of buttons) expect(b).toMatch(/\bh-11\b/);
     // With room left for a three-line message above the columns.
-    expect(buttons.length * 48).toBeLessThanOrEqual(540 - TITLE_BAR_HEIGHT - STATUS_BAR_HEIGHT - 60);
+    expect(buttons.length * 44).toBeLessThanOrEqual(540 - TITLE_BAR_HEIGHT - STATUS_BAR_HEIGHT - 60);
   });
 
   it("the Help menu has Support Texo, and the activity bar's button is the only one in the workspace", () => {

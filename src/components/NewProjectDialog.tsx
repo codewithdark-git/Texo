@@ -90,7 +90,7 @@ export function NewProjectDialog({ initial, onClose }: { initial?: Template; onC
           >
             {CATEGORIES.map((c) => (
               <div key={c} role="group" aria-label={c}>
-                <div aria-hidden="true" className="flex h-[22px] items-center px-2 text-xs text-muted">
+                <div aria-hidden="true" className="flex h-7 items-center px-2 text-xs text-muted">
                   {c}
                 </div>
                 {ORDER.filter((t) => t.category === c).map((t) => {
@@ -107,7 +107,7 @@ export function NewProjectDialog({ initial, onClose }: { initial?: Template; onC
                       onClick={() => pick(t.id)}
                       onDoubleClick={() => void create(t.id)}
                       onKeyDown={(e) => onRowKey(e, t.id)}
-                      className={`flex h-[22px] w-full items-center pr-2 pl-4 text-left text-[13px] ${
+                      className={`flex h-7 w-full items-center pr-2 pl-4 text-left text-sm ${
                         selected ? "bg-selected text-selected-ink" : "hover:bg-surface-2"
                       }`}
                     >
@@ -119,7 +119,7 @@ export function NewProjectDialog({ initial, onClose }: { initial?: Template; onC
             ))}
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col text-[13px]">
+          <div className="flex min-w-0 flex-1 flex-col text-sm">
             <div className="flex gap-4" aria-live="polite">
               <div className="min-w-0 flex-1">
                 <h3 className="font-semibold text-strong">{info.title}</h3>

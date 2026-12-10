@@ -20,8 +20,8 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         <div className="gap-8 sm:columns-2">
           {shortcutGroups().map(({ title, rows }) => (
             <section key={title} className="mb-5 break-inside-avoid-column">
-              <h3 className="mb-1 text-[13px] font-semibold text-strong">{title}</h3>
-              <dl className="text-[13px]">
+              <h3 className="mb-1 text-sm font-semibold text-strong">{title}</h3>
+              <dl className="text-sm">
                 {rows.map((row) => (
                   <div key={`${row.keys} ${row.title}`} className="flex items-baseline justify-between gap-4 border-b border-border py-1 last:border-b-0">
                     <dt>{row.title}</dt>
@@ -44,7 +44,7 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="About Texo" onClose={onClose}>
       <AboutFacts />
-      <p className="mt-3 text-[13px] leading-[1.45] text-muted">
+      <p className="mt-3 text-sm leading-[1.45] text-muted">
         A desktop LaTeX editor with a live PDF preview. Your projects stay plain folders on your disk.
       </p>
       <div className="mt-4 flex flex-wrap justify-end gap-2">

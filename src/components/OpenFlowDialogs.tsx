@@ -35,8 +35,8 @@ function ReadOnlyDialog({
   const copyToProjects = useApp((s) => s.copyToProjects);
   return (
     <Modal title="This folder can't be changed" onClose={onClose}>
-      <p className="text-[13px] leading-[1.45]">{prompt.message}</p>
-      <p className="mt-2 text-[13px] leading-[1.45]">
+      <p className="text-sm leading-[1.45]">{prompt.message}</p>
+      <p className="mt-2 text-sm leading-[1.45]">
         The copy goes into your projects folder. The original folder is left exactly as it is.
       </p>
       <div className="mt-4 flex justify-end gap-2">
@@ -89,7 +89,7 @@ function ChooseMainDialog({
 
   return (
     <Modal title="Which file is your document?" onClose={onClose}>
-      <p className="text-[13px] leading-[1.45]">
+      <p className="text-sm leading-[1.45]">
         This folder has several files that could each be compiled into a PDF. Texo picked the one that looks most
         like your paper. Choose another if it's wrong; you can change it later by right-clicking a file and choosing
         “Set as main document”.
@@ -106,7 +106,7 @@ function ChooseMainDialog({
                 onClick={() => void choose(file)}
                 aria-current={current || undefined}
                 title={file}
-                className={`flex h-[22px] w-full items-center gap-1.5 px-2 text-left text-[13px] disabled:opacity-60 ${current ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
+                className={`flex h-7 w-full items-center gap-1.5 px-2 text-left text-sm disabled:opacity-60 ${current ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
               >
                 <FileIcon path={file} className={current ? "text-inherit" : ""} />
                 <span className="truncate">{name}</span>
@@ -146,12 +146,12 @@ function MissingDialog({
 
   return (
     <Modal title="Texo can't find this project" onClose={onClose}>
-      <p className="text-[13px] leading-[1.45]">
+      <p className="text-sm leading-[1.45]">
         <strong className="font-semibold text-strong">{project.name}</strong> was in{" "}
         <span className="break-all">{lastKnownPlace(project)}</span>, but that folder isn't there any more.
         It may have been moved, renamed or deleted, or it's on a drive or network share that isn't connected right now.
       </p>
-      <p className="mt-2 text-[13px] leading-[1.45]">
+      <p className="mt-2 text-sm leading-[1.45]">
         If you moved it, show Texo where it is now. Removing it from the list doesn't delete any files.
       </p>
       <div className="mt-4 flex justify-end gap-2">

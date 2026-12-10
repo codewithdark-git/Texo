@@ -34,9 +34,9 @@ export function SupportActivityButton() {
         type="button"
         onClick={() => openDialog("support")}
         aria-label="Support Texo"
-        className="grid h-12 w-[47px] place-items-center text-muted hover:text-strong"
+        className="group grid h-11 w-11 place-items-center rounded-lg text-top-dim hover:text-top-ink"
       >
-        <Heart size={24} />
+        <Heart size={22} className="transition-transform duration-[var(--dur-3)] group-hover:scale-110" />
       </button>
     </Tooltip>
   );
@@ -45,7 +45,7 @@ export function SupportActivityButton() {
 export function SupportDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Support Texo" onClose={onClose}>
-      <div className="space-y-3 text-[13px] leading-[1.45]">
+      <div className="space-y-3 text-sm leading-[1.45]">
         <p>
           Texo is free and has no ads. It keeps getting better because the people who use it choose to support the
           project with funds. Every contribution goes straight to development.
@@ -71,7 +71,7 @@ export function SupportDialog({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={() => void openUrl(REPO)}
-          className="inline-flex items-center gap-1.5 text-[13px] text-accent hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline"
           title="Starring the repository on GitHub helps too"
         >
           <Star size={14} /> Star on GitHub

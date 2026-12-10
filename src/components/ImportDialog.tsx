@@ -36,7 +36,7 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 function Problem({ text }: { text: string }) {
   return (
-    <p role="alert" className="mt-3 flex items-start gap-1.5 text-[13px]">
+    <p role="alert" className="mt-3 flex items-start gap-1.5 text-sm">
       <AlertCircle size={14} className="mt-0.5 text-danger" /> {text}
     </p>
   );
@@ -115,7 +115,7 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
   return (
     <Modal title="Import a project" onClose={() => !busy && onClose()}>
       {(step.kind === "pick" || step.kind === "reading") && (
-        <div className="text-[13px]">
+        <div className="text-sm">
           {step.kind === "reading" ? (
             <p className="flex items-center gap-2">
               <Loader2 size={14} className="animate-spin" /> Reading {baseName(step.file)}…
@@ -140,7 +140,7 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
             void start();
           }}
         >
-          <div className="flex items-start gap-2 text-[13px]">
+          <div className="flex items-start gap-2 text-sm">
             <FileArchive className="mt-px text-muted" />
             <div className="min-w-0">
               <div className="truncate" title={step.file}>{baseName(step.file)}</div>
@@ -153,7 +153,7 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
           </div>
 
           {step.preview.warnings.length > 0 && (
-            <ul className="mt-3 space-y-1 text-[13px]">
+            <ul className="mt-3 space-y-1 text-sm">
               {step.preview.warnings.map((w) => (
                 <li key={w} className="flex items-start gap-2">
                   <AlertTriangle className="mt-px text-warning" />
@@ -163,7 +163,7 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
             </ul>
           )}
 
-          <label htmlFor="import-name" className="mt-3 mb-1 block text-[13px]">
+          <label htmlFor="import-name" className="mt-3 mb-1 block text-sm">
             Project name
           </label>
           <Input
@@ -174,7 +174,7 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
             onChange={(e) => setName(e.target.value)}
           />
 
-          <label htmlFor="import-main" className="mt-3 mb-1 block text-[13px]">
+          <label htmlFor="import-main" className="mt-3 mb-1 block text-sm">
             Main document
           </label>
           {step.preview.texFiles.length > 0 ? (
@@ -192,7 +192,7 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
               ))}
             </select>
           ) : (
-            <p className="text-[13px] text-muted">No .tex files found. You can pick a main document later.</p>
+            <p className="text-sm text-muted">No .tex files found. You can pick a main document later.</p>
           )}
 
           {busy && (
