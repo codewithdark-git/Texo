@@ -47,7 +47,7 @@ export function SecretField({ label, placeholder = "Paste your key here", hasKey
   return (
     <>
       {hasKey && !replacing ? (
-        <div className="flex min-h-[26px] flex-wrap items-center gap-2">
+        <div className="flex min-h-[30px] flex-wrap items-center gap-2">
           {confirmRemove ? (
             <>
               <span className="mr-1">Remove the saved key?</span>

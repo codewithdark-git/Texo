@@ -58,10 +58,10 @@ export function WebSettings() {
     };
   }, []);
 
-  if (error) return <p className="py-3 text-[13px] text-danger">These settings couldn't be loaded: {error}</p>;
+  if (error) return <p className="py-3 text-sm text-danger">These settings couldn't be loaded: {error}</p>;
   if (!status)
     return (
-      <p className="flex items-center gap-2 py-3 text-[13px] text-muted">
+      <p className="flex items-center gap-2 py-3 text-sm text-muted">
         <Loader2 size={16} className="animate-spin" /> Loading…
       </p>
     );

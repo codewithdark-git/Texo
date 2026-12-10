@@ -52,7 +52,7 @@ import {
 import { InlineConfirm } from "./InlineConfirm";
 import { updateAi, useProviders } from "./useProviders";
 
-const ICON_BUTTON = "grid size-[22px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40";
+const ICON_BUTTON = "grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40";
 
 /** The provider's live model list (null: not loaded or can't be listed). */
 function useLiveModels(provider: AiProviderInfo) {
@@ -124,10 +124,10 @@ function ProfilesAndDefaults({ provider, project }: { provider: AiProviderInfo; 
     };
   }, [project]);
 
-  if (loadError) return <p className="py-3 text-[13px] text-danger">The agent settings couldn't be loaded: {loadError}</p>;
+  if (loadError) return <p className="py-3 text-sm text-danger">The agent settings couldn't be loaded: {loadError}</p>;
   if (!view)
     return (
-      <p className="flex items-center gap-2 py-3 text-[13px] text-muted">
+      <p className="flex items-center gap-2 py-3 text-sm text-muted">
         <Loader2 size={16} className="animate-spin" /> Loading the agents…
       </p>
     );
@@ -199,7 +199,7 @@ function Profiles({
                   setCreating(null);
                   setSelected(on ? null : p.id);
                 }}
-                className={`flex h-[22px] w-full items-center gap-3 px-2 text-left ${on ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
+                className={`flex h-7 w-full items-center gap-3 px-2 text-left ${on ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
               >
                 <span className="min-w-0 flex-1 truncate">{p.name}</span>
                 <span className="min-w-0 truncate text-xs text-muted">{sourceLabel(p)}</span>
@@ -554,7 +554,7 @@ function FallbackList({
       {fallbacks.length > 0 && (
         <ol className="mb-1.5">
           {fallbacks.map((m, i) => (
-            <li key={m} className="flex h-[22px] items-center gap-1.5">
+            <li key={m} className="flex h-7 items-center gap-1.5">
               <span className="text-muted">{i + 1}.</span>
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{m}</span>
               <button type="button" aria-label={`Try ${m} earlier`} disabled={i === 0} className={ICON_BUTTON} onClick={() => onChange(moveUp(fallbacks, i))}>

@@ -20,7 +20,7 @@ export function ModelsSettings() {
   return (
     <>
       {!settings.enabled && (
-        <p className="max-w-[640px] border-b border-border py-3 text-[13px]">
+        <p className="max-w-[640px] border-b border-border py-3 text-sm">
           Chat and agents are turned off, so none of this is used.{" "}
           <button type="button" className="text-link hover:underline" onClick={() => void updateAi({ enabled: true })}>
             Turn them on
@@ -45,7 +45,7 @@ export function ModelsSettings() {
 function PrivacyLink() {
   if (useSearching()) return null;
   return (
-    <p className="max-w-[640px] py-3 text-[13px]">
+    <p className="max-w-[640px] py-3 text-sm">
       <button type="button" className="text-link hover:underline" onClick={() => useUi.getState().openSettings("privacy")}>
         What gets sent, and to whom
       </button>

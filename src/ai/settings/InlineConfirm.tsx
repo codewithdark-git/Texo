@@ -21,7 +21,7 @@ export function InlineConfirm({
     <div
       role="alertdialog"
       aria-label={confirmLabel}
-      className="mt-3 rounded-sm border border-border-strong bg-surface px-3 py-2.5 text-[13px]"
+      className="mt-3 rounded-sm border border-border-strong bg-surface px-3 py-2.5 text-sm"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
