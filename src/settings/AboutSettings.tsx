@@ -58,18 +58,18 @@ export function AboutFacts() {
         <Logo size={40} />
         <div>
           <div className="text-base font-semibold text-strong">Texo</div>
-          <div className="text-[13px] text-muted">Version {version || "…"}</div>
+          <div className="text-sm text-muted">Version {version || "…"}</div>
         </div>
       </div>
-      <div className="text-[13px]">
+      <div className="text-sm">
         <Facts
           rows={[
             ["LaTeX engine", engineName],
             ["Licence", "MIT"],
             [
-              "Icons",
+              "Icons and fonts",
               <>
-                Codicons by Microsoft, CC BY 4.0.{" "}
+                Phosphor icons and open fonts.{" "}
                 <button type="button" aria-expanded={notices} className="text-link hover:underline" onClick={() => setNotices(!notices)}>
                   {notices ? "Hide third-party notices" : "Third-party notices"}
                 </button>

@@ -73,8 +73,9 @@ describe("the search", () => {
 
   it("looks through names, help and other words, for every word typed", () => {
     expect(findSettings("  ", "all")).toBeNull();
-    expect(find("font")).toEqual(["editor.fontSize"]);
+    expect(find("font size")).toEqual(["editor.fontSize"]);
     expect(find("DARK")).toEqual(["appearance.theme"]);
+    expect(find("blackboard")).toEqual(["appearance.look"]);
     expect(find("synctex")).toEqual(["editor.hidden"]);
     expect(find("wrap long")).toEqual(["editor.wordWrap"]);
     expect(find("nvidia")).toEqual(["models.provider"]);

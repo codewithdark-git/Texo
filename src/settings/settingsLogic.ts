@@ -68,6 +68,7 @@ export const SETTINGS = define({
   "editor.texMode": { section: "editor", title: "Open LaTeX files in", help: "Mode used when you open a .tex file.", words: "code visual" },
   "editor.mdMode": { section: "editor", title: "Open Markdown files in", help: "Mode used when you open a .md file.", words: "code visual" },
   "editor.mathHover": { section: "editor", title: "Formula preview", help: "Show the rendered formula when the pointer rests on maths.", words: "hover math equation" },
+  "editor.liveMath": { section: "editor", title: "Draw the formula you edit", help: "Show a displayed formula under its lines in the code editor while the cursor is in it.", words: "live preview math equation inline" },
   "editor.comments": { section: "editor", title: "Comments in Visual mode", help: "Show LaTeX comments in Visual mode. They never appear in the PDF." },
   "editor.displayMath": { section: "editor", title: "New displayed formulas", help: "How Visual mode writes a formula on its own line.", words: "brackets equation math" },
   "editor.hidden": {
@@ -79,7 +80,8 @@ export const SETTINGS = define({
   "editor.root": { section: "editor", title: "Projects folder", help: "Where new projects are saved.", words: "location path directory" },
   "editor.external": { section: "editor", title: "Projects in other folders", help: "Folders you opened from outside the projects folder.", words: "external path" },
 
-  "appearance.theme": { section: "appearance", title: "Colour theme", help: "Applies to the app, the editor and the window frame.", words: "color dark light system" },
+  "appearance.look": { section: "appearance", title: "Look", help: "The colours, corners and letters of the whole app.", words: "theme color colour palette blackboard cyanotype bindery green blue red font" },
+  "appearance.theme": { section: "appearance", title: "Light or dark", help: "Applies to the app, the editor and the window frame.", words: "color dark light system" },
   "appearance.motion": {
     section: "appearance",
     title: "Motion",
@@ -150,7 +152,7 @@ export const SETTINGS = define({
   },
   "privacy.notice": { section: "privacy", title: "Privacy notice", help: "Texo shows a short notice before the first request to each AI provider.", words: "reset again consent" },
 
-  "about.texo": { section: "about", title: "Texo", words: "version licence license engine icons codicons notices" },
+  "about.texo": { section: "about", title: "Texo", words: "version licence license engine icons fonts phosphor notices" },
   "about.support": { section: "about", title: "Support Texo", help: "Texo is free and has no ads. Contributions pay for its development.", words: "donate sponsor fund" },
 
   "project.name": { section: "project.general", title: "Name", words: "folder path location" },

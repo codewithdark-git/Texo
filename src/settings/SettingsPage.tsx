@@ -93,9 +93,9 @@ export function SettingsPage({ project }: { project: string | null }) {
   };
 
   return (
-    <div className="@container/settings flex min-h-0 flex-1 flex-col bg-bg text-[13px]">
+    <div className="@container/settings flex min-h-0 flex-1 flex-col bg-bg text-sm">
       <div className="flex min-h-0 flex-1 flex-col @min-[400px]/settings:grid @min-[400px]/settings:grid-cols-[clamp(136px,32%,170px)_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="hidden overflow-y-auto border-r border-border py-2.5 @min-[400px]/settings:block">
+        <nav aria-label="Settings sections" className="hidden overflow-y-auto border-r border-border p-1.5 pt-2.5 @min-[400px]/settings:block">
           {(counts ? shown : sections).map(([id, label]) => {
             const here = !counts && id === section;
             return (
@@ -104,7 +104,7 @@ export function SettingsPage({ project }: { project: string | null }) {
                 type="button"
                 aria-current={here ? "page" : undefined}
                 onClick={() => pick(id)}
-                className={`flex h-[22px] w-full items-center gap-2 pr-2.5 pl-[22px] text-left ${here ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
+                className={`flex h-8 w-full items-center gap-2 rounded-md pr-2.5 pl-3 text-left ${here ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
               >
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {counts && <span className="text-xs text-muted tabular-nums">{counts.get(id)}</span>}

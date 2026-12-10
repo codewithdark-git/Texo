@@ -45,7 +45,7 @@ export interface ProjectGeneralModel {
 
 function Waiting({ children }: { children: ReactNode }) {
   return (
-    <span className="flex min-h-[26px] items-center gap-1.5 text-muted">
+    <span className="flex min-h-[30px] items-center gap-1.5 text-muted">
       <Loader2 size={16} className="animate-spin" /> {children}
     </span>
   );

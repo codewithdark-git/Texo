@@ -37,7 +37,7 @@ export function Setting({ id, title = SETTINGS[id].title, help = SETTINGS[id].he
   if (!useShown(id)) return null;
   const name = "font-semibold text-strong";
   return (
-    <div data-setting={id} className="max-w-[640px] border-b border-border pt-3 pb-3.5 text-[13px] last:border-b-0">
+    <div data-setting={id} className="max-w-[640px] border-b border-border pt-3 pb-3.5 text-sm last:border-b-0">
       <div className="flex min-h-[18px] items-center justify-between gap-3">
         {htmlFor ? (
           <label htmlFor={htmlFor} className={name}>

@@ -7,7 +7,8 @@ import { api, errorText, type Compiler, type Toolchains } from "../lib/api";
 import { getEditorPrefs, onEditorPrefs, setEditorPrefs, type EditorPrefs } from "../lib/editorPrefs";
 import { getShowHidden, setShowHidden } from "../lib/hiddenFiles";
 import { getMotionPref, setMotionPref, type MotionPref } from "../lib/motion";
-import { getThemePref, onThemeChange, setThemePref, type ThemePref } from "../lib/theme";
+import { coloursOf, LOOKS, SHAPES, type Look } from "../lib/looks";
+import { getLook, getThemePref, onThemeChange, resolvedTheme, setLook, setThemePref, type Theme, type ThemePref } from "../lib/theme";
 import { useApp } from "../store";
 import { toast } from "../ui";
 import { useCompile } from "../workspace/compileStore";
@@ -43,6 +44,7 @@ export function EditorSettings() {
       <SelectSetting id="editor.texMode" value={prefs.defaultTexMode} options={MODES} onChange={(defaultTexMode) => set({ defaultTexMode })} />
       <SelectSetting id="editor.mdMode" value={prefs.defaultMdMode} options={MODES} onChange={(defaultMdMode) => set({ defaultMdMode })} />
       <ToggleSetting id="editor.mathHover" checked={prefs.mathHover} onChange={(mathHover) => set({ mathHover })} />
+      <ToggleSetting id="editor.liveMath" checked={prefs.liveMath} onChange={(liveMath) => set({ liveMath })} />
       <ToggleSetting id="editor.comments" checked={prefs.visualShowComments} onChange={(visualShowComments) => set({ visualShowComments })} />
       <SelectSetting
         id="editor.displayMath"
@@ -88,12 +90,70 @@ export function EditorSettings() {
   );
 }
 
+/** The looks as small windows to pick from, each drawn in its own colours. */
+function LookSetting() {
+  const [look, set] = useState<Look>(getLook);
+  const [theme, setTheme] = useState<Theme>(resolvedTheme);
+  useEffect(
+    () =>
+      onThemeChange((t, l) => {
+        setTheme(t);
+        set(l);
+      }),
+    [],
+  );
+  return (
+    <Setting id="appearance.look">
+      <div role="radiogroup" aria-label="Look" className="grid max-w-xl grid-cols-[repeat(auto-fill,minmax(116px,1fr))] gap-3">
+        {LOOKS.map(([id, name, hint]) => {
+          const c = coloursOf(id, theme);
+          const s = SHAPES[id];
+          const line = (width: string, colour: string) => <span style={{ width, background: colour }} className="block h-1 rounded-full" />;
+          return (
+            <label key={id} title={hint} className="group cursor-pointer">
+              <input type="radio" name="look" checked={look === id} onChange={() => setLook(id)} className="peer sr-only" />
+              <span
+                aria-hidden="true"
+                style={{ background: c.surface }}
+                className="flex h-[92px] overflow-hidden rounded-lg border border-border-strong transition-transform duration-[var(--dur-3)] ease-standard group-hover:-translate-y-0.5 peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-accent"
+              >
+                <span style={{ background: c.top }} className="flex w-4 flex-col items-center gap-1.5 pt-2">
+                  <span style={{ background: c.accent }} className="size-1.5 rounded-full" />
+                  <span style={{ background: c["top-dim"] }} className="size-1.5 rounded-full" />
+                  <span style={{ background: c["top-dim"] }} className="size-1.5 rounded-full" />
+                </span>
+                <span style={{ padding: s.gap }} className="flex min-w-0 flex-1 gap-1">
+                  <span style={{ background: c.bg, borderRadius: `calc(${s["sheet-radius"]} / 2)`, boxShadow: c["shadow-sheet"] }} className="flex flex-1 flex-col gap-1.5 p-2">
+                    {line("60%", c["code-structure"])}
+                    {line("85%", c.text)}
+                    {line("45%", c["code-reference"])}
+                    {line("70%", c["code-math"])}
+                    {line("35%", c["code-command"])}
+                  </span>
+                  <span style={{ background: c["pdf-bg"], borderRadius: `calc(${s["sheet-radius"]} / 2)` }} className="flex w-[38%] justify-center pt-2">
+                    <span className="h-full w-[72%] bg-white" />
+                  </span>
+                </span>
+              </span>
+              <span style={{ fontFamily: s["ui-font"] }} className="mt-1.5 block text-sm text-strong">
+                {name}
+              </span>
+              <span className="block text-xs text-muted">{hint}</span>
+            </label>
+          );
+        })}
+      </div>
+    </Setting>
+  );
+}
+
 export function AppearanceSettings() {
   const [pref, setPref] = useState<ThemePref>(getThemePref);
   const [motion, setMotion] = useState<MotionPref>(getMotionPref);
   useEffect(() => onThemeChange(() => setPref(getThemePref())), []);
   return (
     <>
+      <LookSetting />
       <SelectSetting
         id="appearance.theme"
         value={pref}
