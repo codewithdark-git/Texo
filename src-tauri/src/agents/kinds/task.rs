@@ -2,7 +2,9 @@
 //!
 //! 1. A planning call (no tools) writes a short numbered plan, shown as a
 //!    message step and parsed by [`parse_plan`].
-//! 2. The standard loop works through it, with every tool.
+//! 2. The standard loop works through it, with every tool. A model that stops
+//!    while tasks are open is sent back to them ([`MAX_STALLED`] times in a
+//!    row without getting anywhere, then the run says it stopped early).
 //! 3. The final message has one line per task (done / partly / not done and
 //!    why), parsed by [`parse_summary`] into the report (kind `task`).
 //!
@@ -11,17 +13,19 @@
 //! and PDF excerpts as text; "Also save into project" files go into the
 //! changeset.
 
+use std::path::Path;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{AgentKind, Outcome};
+use super::{AgentKind, Limits, Outcome};
 use crate::agents::run_loop::{LoopEnd, LoopSpec, RunCx};
 use crate::agents::tools::registry::*;
-use crate::agents::types::{one_line, Phase, PhaseStatus, PlanItem, PlanStatus, Report, RunProgress};
-use crate::ai::error::AiResult;
+use crate::agents::types::{cap, one_line, Phase, PhaseStatus, PlanItem, PlanStatus, Report, RunProgress};
+use crate::ai::error::{AiResult, Kind};
 use crate::ai::llm::{Msg, Part};
 
 pub struct Task;
@@ -29,7 +33,14 @@ pub struct Task;
 const PROMPT: &str = include_str!("prompts/task.md");
 const PLAN_PROMPT: &str = include_str!("prompts/task_plan.md");
 pub const REPORT_KIND: &str = "task";
-pub const MAX_TASKS: usize = 10;
+pub const MAX_TASKS: usize = 24;
+/// A whole paper, section by section, needs far more than a quick fix.
+pub const MAX_STEPS: u32 = 120;
+pub const TIMEOUT: Duration = Duration::from_secs(90 * 60);
+/// Turns in a row that settle no task and call no tool before giving up.
+const MAX_STALLED: u32 = 3;
+/// How much of the outline the planner sees.
+const OUTLINE_CHARS: usize = 6000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,6 +78,10 @@ impl AgentKind for Task {
 
     fn tool_names(&self) -> Vec<&'static str> {
         [FS_READ, FS_WRITE, BUILD, LITERATURE, BIB_WRITE, WEB, MEMORY, PLAN].concat()
+    }
+
+    fn limits(&self) -> Limits {
+        Limits { max_steps: MAX_STEPS, timeout: TIMEOUT, ..Limits::default() }
     }
 
     fn drive<'a>(&'a self, cx: &'a RunCx) -> BoxFut<'a, AiResult<Outcome>> {
@@ -169,13 +184,71 @@ pub fn apply_results(progress: &mut RunProgress, results: &[TaskResult]) {
     }
 }
 
-fn plan_spec(kind: &Task, cx: &RunCx) -> LoopSpec {
+/// The project's .tex files with their size and headings, so the plan can name
+/// real sections (the planner has no tools). Empty when there is nothing to list.
+pub fn outline(root: &Path) -> String {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let heading = R.get_or_init(|| Regex::new(r"^\s*\\(part|chapter|section|subsection)\*?\s*(?:\[[^\]]*\])?\{(.+)").expect("regex"));
+    let mut out = String::new();
+    let files = crate::project::list_files(root);
+    for f in files.iter().filter(|f| f.path.to_lowercase().ends_with(".tex")).take(40) {
+        let Ok(bytes) = std::fs::read(root.join(&f.path)) else { continue };
+        let text = String::from_utf8_lossy(&bytes);
+        out.push_str(&format!("{} ({} lines)\n", f.path, text.lines().count()));
+        for (i, line) in text.lines().enumerate() {
+            if let Some(c) = heading.captures(line) {
+                let title = c[2].rsplit_once('}').map_or(&c[2], |(t, _)| t);
+                let indent = if &c[1] == "subsection" { "    " } else { "  " };
+                out.push_str(&format!("{indent}line {}: {}\n", i + 1, one_line(title, 80)));
+            }
+        }
+    }
+    if out.trim().is_empty() { out } else { format!("\n\nOutline of the project's .tex files:\n{}", cap(&out, OUTLINE_CHARS)) }
+}
+
+fn plan_spec(kind: &Task, cx: &RunCx, outline: &str) -> LoopSpec {
     let mut spec = cx.default_spec(kind);
-    spec.system = format!("{PLAN_PROMPT}{}", cx.system_extra);
+    spec.system = format!("{PLAN_PROMPT}{}{outline}", cx.system_extra);
     spec.tools = Vec::new();
     spec.max_steps = 1;
     spec.stream = false;
     spec
+}
+
+/// Takes over what `new` says about a task; what it doesn't mention stays.
+fn merge_results(old: &mut [TaskResult], new: Vec<TaskResult>) {
+    for (o, n) in old.iter_mut().zip(new) {
+        if n.status != TaskStatus::Unknown {
+            *o = n;
+        }
+    }
+}
+
+/// Fills in tasks the final text didn't mention from what `update_plan` said.
+fn fill_from_plan(results: &mut [TaskResult], plan: &[PlanItem]) {
+    for r in results.iter_mut().filter(|r| r.status == TaskStatus::Unknown) {
+        let Some(item) = plan.iter().find(|i| i.n as usize == r.n) else { continue };
+        r.status = match item.status {
+            PlanStatus::Done => TaskStatus::Done,
+            PlanStatus::Partly => TaskStatus::Partly,
+            PlanStatus::NotDone | PlanStatus::Skipped => TaskStatus::NotDone,
+            _ => continue,
+        };
+        r.note = item.note.clone().unwrap_or_default();
+    }
+}
+
+/// The message that sends the model back to the tasks nothing was said about.
+fn go_on(open: &[&TaskResult], repeated: Option<&str>) -> String {
+    let list: String = open.iter().map(|r| format!("{}. {}\n", r.n, r.task)).collect();
+    let why = match repeated {
+        Some(tool) => format!("You made the same {tool} call again; its result is above. Do something else with it.\n"),
+        None => String::new(),
+    };
+    format!(
+        "{why}These tasks of the plan are still open:\n{list}Go on with task {} now: call a tool, don't only say what you will do. If a task can't be done, say \"{}. not done: <why>\". When all are settled, finish with one line per task.",
+        open[0].n, open[0].n
+    )
 }
 
 async fn drive(kind: &Task, cx: &RunCx) -> AiResult<Outcome> {
@@ -183,7 +256,9 @@ async fn drive(kind: &Task, cx: &RunCx) -> AiResult<Outcome> {
     sh.set_phases(phases());
     sh.set_phase("plan", PhaseStatus::Active, None, None, None);
     // 1. The plan (recorded as a message step by the loop).
-    let plan_out = cx.run_loop(plan_spec(kind, cx)).await?;
+    let root = sh.root.clone();
+    let outline = tokio::task::spawn_blocking(move || outline(&root)).await.unwrap_or_default();
+    let plan_out = cx.run_loop(plan_spec(kind, cx, &outline)).await?;
     let mut tasks = parse_plan(&plan_out.text);
     if tasks.is_empty() {
         let first = cx.request().prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("Do what the user asked");
@@ -193,54 +268,92 @@ async fn drive(kind: &Task, cx: &RunCx) -> AiResult<Outcome> {
     let plan: String = tasks.iter().enumerate().map(|(i, t)| format!("{}. {t}\n", i + 1)).collect();
     sh.set_plan(plan_items(&tasks));
     sh.update(|run| {
-        run.progress.set_phase("plan", PhaseStatus::Done, Some(format!("{} task(s)", tasks.len())), None, None);
+        let count = if tasks.len() == 1 { "1 task".to_string() } else { format!("{} tasks", tasks.len()) };
+        run.progress.set_phase("plan", PhaseStatus::Done, Some(count), None, None);
         run.progress.set_phase("work", PhaseStatus::Active, None, None, None);
     });
 
     // 2. The work.
     let mut spec = cx.default_spec(kind);
-    spec.max_steps = spec.max_steps.saturating_sub(plan_out.steps).max(1);
+    let budget = spec.max_steps.saturating_sub(plan_out.steps).max(1);
     spec.messages.push(Msg::Assistant { text: format!("Plan:\n{plan}"), tool_calls: Vec::new(), replay: None });
     let mut ask = "Now carry out the plan, task by task. Finish with one line per task, numbered as in the plan: \"1. done: ...\", \"2. partly: ...\" or \"3. not done: ...\"."
         .to_string();
     if spec.tools.iter().any(|t| t.spec().name == UPDATE_PLAN) {
         ask.push_str(" As you go, call update_plan with the task number: status \"active\" when you start a task, then \"done\", \"partly\" or \"notDone\".");
     }
+    ask.push_str(&outline);
     spec.messages.push(Msg::User { content: vec![Part::Text { text: ask }] });
-    let out = cx.run_loop(spec).await?;
+
+    let mut results = parse_summary("", &tasks);
+    let (mut used, mut stalled) = (0u32, 0u32);
+    let mut text = String::new();
+    let stopped = loop {
+        let before = sh.snapshot().progress.plan;
+        spec.max_steps = budget.saturating_sub(used).max(1);
+        let out = match cx.run_loop(spec.clone()).await {
+            Ok(out) => out,
+            // Nothing done yet: the error is all there is to say.
+            Err(e) if e.kind == Kind::Cancelled || sh.snapshot().steps.len() <= 1 => return Err(e),
+            // Later, what got done is reported along with what went wrong.
+            Err(e) => break Some(e.message),
+        };
+        used += out.steps;
+        if !out.text.trim().is_empty() {
+            text = out.text.trim().to_string();
+        }
+        let known = |r: &[TaskResult]| r.iter().filter(|r| r.status != TaskStatus::Unknown).count();
+        let settled_before = known(&results);
+        // Text of a turn that was cut short is a thought, not a summary.
+        if matches!(out.end, LoopEnd::Finished | LoopEnd::Report) {
+            merge_results(&mut results, parse_summary(&out.text, &tasks));
+        }
+        let plan_now = sh.snapshot().progress.plan;
+        let mut seen = results.clone();
+        fill_from_plan(&mut seen, &plan_now);
+        let open: Vec<&TaskResult> = seen.iter().filter(|r| r.status == TaskStatus::Unknown).collect();
+        let repeated = match &out.end {
+            LoopEnd::Finished | LoopEnd::Report if open.is_empty() => break None,
+            LoopEnd::Finished | LoopEnd::Report => None,
+            LoopEnd::LoopGuard(tool) if !open.is_empty() => Some(tool.as_str()),
+            _ => break Some(out.end_message()),
+        };
+        if used >= budget {
+            break Some(format!("The agent used all {} of its steps before it finished.", budget + plan_out.steps));
+        }
+        let moved = repeated.is_none() && (out.steps > 1 || known(&results) > settled_before || plan_now != before);
+        stalled = if moved { 0 } else { stalled + 1 };
+        if stalled >= MAX_STALLED {
+            break Some("The agent stopped working before it finished the plan.".to_string());
+        }
+        spec.messages = out.messages.clone();
+        spec.messages.push(Msg::user(go_on(&open, repeated)));
+    };
 
     // 3. The per-task summary.
-    let results = parse_summary(&out.text, &tasks);
-    let stopped = match out.end {
-        LoopEnd::Finished | LoopEnd::Report => None,
-        _ => Some(out.end_message()),
-    };
+    fill_from_plan(&mut results, &sh.snapshot().progress.plan);
     sh.update(|run| {
         let p = &mut run.progress;
         let work = if stopped.is_some() { PhaseStatus::Failed } else { PhaseStatus::Done };
-        p.set_phase("work", work, None, None, None);
+        p.set_phase("work", work, stopped.as_ref().map(|_| "Stopped early".to_string()), None, None);
         apply_results(p, &results);
         p.set_phase("summary", PhaseStatus::Done, None, None, None);
     });
     let counts = |s: TaskStatus| results.iter().filter(|r| r.status == s).count();
-    let summary = format!(
-        "{} of {} task(s) done, {} partly, {} not done{}.",
-        counts(TaskStatus::Done),
-        results.len(),
-        counts(TaskStatus::Partly),
-        counts(TaskStatus::NotDone),
-        match counts(TaskStatus::Unknown) {
-            0 => String::new(),
-            n => format!(", {n} not reported"),
+    let mut parts = vec![format!("{} of {} done", counts(TaskStatus::Done), results.len())];
+    for (n, what) in [(counts(TaskStatus::Partly), "partly"), (counts(TaskStatus::NotDone), "not done"), (counts(TaskStatus::Unknown), "not reached")] {
+        if n > 0 {
+            parts.push(format!("{n} {what}"));
         }
-    );
+    }
+    let mut summary = format!("{}.", parts.join(", "));
+    if let Some(why) = &stopped {
+        summary = format!("Stopped early. {why} {summary}");
+    }
     let mut data = serde_json::Map::new();
     data.insert("tasks".into(), json!(results));
     data.insert("summary".into(), json!(summary));
-    let mut message = out.text.trim().to_string();
-    if message.is_empty() {
-        message = summary.clone();
-    }
+    let message = if text.is_empty() || stopped.is_some() { summary.clone() } else { text };
     Ok(Outcome { message: Some(message), report: Some(Report { kind: REPORT_KIND.into(), data }), stopped })
 }
 
@@ -254,7 +367,7 @@ mod tests {
         assert_eq!(parse_plan(text), ["Shorten the abstract.", "Add the figure", "Fix the bibliography"]);
         assert_eq!(parse_plan("- Do A\n* Do B"), ["Do A", "Do B"]);
         assert!(parse_plan("Just one paragraph with no list.").is_empty());
-        let many: String = (1..=14).map(|i| format!("{i}. Task {i}\n")).collect();
+        let many: String = (1..=30).map(|i| format!("{i}. Task {i}\n")).collect();
         assert_eq!(parse_plan(&many).len(), MAX_TASKS);
         assert_eq!(parse_plan("Task 1: Add a title"), ["Add a title"]);
     }

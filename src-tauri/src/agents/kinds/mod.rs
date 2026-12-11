@@ -41,7 +41,7 @@ pub struct Limits {
 }
 
 pub const DEFAULT_MAX_STEPS: u32 = 24;
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(45 * 60);
 
 impl Default for Limits {
     fn default() -> Self {
@@ -200,7 +200,7 @@ mod tests {
         }
         assert_eq!(r.get("fixer").unwrap().limits().max_steps, 16);
         assert_eq!(r.get("reviewer").unwrap().limits().max_steps, 40);
-        assert_eq!(r.get("task").unwrap().limits().max_steps, 24);
+        assert_eq!(r.get("task").unwrap().limits().max_steps, 120);
         assert!(r.get("nope").is_none());
     }
 }

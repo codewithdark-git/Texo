@@ -739,7 +739,7 @@ fn run_summaries_carry_the_kinds_step_limits() {
     let server = MockServer::start(vec![]);
     let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
     let mut ids = Vec::new();
-    for (kind, steps) in [("fixer", 16), ("reviewer", 40), ("task", 24)] {
+    for (kind, steps) in [("fixer", 16), ("reviewer", 40), ("task", 120)] {
         let s = rt.start(root.clone(), "p".into(), request(kind, "Go")).unwrap();
         assert_eq!(s.max_steps, steps, "{kind}");
         assert_eq!(serde_json::to_value(&s).unwrap()["maxSteps"], steps);
