@@ -419,7 +419,7 @@ fn system_extra(root: &Path, req: &StartRequest) -> String {
         s.push_str(" Your file changes are shown to the user for review before anything is saved.");
     }
     if let Some(i) = req.options.instructions.as_deref().map(str::trim).filter(|i| !i.is_empty()) {
-        s.push_str(&format!("\n\nInstructions from the user's profile:\n{}", super::types::cap(i, 4000)));
+        s.push_str(&format!("\n\nInstructions from the user's profile:\n{}", super::types::cap(i, super::profiles::MAX_INSTRUCTIONS_CHARS)));
     }
     let mem = memory::read(root);
     if !mem.trim().is_empty() {
@@ -471,6 +471,8 @@ async fn finish(sh: &Arc<RunShared>, kind: &dyn AgentKind, result: AiResult<Outc
     let run = sh.snapshot();
     let auto = run.options.auto_apply
         && run.status == RunStatus::AwaitingReview
+        // Half a job is never saved without the user seeing it.
+        && run.error.is_none()
         && run.changeset.iter().all(|c| c.attention.is_empty() && c.state == FileState::Pending)
         && !sh.deleted.load(Ordering::SeqCst);
     if !auto {
