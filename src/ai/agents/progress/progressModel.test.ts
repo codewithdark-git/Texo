@@ -76,7 +76,19 @@ describe("health", () => {
   });
 });
 
+describe("a task that stopped early", () => {
+  it("doesn't look finished", () => {
+    expect(health({ status: "done", error: "The agent used all of its steps." })).toMatchObject({ label: "Stopped early", tone: "warning" });
+    expect(health({ status: "done", error: null }).label).toBe("Done");
+  });
+});
+
 describe("groupSteps", () => {
+  it("keeps every change that says why on its own line", () => {
+    const edit = (n: number, reason?: string) => step(n, { tool: "edit_file", args: { path: "main.tex", ...(reason ? { reason } : {}) } });
+    expect(groupSteps([edit(1, "Too long"), edit(2, "Stock phrase"), edit(3), edit(4)]).map((g) => g.count)).toEqual([1, 1, 2]);
+  });
+
   it("merges 6 consecutive paper searches into one group with counts", () => {
     const steps = [
       step(1, { tool: "read_file" }),

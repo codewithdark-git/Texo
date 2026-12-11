@@ -55,7 +55,7 @@ export interface Health {
 }
 
 /** One word for where a run stands, with the colour of its dot. */
-export function health(run: Pick<RunSummary, "status">): Health {
+export function health(run: Pick<RunSummary, "status"> & { error?: string | null }): Health {
   switch (run.status) {
     case "queued":
     case "running":
@@ -68,6 +68,8 @@ export function health(run: Pick<RunSummary, "status">): Health {
     case "interrupted":
       return { id: "failed", label: "Failed", tone: "danger" };
     case "done":
+      // It kept what it did, and says why there is more to do.
+      if (run.error) return { id: "stopped", label: "Stopped early", tone: "warning" };
       return { id: "done", label: "Done", tone: "success" };
     case "cancelled":
       return { id: "stopped", label: "Stopped", tone: "muted" };
@@ -206,12 +208,18 @@ function groupSummary(tool: string, steps: Step[]): string {
   return parts.join(" · ");
 }
 
-/** Consecutive calls of the same tool (in the same sub-run) become one group; messages stay alone. */
+/** Why the agent made this change, in its own words. */
+export function stepReason(step: Pick<Step, "args">): string {
+  const reason = step.args?.reason;
+  return typeof reason === "string" ? reason.trim() : "";
+}
+
+/** Consecutive calls of the same tool (in the same sub-run) become one group; messages, and changes that say why, stay alone. */
 export function groupSteps(steps: Step[]): StepGroup[] {
   const groups: StepGroup[] = [];
   for (const s of steps) {
     const last = groups[groups.length - 1];
-    if (s.kind === "toolCall" && s.tool && last && last.tool === s.tool && last.sub === s.sub) {
+    if (s.kind === "toolCall" && s.tool && last && last.tool === s.tool && last.sub === s.sub && !stepReason(s) && !stepReason(last.steps[0])) {
       last.steps.push(s);
       continue;
     }

@@ -7,7 +7,7 @@ import { ChevronRight, Glyph } from "../../../components/icons";
 import type { Step } from "../../../lib/agentsApi";
 import { PaperStrip } from "../../../library/PaperStrip";
 import { plainSummary } from "../runsStore";
-import { groupSteps, stepPapers, type StepGroup } from "./progressModel";
+import { groupSteps, stepPapers, stepReason, type StepGroup } from "./progressModel";
 
 const ms = (n: number) => (n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`);
 
@@ -27,6 +27,7 @@ function StepIcon({ step }: { step: Pick<Step, "kind" | "ok" | "notice"> }) {
 export function StepRow({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
   const detail = step.result || step.text || "";
+  const reason = stepReason(step);
   return (
     <li>
       <button
@@ -43,6 +44,7 @@ export function StepRow({ step }: { step: Step }) {
           {step.sub && <span className="mr-1 text-muted">{step.sub}:</span>}
           {step.tool && <span className="mr-1.5 font-mono text-xs">{step.tool}</span>}
           <span className={step.ok ? "text-muted" : "text-danger"}>{stepLine(step)}</span>
+          {reason && <span className="block">{reason}</span>}
         </span>
         {step.ms > 0 && <span className="shrink-0 text-xs tabular-nums text-muted">{ms(step.ms)}</span>}
       </button>
