@@ -156,7 +156,7 @@ export function PopoverHost() {
     <div
       ref={box}
       role="dialog"
-      className="visual-popover fixed z-50 rounded-[4px] border border-border-strong bg-surface p-2 text-[13px] text-text shadow-[var(--shadow-pop)]"
+      className="visual-popover fixed z-50 rounded-md border border-border-strong bg-raised p-2 text-sm text-text shadow-[var(--shadow-pop)]"
       style={{ left: pos?.left ?? current.anchor.left, top: pos?.top ?? current.anchor.bottom + 6, visibility: pos ? "visible" : "hidden" }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -190,7 +190,7 @@ function Small({ children, onClick, primary }: { children: ReactNode; onClick():
       type="button"
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`h-6 rounded-sm px-2.5 text-[13px] ${primary ? "bg-accent text-accent-ink hover:bg-accent-strong" : "border border-border-strong hover:bg-surface-2"}`}
+      className={`h-6 rounded-sm px-2.5 text-sm ${primary ? "bg-accent text-accent-ink hover:bg-accent-strong" : "border border-border-strong hover:bg-surface-2"}`}
     >
       {children}
     </button>
@@ -316,7 +316,7 @@ function RawPopover({ req, close }: { req: Req<"raw">; close(): void }) {
   };
   return (
     <div className="flex w-[32rem] max-w-[calc(100vw-2rem)] flex-col gap-2">
-      {req.title && <div className="text-[13px] font-semibold text-strong">{req.title}</div>}
+      {req.title && <div className="text-sm font-semibold text-strong">{req.title}</div>}
       <textarea
         ref={ta}
         value={src}
@@ -379,7 +379,7 @@ function PickPopover({ req, close }: { req: Req<"pick">; close(): void }) {
   };
   return (
     <div className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1">
-      <div className="px-1 text-[13px] font-semibold text-strong">{req.title}</div>
+      <div className="px-1 text-sm font-semibold text-strong">{req.title}</div>
       <input
         ref={input}
         value={query}
@@ -527,7 +527,7 @@ function TextPopover({ req, close }: { req: Req<"text">; close(): void }) {
   };
   return (
     <div className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
-      <div className="text-[13px] font-semibold text-strong">{req.title}</div>
+      <div className="text-sm font-semibold text-strong">{req.title}</div>
       {req.multiline ? <textarea rows={3} {...common} /> : <input {...common} />}
       {req.hint && <div className="text-xs text-muted">{req.hint}</div>}
       <div className="flex items-center gap-2">
@@ -601,7 +601,7 @@ function SlashPopover({ req, close }: { req: Req<"slash">; close(): void }) {
             aria-selected={i === index}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(item.key)}
-            className={`flex h-[22px] w-full items-center justify-between px-2 text-left ${i === index ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
+            className={`flex h-7 w-full items-center justify-between px-2 text-left ${i === index ? "bg-selected text-selected-ink" : "hover:bg-surface-2"}`}
           >
             <span>{item.label}</span>
             {item.detail && <span className="text-xs text-muted">{item.detail}</span>}

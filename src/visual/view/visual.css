@@ -13,7 +13,7 @@
 }
 
 .visual-pane .v-canvas {
-  background: color-mix(in srgb, var(--surface-2) 72%, #7f7f86);
+  background: var(--pdf-bg);
   padding: 24px 0 96px;
 }
 

@@ -280,7 +280,7 @@ export function Toolbar({ env, state, width }: { env: VisualEnv; state: EditorSt
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="sticky top-0 z-20 flex h-[35px] min-w-0 shrink-0 items-center gap-1 border-b border-border bg-surface px-2"
+      className="sticky top-0 z-20 flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border bg-surface px-2"
       onMouseDown={(e) => {
         // Keep the editor's selection while using the ribbon.
         e.preventDefault();
@@ -322,7 +322,7 @@ function ToolButton({ tool }: { tool: Extract<Tool, { kind: "button" }> }) {
       aria-label={tool.label}
       aria-pressed={tool.active === undefined ? undefined : tool.active}
       onClick={tool.run}
-      className={`flex size-[26px] items-center justify-center rounded-[3px] ${
+      className={`flex size-[26px] items-center justify-center rounded-sm ${
         tool.active ? "bg-selected text-selected-ink" : "text-muted hover:bg-surface-2 hover:text-text"
       }`}
     >
@@ -419,7 +419,7 @@ function DropMenu({
           byKey.current = e.detail === 0;
           setOpen((o) => !o);
         }}
-        className={`flex h-[26px] shrink-0 items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50 aria-expanded:bg-surface-2 aria-expanded:text-text ${className ?? ""}`}
+        className={`flex h-[30px] shrink-0 items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50 aria-expanded:bg-surface-2 aria-expanded:text-text ${className ?? ""}`}
       >
         <span className="flex min-w-0 flex-1 items-center">{children}</span>
         {chevron && <ChevronDown size={14} />}
@@ -434,7 +434,7 @@ function DropMenu({
             style={{ left: pos.left, top: pos.top }}
             onMouseDown={(e) => e.preventDefault()}
             onKeyDown={onListKey}
-            className="fixed z-50 max-h-[70vh] min-w-52 overflow-y-auto rounded-[4px] border border-border-strong bg-surface p-1 text-text shadow-[var(--shadow-pop)]"
+            className="fixed z-50 max-h-[70vh] min-w-52 overflow-y-auto rounded-md border border-border-strong bg-raised p-1 text-text shadow-[var(--shadow-pop)]"
           >
             <EntryList entries={entries} close={() => setOpen(false)} />
           </div>,
@@ -470,7 +470,7 @@ function EntryList({ entries, close, depth = 0 }: { entries: Entry[]; close: () 
                 if (sub && e.key === "ArrowLeft") setExpanded(null);
               }}
               style={{ paddingLeft: 8 + depth * 14 }}
-              className="group flex w-full items-center gap-2 rounded-[3px] py-1 pr-2 text-left text-[13px] hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink"
+              className="group flex w-full items-center gap-2 rounded-sm py-1 pr-2 text-left text-sm hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink"
             >
               <span className="flex w-4 shrink-0 justify-center text-muted group-hover:text-inherit">{item.icon ?? (item.active ? <Check /> : null)}</span>
               <span className="min-w-0 flex-1">

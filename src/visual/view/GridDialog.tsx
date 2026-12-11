@@ -42,7 +42,7 @@ function Grid({ req, close }: { req: GridRequest; close(): void }) {
   if (!model) {
     return (
       <Modal title="Edit table" onClose={close}>
-        <p className="text-[13px] text-muted">This table can't be edited as a grid. Use Edit as code instead.</p>
+        <p className="text-sm text-muted">This table can't be edited as a grid. Use Edit as code instead.</p>
       </Modal>
     );
   }
@@ -112,7 +112,7 @@ function Grid({ req, close }: { req: GridRequest; close(): void }) {
           <Plus size={14} /> Column
         </Button>
         {model.caption !== null && (
-          <label className="ml-auto flex items-center gap-2 text-[13px]">
+          <label className="ml-auto flex items-center gap-2 text-sm">
             <span>Caption</span>
             <input
               value={caption ?? model.caption}

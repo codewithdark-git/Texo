@@ -324,7 +324,7 @@ export default function VisualPane({ path }: { path: string }) {
       )}
       <div ref={scroller} className="visual-scroll v-canvas min-h-0 flex-1 overflow-auto">
         {failed ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center text-[13px]">
+          <div className="flex flex-col items-center gap-3 py-16 text-center text-sm">
             <p>Visual mode couldn't open this file.</p>
             <Button onClick={() => switchMode(path, "code")}>
               <Code2 size={14} /> Open in Code

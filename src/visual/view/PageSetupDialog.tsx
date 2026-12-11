@@ -66,7 +66,7 @@ function Field({ label, id, children, help }: { label: string; id?: string; chil
   return (
     <div className="flex items-center justify-between gap-4 py-1.5">
       <div className="min-w-0">
-        <label htmlFor={id} className="text-[13px]">
+        <label htmlFor={id} className="text-sm">
           {label}
         </label>
         {help && <div className="mt-0.5 text-xs text-muted">{help}</div>}
@@ -266,7 +266,7 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
             type="button"
             aria-expanded={advanced}
             onClick={() => setAdvanced((a) => !a)}
-            className="flex items-center gap-1 text-[13px]"
+            className="flex items-center gap-1 text-sm"
           >
             {advanced ? <ChevronDown /> : <ChevronRight />} Advanced
           </button>

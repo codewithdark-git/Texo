@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Dialog";
-import { Codicon, TriangleAlert, type CodiconName } from "../../components/icons";
+import { Glyph, TriangleAlert, type GlyphName } from "../../components/icons";
 import { inputClass } from "../../components/ui/Input";
 import { IconButton } from "../../workspace/views/ViewHeader";
 import type { EditorView } from "prosemirror-view";
@@ -46,23 +46,23 @@ export function FindBar({ view, state, replace: showReplace, focusKey, onClose, 
     onClose();
     view.focus();
   };
-  const toggle = (on: boolean, set: (v: boolean) => void, icon: CodiconName, title: string) => (
+  const toggle = (on: boolean, set: (v: boolean) => void, icon: GlyphName, title: string) => (
     <button
       type="button"
       aria-pressed={on}
       title={title}
       aria-label={title}
       onClick={() => set(!on)}
-      className={`grid size-[22px] shrink-0 place-items-center rounded-[3px] ${on ? "bg-selected text-selected-ink" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+      className={`grid size-[26px] shrink-0 place-items-center rounded-sm ${on ? "bg-selected text-selected-ink" : "text-muted hover:bg-surface-2 hover:text-text"}`}
     >
-      <Codicon name={icon} />
+      <Glyph name={icon} />
     </button>
   );
 
   return (
     <div
       role="search"
-      className="absolute top-[35px] right-4 z-30 flex w-[26rem] max-w-[calc(100%-2rem)] flex-col gap-1.5 rounded-b-[4px] border border-t-0 border-border-strong bg-surface p-1.5 text-[13px] shadow-[var(--shadow-pop)]"
+      className="absolute top-10 right-4 z-30 flex w-[26rem] max-w-[calc(100%-2rem)] flex-col gap-1.5 rounded-b-md border border-t-0 border-border-strong bg-raised p-1.5 text-sm shadow-[var(--shadow-pop)]"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
