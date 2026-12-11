@@ -12,7 +12,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ClipboardCopy,
-  Codicon,
+  Glyph,
   ExternalLink,
   FileDown,
   FilePlus2,
@@ -70,7 +70,7 @@ function loadPresets(): Promise<VenuePreset[]> {
   return presetCache;
 }
 
-const heading = "text-[13px] font-semibold text-strong";
+const heading = "text-sm font-semibold text-strong";
 
 const JumpDone = createContext<(() => void) | undefined>(undefined);
 
@@ -115,7 +115,7 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
   const toneCls = { good: "text-success", bad: "text-danger", mixed: "text-warning", none: "" }[tone];
 
   return (
-    <div className="space-y-5 text-[13px] leading-[1.45]">
+    <div className="space-y-5 text-sm leading-[1.45]">
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
           <div>Review for {venueName}</div>
@@ -158,13 +158,13 @@ function ReportBody({ project, report, rubric: given }: Omit<ReviewReportViewPro
             <table className="w-full border-collapse">
               <thead className="text-muted">
                 <tr>
-                  <th className="h-[22px] border-b border-border pr-3 text-left font-normal">Score</th>
+                  <th className="h-7 border-b border-border pr-3 text-left font-normal">Score</th>
                   {report.reviews.map((r, i) => (
-                    <th key={i} className="h-[22px] border-b border-border pr-3 text-left font-normal">
+                    <th key={i} className="h-7 border-b border-border pr-3 text-left font-normal">
                       {r.persona || `Reviewer ${i + 1}`}
                     </th>
                   ))}
-                  <th className="h-[22px] border-b border-border pr-3 text-left font-normal">Spread</th>
+                  <th className="h-7 border-b border-border pr-3 text-left font-normal">Spread</th>
                 </tr>
               </thead>
               <tbody>
@@ -302,7 +302,7 @@ function ReviewCard({ index, review, rubric, project, venue }: { index: number; 
   return (
     <article className="border-b border-border">
       <button type="button" className="flex h-7 w-full items-center gap-1 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Codicon name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
+        <Glyph name={open ? "chevron-down" : "chevron-right"} className="text-muted" />
         <span className="shrink-0 pr-1">{name}</span>
         <span className="min-w-0 flex-1 truncate text-muted">
           {scores.map(([id, v]) => `${rubric?.scores.find((s) => s.id === id)?.name ?? id} ${v}`).join(", ")}
@@ -474,7 +474,7 @@ function ExportMenu({ project, report }: { project: string; report: ReviewReport
     }
   };
 
-  const item = "group flex w-full items-center gap-2 rounded-[3px] px-2 py-1 text-left hover:bg-selected hover:text-selected-ink";
+  const item = "group flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left hover:bg-selected hover:text-selected-ink";
   return (
     <div className="relative">
       <Button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>
@@ -483,7 +483,7 @@ function ExportMenu({ project, report }: { project: string; report: ReviewReport
       {open && (
         <>
           <div className="fixed inset-0 z-10" onMouseDown={() => setOpen(false)} />
-          <div role="menu" className="absolute right-0 z-20 mt-1 w-64 rounded-[4px] border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]">
+          <div role="menu" className="absolute right-0 z-20 mt-1 w-64 rounded-md border border-border-strong bg-raised p-1 shadow-[var(--shadow-pop)]">
             <button role="menuitem" type="button" className={item} onClick={() => void saveAs("md")}>
               <FileDown className="text-muted group-hover:text-inherit" /> Save as Markdown…
             </button>
@@ -520,7 +520,7 @@ function ExportMenu({ project, report }: { project: string; report: ReviewReport
         </>
       )}
       {adding && (
-        <div className="absolute right-0 z-20 mt-1 w-80 bg-surface shadow-[var(--shadow-pop)] *:mt-0">
+        <div className="absolute right-0 z-20 mt-1 w-80 bg-raised shadow-[var(--shadow-pop)] *:mt-0">
           <InlineConfirm
             message={
               files.some((f) => f.path === `review.${adding}`) ? (
@@ -573,15 +573,15 @@ export function ReviewReportDialog({ project, runId, onClose }: ReviewReportDial
   return (
     <Modal title={run?.title || "Review"} onClose={onClose} extraWide>
       {error ? (
-        <p className="text-[13px] text-muted">The review couldn't be opened: {error}</p>
+        <p className="text-sm text-muted">The review couldn't be opened: {error}</p>
       ) : !run ? (
-        <p className="flex items-center gap-2 text-[13px] text-muted">
+        <p className="flex items-center gap-2 text-sm text-muted">
           <Loader2 size={14} className="animate-spin" /> Opening the review…
         </p>
       ) : isReviewReport(report) ? (
         <ReviewReportView project={project} report={report} rubric={runRubric(run)} />
       ) : (
-        <p className="text-[13px] text-muted">{run.error || "This run has no review report."}</p>
+        <p className="text-sm text-muted">{run.error || "This run has no review report."}</p>
       )}
       <div className="mt-4 flex justify-end">
         <Button onClick={onClose}>Close</Button>

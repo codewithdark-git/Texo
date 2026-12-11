@@ -135,7 +135,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
   if (loadError) {
     return (
       <Modal title="Review paper" onClose={onClose}>
-        <p className="text-[13px] text-muted">The reviewer setup couldn't be loaded: {loadError}</p>
+        <p className="text-sm text-muted">The reviewer setup couldn't be loaded: {loadError}</p>
         <div className="mt-4 flex justify-end">
           <Button onClick={onClose}>Close</Button>
         </div>
@@ -145,7 +145,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
   if (!presets || !setup) {
     return (
       <Modal title="Review paper" onClose={onClose}>
-        <p className="flex items-center gap-2 text-[13px] text-muted">
+        <p className="flex items-center gap-2 text-sm text-muted">
           <Loader2 size={14} className="animate-spin" /> Loading the venues…
         </p>
       </Modal>
@@ -156,7 +156,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
 
   return (
     <Modal title="Review paper" onClose={onClose} wide>
-      <p className="mb-3 text-[13px] leading-[1.45] text-muted">
+      <p className="mb-3 text-sm leading-[1.45] text-muted">
         AI reviewers read your paper and write reviews like a venue's reviewers would, each pointing to the file and line. An area chair then
         sums them up. Nothing in your paper changes.
       </p>
@@ -197,7 +197,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
               {preset.pageLimitNote ? ` (${preset.pageLimitNote})` : ""}
             </p>
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
+          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <label className="flex items-center gap-2">
               Page limit
               <input
@@ -223,7 +223,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
 
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-3">
-            <span className="text-[13px] font-semibold text-strong">Reviewers</span>
+            <span className="text-sm font-semibold text-strong">Reviewers</span>
             <Choice
               label="Number of reviewers"
               value={String(setup.reviewers)}
@@ -307,9 +307,9 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         </Field>
 
         <div>
-          <div className="mb-1 text-[13px] font-semibold text-strong">Also save the review in the project</div>
+          <div className="mb-1 text-sm font-semibold text-strong">Also save the review in the project</div>
           <p className="mb-1.5 text-xs text-muted">The file is added as a change you review and accept, like any other change.</p>
-          <div className="flex gap-4 text-[13px]">
+          <div className="flex gap-4 text-sm">
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={exports.md} onChange={(e) => setExports({ ...exports, md: e.target.checked })} /> review.md
             </label>
@@ -321,7 +321,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
       </div>
 
       {problems.length > 0 && (
-        <ul className="mt-4 space-y-1 text-[13px]">
+        <ul className="mt-4 space-y-1 text-sm">
           {problems.map((p) => (
             <li key={p} className="flex items-start gap-1.5">
               <TriangleAlert size={14} className="mt-0.5 text-warning" /> {p}
@@ -366,7 +366,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
 function Field({ label, help, htmlFor, children }: { label: string; help?: string; htmlFor?: string; children: ReactNode }) {
   return (
     <div>
-      <label className="mb-1 block text-[13px] font-semibold text-strong" htmlFor={htmlFor}>
+      <label className="mb-1 block text-sm font-semibold text-strong" htmlFor={htmlFor}>
         {label}
       </label>
       {children}
@@ -377,7 +377,7 @@ function Field({ label, help, htmlFor, children }: { label: string; help?: strin
 
 function ToggleRow({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex items-start gap-2 text-[13px]">
+    <label className="flex items-start gap-2 text-sm">
       <Toggle label={label} checked={checked} onChange={onChange} />
       <span className="min-w-0">
         {label}
@@ -429,13 +429,13 @@ function SaveProfileForm({
         void save();
       }}
     >
-      <div className="mb-2 text-[13px] font-semibold text-strong">Save as profile</div>
-      <label className="mb-1 block text-[13px]" htmlFor="review-profile-name">
+      <div className="mb-2 text-sm font-semibold text-strong">Save as profile</div>
+      <label className="mb-1 block text-sm" htmlFor="review-profile-name">
         Name
       </label>
       <input id="review-profile-name" autoFocus maxLength={80} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-[13px]">Use it in</span>
+        <span className="text-sm">Use it in</span>
         <Choice<ProfileScope>
           label="Where to save the profile"
           value={scope}

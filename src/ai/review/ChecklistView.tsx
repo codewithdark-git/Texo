@@ -2,7 +2,7 @@
 // with its details and a click to jump to the first finding.
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Codicon, XCircle } from "../../components/icons";
+import { AlertTriangle, CheckCircle2, Glyph, XCircle } from "../../components/icons";
 import { checklistSummary, sortChecks, type Check, type CheckStatus } from "../../lib/reviewApi";
 import { locationText } from "./reviewLogic";
 
@@ -32,8 +32,8 @@ function CheckRow({ check, onJump }: { check: Check; onJump?: (file: string, lin
   const where = locationText(check.file, check.line);
   const hasDetails = check.details.length > 0;
   return (
-    <li className="text-[13px]">
-      <div className="flex min-h-[22px] items-center gap-2">
+    <li className="text-sm">
+      <div className="flex min-h-7 items-center gap-2">
         <button
           type="button"
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left disabled:cursor-default"
@@ -41,7 +41,7 @@ function CheckRow({ check, onJump }: { check: Check; onJump?: (file: string, lin
           disabled={!hasDetails}
           aria-expanded={hasDetails ? open : undefined}
         >
-          <Codicon name={open ? "chevron-down" : "chevron-right"} className={`text-muted ${hasDetails ? "" : "invisible"}`} />
+          <Glyph name={open ? "chevron-down" : "chevron-right"} className={`text-muted ${hasDetails ? "" : "invisible"}`} />
           <Icon className={cls} aria-label={word} />
           <span className="truncate">{check.title}</span>
         </button>
