@@ -35,6 +35,7 @@ export function kindLabel(kind: AgentKindId): string {
 export function defaultSteps(kind: AgentKindId): number {
   if (kind === "fixer") return 16;
   if (kind === "reviewer") return 40;
+  if (kind === "task") return 120;
   return 24;
 }
 

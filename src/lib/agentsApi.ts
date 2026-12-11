@@ -341,7 +341,7 @@ export interface RunSummary {
   awaiting: unknown;
   /** Phases, plan, the running tool, counters. Texo 1.3 always sends it; read it with `runProgress`. */
   progress?: RunProgress;
-  /** The step limit of the run's main loop (fixer 16, reviewer 40, others 24, or the profile's). */
+  /** The step limit of the run's main loop (fixer 16, reviewer 40, custom agents 120, others 24, or the profile's). */
   maxSteps?: number;
   /** When the run's time limit ends (seconds since 1970); null while it waits for you. */
   deadlineAt?: number | null;

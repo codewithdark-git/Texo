@@ -43,7 +43,7 @@ describe("tools", () => {
     expect(kindLabel("mine")).toBe("mine");
     expect(defaultSteps("reviewer")).toBe(40);
     expect(defaultSteps("fixer")).toBe(16);
-    expect(defaultSteps("task")).toBe(24);
+    expect(defaultSteps("task")).toBe(120);
   });
 });
 
