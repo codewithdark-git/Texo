@@ -2,7 +2,7 @@
 // line, with a caption for the phase working now ("Fix round 1 of 3 · 3 errors
 // left"). PhaseList, on the run's own page, is one row per phase.
 
-import { Codicon, Loader2 } from "../../../components/icons";
+import { Glyph, Loader2 } from "../../../components/icons";
 import type { Phase } from "../../../lib/agentsApi";
 import { currentPhase, phaseCaption } from "./progressModel";
 
@@ -75,13 +75,13 @@ function PhaseIcon({ status }: { status: Phase["status"] }) {
     case "active":
       return <Loader2 className="animate-spin" />;
     case "done":
-      return <Codicon name="check" className="text-success" />;
+      return <Glyph name="check" className="text-success" />;
     case "failed":
-      return <Codicon name="error" className="text-danger" />;
+      return <Glyph name="error" className="text-danger" />;
     case "skipped":
-      return <Codicon name="circle-slash" className="text-muted" />;
+      return <Glyph name="circle-slash" className="text-muted" />;
     case "pending":
-      return <Codicon name="circle-outline" className="text-muted" />;
+      return <Glyph name="circle-outline" className="text-muted" />;
   }
 }
 

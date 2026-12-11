@@ -7,7 +7,7 @@
 // opens the page, its chevron folds the details.
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { ChevronRight, Codicon, Loader2, type CodiconName } from "../../components/icons";
+import { ChevronRight, Glyph, Loader2, type GlyphName } from "../../components/icons";
 import { agentsApi, isActive, runProgress, runStatusText, type RunStatus, type RunSummary, type Step } from "../../lib/agentsApi";
 import { ProgressRing } from "../../components/ui/ProgressRing";
 import { usePresence, useReducedMotion } from "../../lib/motion";
@@ -42,7 +42,7 @@ export function useNow(on: boolean): number {
   return now;
 }
 
-const STATE_ICONS: Record<RunStatus, [CodiconName, string]> = {
+const STATE_ICONS: Record<RunStatus, [GlyphName, string]> = {
   queued: ["circle-outline", "text-muted"],
   running: ["loading", "text-text"],
   awaiting_input: ["question", "text-warning"],
@@ -57,7 +57,7 @@ const STATE_ICONS: Record<RunStatus, [CodiconName, string]> = {
 export function RunStateIcon({ status, size = 16, className = "" }: { status: RunStatus; size?: number; className?: string }) {
   if (status === "running") return <Loader2 size={size} className={`animate-spin ${className}`} />;
   const [name, tone] = STATE_ICONS[status];
-  return <Codicon name={name} size={size} className={`${tone} ${className}`} />;
+  return <Glyph name={name} size={size} className={`${tone} ${className}`} />;
 }
 
 /** A ring while the run works, filled as far as it got when that is known, else its state icon. */
@@ -219,7 +219,7 @@ function RunActionsRow({ project, run }: { project: string; run: RunSummary }) {
         className="grid size-[26px] place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
         onClick={() => openAgentDialog({ type: "delete", run })}
       >
-        <Codicon name="trash" />
+        <Glyph name="trash" />
       </button>
     </div>
   );
@@ -278,7 +278,7 @@ export function RunCard({ project, run, density = "summary", focusSeq = 0 }: Run
             aria-expanded={open}
             aria-label={open ? `Fold ${title}` : `Unfold ${title}`}
             title={open ? "Show less" : "Show more"}
-            className="grid size-[22px] shrink-0 place-items-center rounded-[3px] text-muted hover:bg-surface-2 hover:text-text"
+            className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
           >
             <ChevronRight className={`transition-transform duration-[var(--dur-2)] ${open ? "rotate-90" : ""}`} />
           </button>

@@ -42,7 +42,7 @@ export function CloseQuestion({ view }: { view: CloseView }) {
     return (
       <Modal title="Closing" onClose={() => {}}>
         {/* Holds the keyboard until the next question, or the end. */}
-        <p tabIndex={-1} ref={(el) => el?.focus()} role="status" style={{ outline: "none" }} className="flex items-center gap-2 text-[13px]">
+        <p tabIndex={-1} ref={(el) => el?.focus()} role="status" style={{ outline: "none" }} className="flex items-center gap-2 text-sm">
           <Loader2 size={16} className="animate-spin text-muted" /> {view.text}
         </p>
       </Modal>
@@ -57,7 +57,7 @@ export function CloseQuestion({ view }: { view: CloseView }) {
     const one = view.files.length === 1;
     return (
       <Modal title={one ? "A file couldn't be saved" : `${view.files.length} files couldn't be saved`} onClose={() => choose("stay")}>
-        <div className="text-[13px] leading-[1.45]">
+        <div className="text-sm leading-[1.45]">
           <p>If you close {CLOSES[view.scope]} now, your last changes to {one ? "it" : "them"} are lost.</p>
           <List items={view.files}>{(f) => ({ key: f.path, name: f.path, note: f.reason })}</List>
         </div>
@@ -77,7 +77,7 @@ export function CloseQuestion({ view }: { view: CloseView }) {
   const after = `${they} can't continue later. Changes ${they} ${have} made so far are kept for you to review.`;
   return (
     <Modal title={`${scope === "app" ? "Close Texo" : "Close this project"} while ${one ? "a task is" : `${tasks.length} tasks are`} running?`} onClose={() => choose("stay")}>
-      <div className="text-[13px] leading-[1.45]">
+      <div className="text-sm leading-[1.45]">
         {scope === "app" ? (
           <p>
             Tasks run only while Texo is open. If you close it, {they} {one ? "stops" : "stop"}, and {after}

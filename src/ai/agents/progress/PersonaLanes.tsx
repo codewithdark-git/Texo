@@ -21,7 +21,7 @@ function LaneRow({ lane, working, runActive }: { lane: Lane & { sub: string }; w
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="-mx-1 flex h-[22px] w-[calc(100%+8px)] items-center gap-2 px-1 text-left hover:bg-surface-2"
+        className="-mx-1 flex h-7 w-[calc(100%+8px)] items-center gap-2 px-1 text-left hover:bg-surface-2"
       >
         {working ? (
           <Loader2 size={14} className="shrink-0 animate-spin" />

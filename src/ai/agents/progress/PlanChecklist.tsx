@@ -3,7 +3,7 @@
 // done and a cross is not done. What it said about an item is at the right. Rows glide when the list changes (FLIP).
 
 import { useRef } from "react";
-import { Codicon, Loader2 } from "../../../components/icons";
+import { Glyph, Loader2 } from "../../../components/icons";
 import type { PlanItem, PlanStatus } from "../../../lib/agentsApi";
 import { useFlip } from "../../../lib/motion";
 import { RunSection } from "./RunSection";
@@ -38,7 +38,7 @@ function HalfCircle() {
 function ItemIcon({ status }: { status: PlanStatus }) {
   switch (status) {
     case "pending":
-      return <Codicon name="circle-outline" className="text-muted" />;
+      return <Glyph name="circle-outline" className="text-muted" />;
     case "active":
       return <Loader2 className="animate-spin" />;
     case "done":
@@ -46,9 +46,9 @@ function ItemIcon({ status }: { status: PlanStatus }) {
     case "partly":
       return <HalfCircle />;
     case "notDone":
-      return <Codicon name="error" className="text-danger" />;
+      return <Glyph name="error" className="text-danger" />;
     case "skipped":
-      return <Codicon name="circle-slash" className="text-muted" />;
+      return <Glyph name="circle-slash" className="text-muted" />;
   }
 }
 

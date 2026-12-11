@@ -70,22 +70,22 @@ export function PlanDialog({ project, runId, onClose }: { project: string; runId
   return (
     <Modal title="Plan for your response" onClose={onClose} extraWide>
       {!concerns ? (
-        <p className="flex items-center gap-2 text-[13px] text-muted">
+        <p className="flex items-center gap-2 text-sm text-muted">
           <Loader2 size={14} className="animate-spin" /> Loading the plan…
         </p>
       ) : (
         <div className="space-y-3">
-          {message && <p className="text-[13px] leading-[1.45]">{message}</p>}
+          {message && <p className="text-sm leading-[1.45]">{message}</p>}
           {!stillWaiting && (
-            <p className="flex items-center gap-1.5 text-[13px]">
+            <p className="flex items-center gap-1.5 text-sm">
               <TriangleAlert size={14} className="text-warning" /> This run isn't waiting for the plan any more.
             </p>
           )}
-          {concerns.length === 0 && <p className="text-[13px] text-muted">The agent found no reviewer concerns to plan for.</p>}
+          {concerns.length === 0 && <p className="text-sm text-muted">The agent found no reviewer concerns to plan for.</p>}
           <ol>
             {concerns.map((c, i) => (
               <li key={`${c.id}-${i}`} className="border-t border-border py-3">
-                <div className="mb-1.5 flex items-center gap-2 text-[13px]">
+                <div className="mb-1.5 flex items-center gap-2 text-sm">
                   <span className="font-semibold text-strong">{c.id}</span>
                   {c.reviewer && <span className="text-muted">{c.reviewer}</span>}
                   <select
@@ -107,7 +107,7 @@ export function PlanDialog({ project, runId, onClose }: { project: string; runId
                     onClick={() => setConcerns((cs) => cs && cs.filter((_, k) => k !== i))}
                   />
                 </div>
-                {c.quote && <blockquote className="mb-1.5 border-l-2 border-border-strong pl-2 text-[13px] text-muted">{c.quote}</blockquote>}
+                {c.quote && <blockquote className="mb-1.5 border-l-2 border-border-strong pl-2 text-sm text-muted">{c.quote}</blockquote>}
                 <label className="block text-xs text-muted">
                   The concern
                   <input className={`${inputClass} mt-0.5`} value={c.summary} onChange={(e) => patch(i, { summary: e.target.value })} />

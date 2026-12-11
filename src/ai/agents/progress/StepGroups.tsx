@@ -3,7 +3,7 @@
 // its raw output. Steps that found papers list them underneath.
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Codicon } from "../../../components/icons";
+import { ChevronRight, Glyph } from "../../../components/icons";
 import type { Step } from "../../../lib/agentsApi";
 import { PaperStrip } from "../../../library/PaperStrip";
 import { plainSummary } from "../runsStore";
@@ -17,9 +17,9 @@ function stepLine(step: Step): string {
 
 function StepIcon({ step }: { step: Pick<Step, "kind" | "ok" | "notice"> }) {
   return step.kind === "toolCall" ? (
-    <Codicon name={step.ok ? "tools" : "error"} size={14} className={step.ok ? "text-muted" : "text-danger"} />
+    <Glyph name={step.ok ? "tools" : "error"} size={14} className={step.ok ? "text-muted" : "text-danger"} />
   ) : (
-    <Codicon name={step.notice ? "warning" : "comment"} size={14} className={step.notice ? "text-warning" : "text-muted"} />
+    <Glyph name={step.notice ? "warning" : "comment"} size={14} className={step.notice ? "text-warning" : "text-muted"} />
   );
 }
 

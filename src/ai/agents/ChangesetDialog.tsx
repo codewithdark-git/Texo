@@ -58,7 +58,7 @@ function FileRow({ f, pick, selected, onSelect, onToggle }: { f: ChangesetFile; 
           onChange={(e) => onToggle(e.target.checked)}
         />
         <button type="button" onClick={onSelect} className="min-w-0 flex-1 text-left">
-          <span className="flex items-center gap-1.5 text-[13px]">
+          <span className="flex items-center gap-1.5 text-sm">
             <Icon size={14} className={STATUS_TONE[f.status]} />
             <span className={`truncate ${open ? "" : "text-muted"}`}>{f.file}</span>
           </span>
@@ -99,7 +99,7 @@ function FileDetail({ f, pick, onPick }: { f: ChangesetFile; pick: FilePick; onP
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 space-y-1.5 border-b border-border px-3 py-2 text-[13px]">
+      <div className="shrink-0 space-y-1.5 border-b border-border px-3 py-2 text-sm">
         <div className="flex items-center gap-2">
           <span className="text-strong">{f.file}</span>
           <span className="text-xs text-muted">{STATUS_WORD[f.status]}</span>
@@ -205,7 +205,7 @@ function MemoryOffer({ project, notes, onDone }: { project: string; notes: strin
     }
   };
   return (
-    <div className="space-y-2 border-t border-border px-4 py-3 text-[13px]">
+    <div className="space-y-2 border-t border-border px-4 py-3 text-sm">
       <p className="font-semibold text-strong">Remember this for next time?</p>
       <p className="text-xs text-muted">Agents read the project memory before they start. You can view or edit it in Settings, under This project, Instructions.</p>
       {items.map((n, i) => (
@@ -347,7 +347,7 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-[6px] border border-border-strong bg-surface shadow-[var(--shadow-pop)]">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-xl border border-border-strong bg-raised shadow-[var(--shadow-pop)]">
         <header className="flex shrink-0 items-center gap-3 border-b border-border py-2 pr-2 pl-4">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold text-strong">Review changes{run?.title ? `: ${run.title}` : ""}</h2>
@@ -360,15 +360,15 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
         </header>
 
         {error ? (
-          <p role="alert" className="flex flex-1 items-start gap-1.5 p-4 text-[13px]">
+          <p role="alert" className="flex flex-1 items-start gap-1.5 p-4 text-sm">
             <CircleX size={14} className="mt-0.5 text-danger" /> {error}
           </p>
         ) : !cs ? (
-          <p className="flex flex-1 items-center justify-center gap-2 text-[13px] text-muted">
+          <p className="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
             <Loader2 size={14} className="animate-spin" /> Loading the changes…
           </p>
         ) : files.length === 0 ? (
-          <p className="flex flex-1 items-center justify-center text-[13px] text-muted">This run didn't change any files.</p>
+          <p className="flex flex-1 items-center justify-center text-sm text-muted">This run didn't change any files.</p>
         ) : (
           <div className="flex min-h-0 flex-1">
             <ul className="w-72 shrink-0 overflow-y-auto border-r border-border py-1">

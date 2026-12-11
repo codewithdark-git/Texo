@@ -72,7 +72,7 @@ export function ProfileModelPicker({
   const extra = model && !known.some((m) => m.id === model) ? [model] : [];
   return (
     <div className="grid grid-cols-2 gap-3">
-      <label className="block text-[13px]">
+      <label className="block text-sm">
         Agent
         <select className={`${inputClass} mt-1`} value={profileId} onChange={(e) => onProfile(e.target.value)} disabled={profiles.length < 2}>
           {profiles.map((p) => (
@@ -82,7 +82,7 @@ export function ProfileModelPicker({
           ))}
         </select>
       </label>
-      <label className="block text-[13px]">
+      <label className="block text-sm">
         Model
         <select
           className={`${inputClass} mt-1`}
@@ -124,7 +124,7 @@ function Preview({ a }: { a: RunAttachment }) {
 function AttachmentRow({ a, onChange, onRemove }: { a: Item; onChange: (patch: Partial<RunAttachment>) => void; onRemove: () => void }) {
   if (!isReady(a)) {
     return (
-      <li className="flex items-center gap-2 border-t border-border py-1.5 text-[13px]">
+      <li className="flex items-center gap-2 border-t border-border py-1.5 text-sm">
         <span className="grid size-10 shrink-0 place-items-center">
           <Loader2 size={16} className="animate-spin text-muted" />
         </span>
@@ -136,7 +136,7 @@ function AttachmentRow({ a, onChange, onRemove }: { a: Item; onChange: (patch: P
   const pathProblem = a.save && savable ? saveAsProblem(a.saveAs) : null;
   const firstLines = a.kind === "text" && a.text ? a.text.split("\n").slice(0, 2).join(" ").slice(0, 140) : "";
   return (
-    <li className="flex gap-2 border-t border-border py-1.5 text-[13px]">
+    <li className="flex gap-2 border-t border-border py-1.5 text-sm">
       <Preview a={a} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
@@ -281,7 +281,7 @@ export function NewTaskDialog({
   return (
     <Modal title={title} onClose={onClose} wide>
       <div className="space-y-3" {...{ [PATH_DROP_ATTR]: dropId }} onPaste={onPaste} onDrop={onDrop} onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}>
-        <label className="block text-[13px]">
+        <label className="block text-sm">
           {kind === "rebuttal" ? "Paste the reviews, or attach them below." : "What should the agent do? You can list several tasks, one per line."}
           <textarea
             autoFocus
@@ -304,7 +304,7 @@ export function NewTaskDialog({
         </label>
 
         {kind === "rebuttal" && reviews.length > 0 && (
-          <label className="block text-[13px]">
+          <label className="block text-sm">
             Also answer an earlier Texo review
             <select
               value={reviewRunId}
@@ -323,7 +323,7 @@ export function NewTaskDialog({
 
         <div>
           <div className="mb-1.5 flex items-center gap-3">
-            <div className="min-w-0 text-[13px]">
+            <div className="min-w-0 text-sm">
               Attachments
               <p className="text-xs text-muted">Pictures, PDFs and text files. You can also paste or drop them here.</p>
             </div>
@@ -362,7 +362,7 @@ export function NewTaskDialog({
           The agent works on a private copy in the background and may look things up on the web. Nothing in your files changes until you review
           and accept its changes.
         </p>
-        {problem && <p className="text-[13px] text-danger">{problem}</p>}
+        {problem && <p className="text-sm text-danger">{problem}</p>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={!hasInput || reading || !!problem || starting} onClick={() => void start()}>

@@ -10,8 +10,8 @@ import { canRetry } from "../runsStore";
 import { countsText } from "./progressModel";
 
 /** A small outlined button; `nextBtn` is the one thing waiting on you. */
-export const linkBtn = "inline-flex h-[26px] items-center gap-1.5 rounded-sm border border-border-strong px-2.5 text-[13px] text-text hover:bg-surface-2 disabled:opacity-50";
-const nextBtn = "inline-flex h-[26px] items-center gap-1.5 rounded-sm bg-accent px-2.5 text-[13px] text-accent-ink hover:bg-accent-strong";
+export const linkBtn = "inline-flex h-[30px] items-center gap-1.5 rounded-sm border border-border-strong px-2.5 text-sm text-text hover:bg-surface-2 disabled:opacity-50";
+const nextBtn = "inline-flex h-[30px] items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm text-accent-ink hover:bg-accent-strong";
 
 /** What a run found or did, and why it stopped if it failed. */
 export function ResultSummary({ run }: { run: RunSummary }) {

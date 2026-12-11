@@ -32,7 +32,7 @@ function FixBody() {
   const phase = s.phase;
   const providerName = s.provider?.label ?? "the AI provider";
   return (
-    <div className="flex max-h-[70vh] flex-col gap-3 text-[13px] leading-[1.45]">
+    <div className="flex max-h-[70vh] flex-col gap-3 text-sm leading-[1.45]">
       <div className="min-h-0 flex-1 overflow-auto pr-1">
         <Found />
         {phase.kind === "notice" && <Notice providerName={providerName} />}
@@ -133,7 +133,7 @@ function SentPreview() {
         {open ? "Hide" : "Show"} exactly what will be sent
       </Button>
       {open && (
-        <div className="fixed inset-x-0 bottom-0 z-[60] mx-auto mb-4 w-full max-w-2xl rounded-[6px] border border-border-strong bg-surface p-3 shadow-[var(--shadow-pop)]">
+        <div className="fixed inset-x-0 bottom-0 z-[60] mx-auto mb-4 w-full max-w-2xl rounded-xl border border-border-strong bg-raised p-3 shadow-[var(--shadow-pop)]">
           <div className="mb-1 flex items-center justify-between text-xs text-muted">
             <span>
               {preview
@@ -253,7 +253,7 @@ function EditList({ edits }: { edits: ProposedEdit[] }) {
                     role="radio"
                     aria-checked={accepted}
                     onClick={() => !accepted && toggle(i)}
-                    className={`flex h-[22px] items-center gap-1 rounded-sm px-2 ${accepted ? "bg-selected text-selected-ink" : "text-muted hover:text-text"}`}
+                    className={`flex h-7 items-center gap-1 rounded-sm px-2 ${accepted ? "bg-selected text-selected-ink" : "text-muted hover:text-text"}`}
                   >
                     <Check size={14} /> Accept
                   </button>
@@ -262,7 +262,7 @@ function EditList({ edits }: { edits: ProposedEdit[] }) {
                     role="radio"
                     aria-checked={!accepted}
                     onClick={() => accepted && toggle(i)}
-                    className={`flex h-[22px] items-center gap-1 rounded-sm px-2 ${!accepted ? "bg-selected text-selected-ink" : "text-muted hover:text-text"}`}
+                    className={`flex h-7 items-center gap-1 rounded-sm px-2 ${!accepted ? "bg-selected text-selected-ink" : "text-muted hover:text-text"}`}
                   >
                     <X size={14} /> Reject
                   </button>

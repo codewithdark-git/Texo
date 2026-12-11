@@ -54,16 +54,16 @@ function Where({ file, line, onJump }: { file: string | null; line: number | nul
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-4">
-      <h3 className="mb-1 text-[13px] font-semibold text-strong">{title}</h3>
+      <h3 className="mb-1 text-sm font-semibold text-strong">{title}</h3>
       {children}
     </section>
   );
 }
 
 function Bullets({ items }: { items: string[] }) {
-  if (!items.length) return <p className="text-[13px] text-muted">None.</p>;
+  if (!items.length) return <p className="text-sm text-muted">None.</p>;
   return (
-    <ul className="list-disc space-y-0.5 pl-5 text-[13px]">
+    <ul className="list-disc space-y-0.5 pl-5 text-sm">
       {items.map((t, i) => (
         <li key={i}>{t}</li>
       ))}
@@ -74,17 +74,17 @@ function Bullets({ items }: { items: string[] }) {
 function FixView({ r, onJump }: { r: FixReport; onJump: () => void }) {
   return (
     <>
-      <p className="flex items-center gap-2 text-[13px]">
+      <p className="flex items-center gap-2 text-sm">
         {r.fixed ? <CircleCheck className="text-success" /> : <TriangleAlert className="text-warning" />}
         {r.fixed ? "The project compiles with these changes." : r.compiled ? "Couldn't fully fix it." : "The fix couldn't be checked with a compile."}
         <span className="text-xs text-muted">
           {r.rounds} compile round{r.rounds === 1 ? "" : "s"}
         </span>
       </p>
-      {r.summary && <p className="mt-2 text-[13px] leading-[1.45] whitespace-pre-wrap">{r.summary}</p>}
+      {r.summary && <p className="mt-2 text-sm leading-[1.45] whitespace-pre-wrap">{r.summary}</p>}
       {r.missingPackages.length > 0 && (
         <Section title="Missing packages">
-          <p className="mb-1 text-[13px] text-muted">These need installing rather than editing around:</p>
+          <p className="mb-1 text-sm text-muted">These need installing rather than editing around:</p>
           {r.missingPackages.map((p) => (
             <InstallPackageFix key={p} pkg={p} />
           ))}
@@ -92,7 +92,7 @@ function FixView({ r, onJump }: { r: FixReport; onJump: () => void }) {
       )}
       {r.remaining.length > 0 && (
         <Section title="Still failing">
-          <ul className="space-y-1 text-[13px]">
+          <ul className="space-y-1 text-sm">
             {r.remaining.map((x, i) => (
               <li key={i}>
                 {x.message} <Where file={x.file} line={x.line} onJump={onJump} />
@@ -103,7 +103,7 @@ function FixView({ r, onJump }: { r: FixReport; onJump: () => void }) {
       )}
       {r.explanation && (
         <Section title="What it means">
-          <p className="text-[13px] leading-[1.45]">{r.explanation}</p>
+          <p className="text-sm leading-[1.45]">{r.explanation}</p>
         </Section>
       )}
     </>
@@ -113,10 +113,10 @@ function FixView({ r, onJump }: { r: FixReport; onJump: () => void }) {
 function TaskView({ r }: { r: TaskReport }) {
   return (
     <>
-      {r.summary && <p className="text-[13px] leading-[1.45]">{r.summary}</p>}
+      {r.summary && <p className="text-sm leading-[1.45]">{r.summary}</p>}
       <ol className="mt-3">
         {r.tasks.map((t) => (
-          <li key={t.n} className="border-t border-border py-2 text-[13px]">
+          <li key={t.n} className="border-t border-border py-2 text-sm">
             <div className="flex items-center gap-2">
               {t.status === "done" ? <CircleCheck className="text-success" /> : t.status === "notDone" ? <CircleX className="text-danger" /> : <TriangleAlert className="text-warning" />}
               <span className="min-w-0">
@@ -135,9 +135,9 @@ function TaskView({ r }: { r: TaskReport }) {
 function RebuttalView({ r, onJump }: { r: RebuttalReport; onJump: () => void }) {
   return (
     <>
-      {r.summary && <p className="text-[13px] leading-[1.45] whitespace-pre-wrap">{r.summary}</p>}
+      {r.summary && <p className="text-sm leading-[1.45] whitespace-pre-wrap">{r.summary}</p>}
       {r.letter && (
-        <p className="mt-2 text-[13px]">
+        <p className="mt-2 text-sm">
           Letter: <Where file={r.letter} line={1} onJump={onJump} /> <span className="text-muted">(in the changes to review until you apply them)</span>
         </p>
       )}
@@ -152,7 +152,7 @@ function RebuttalView({ r, onJump }: { r: RebuttalReport; onJump: () => void }) 
         </Section>
       )}
       <Section title="Concerns">
-        <ul className="space-y-1.5 text-[13px]">
+        <ul className="space-y-1.5 text-sm">
           {r.concerns.map((c) => (
             <li key={c.id}>
               <span className="mr-1.5 font-semibold text-strong">{c.id}</span>
@@ -201,7 +201,7 @@ export function ReportDialog({ project, runId, onClose }: { project: string; run
   return (
     <Modal title={run?.title || "Report"} onClose={onClose} extraWide>
       {!run ? (
-        <p className="flex items-center gap-2 text-[13px] text-muted">
+        <p className="flex items-center gap-2 text-sm text-muted">
           <Loader2 size={14} className="animate-spin" /> Loading the report…
         </p>
       ) : (
@@ -219,7 +219,7 @@ export function ReportDialog({ project, runId, onClose }: { project: string; run
           ) : null}
           {run.finalMessage && !isTaskReport(r) && !isFixReport(r) && (
             <Section title="The agent's last message">
-              <p className="text-[13px] leading-[1.45] whitespace-pre-wrap select-text">{run.finalMessage}</p>
+              <p className="text-sm leading-[1.45] whitespace-pre-wrap select-text">{run.finalMessage}</p>
             </Section>
           )}
           <div className="mt-4 flex justify-end gap-2">

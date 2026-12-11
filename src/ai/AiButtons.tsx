@@ -33,7 +33,7 @@ export function ExplainIssueButton({ issue }: { issue: Issue }) {
       disabled={busy}
       onClick={() => explainIssue(issue)}
       title="Ask the model what this error means and how to fix it"
-      className="inline-flex h-[22px] shrink-0 items-center rounded-[2px] px-1.5 text-xs text-accent hover:underline disabled:opacity-50"
+      className="inline-flex h-7 shrink-0 items-center rounded-[2px] px-1.5 text-xs text-accent hover:underline disabled:opacity-50"
     >
       Explain &amp; fix
     </button>
@@ -120,7 +120,7 @@ export function FixIssuesView({ state, menuOpen, onMenuOpenChange, onAgent, onQu
               role="menuitem"
               disabled={disabled}
               onClick={pick(item.id === "quick" ? onQuickFix : onAgent)}
-              className="group flex w-full items-start gap-2 rounded-[3px] px-2 py-1 text-left text-[13px] font-normal text-text enabled:hover:bg-selected enabled:hover:text-selected-ink disabled:opacity-50"
+              className="group flex w-full items-start gap-2 rounded-sm px-2 py-1 text-left text-sm font-normal text-text enabled:hover:bg-selected enabled:hover:text-selected-ink disabled:opacity-50"
             >
               <span className="mt-px shrink-0 text-muted group-enabled:group-hover:text-inherit">{item.id === "quick" ? <Wrench /> : <ListTodo />}</span>
               <span className="min-w-0">
