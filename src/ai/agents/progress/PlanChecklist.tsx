@@ -52,7 +52,8 @@ function ItemIcon({ status }: { status: PlanStatus }) {
   }
 }
 
-export function PlanChecklist({ plan }: { plan: PlanItem[] }) {
+/** `active`: the run still works on it, so what isn't done is still to come. */
+export function PlanChecklist({ plan, active = true }: { plan: PlanItem[]; active?: boolean }) {
   const list = useRef<HTMLOListElement>(null);
   useFlip(list, [plan.map((i) => `${i.n}:${i.status}:${i.note ?? ""}`).join("|")]);
   if (plan.length === 0) return null;
@@ -67,8 +68,9 @@ export function PlanChecklist({ plan }: { plan: PlanItem[] }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className={item.status === "pending" ? "text-muted" : item.status === "skipped" ? "text-muted line-through" : ""}>{item.task}</span>
-              <span className="sr-only">: {WORDS[item.status]}</span>
+              {(active || item.status !== "pending") && <span className="sr-only">: {WORDS[item.status]}</span>}
             </span>
+            {!active && item.status === "pending" && <span className="shrink-0 text-warning">Not reached</span>}
             {item.note && <span className="max-w-[45%] text-right text-muted">{item.note}</span>}
           </li>
         ))}
