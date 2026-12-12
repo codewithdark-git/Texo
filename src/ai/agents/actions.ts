@@ -2,14 +2,14 @@
 // kept in step: unsaved buffers go with a run (and are saved before an
 // apply), and applied files reload in their editor models.
 
-import { agentsApi, type ApplyResult, type Attachment, type Decision, type StartRequest } from "../../lib/agentsApi";
+import { agentsApi, runProgress, type ApplyResult, type Attachment, type Decision, type RunSummary, type StartRequest } from "../../lib/agentsApi";
 import { toast } from "../../ui";
 import { useCompile } from "../../workspace/compileStore";
 import { getModel, useWorkspace } from "../../workspace/store";
 import { dirtyBuffers } from "../chat/composerActions";
 import { useAiPanel } from "../panel/aiPanelStore";
 import { useRunFocus } from "./focusStore";
-import { useRuns } from "./runsStore";
+import { continuePrompt, leftToDo, useRuns } from "./runsStore";
 import { useHistory } from "../../history/historyStore";
 
 export const errorText = (e: unknown): string =>
@@ -37,7 +37,14 @@ export function startFixerRun(): Promise<string | null> {
 }
 
 /** Starts a finished run's request again (attachments read from the project come along; others must be added again). */
-export async function retryRun(project: string, runId: string): Promise<string | null> {
+export const retryRun = (project: string, runId: string) => again(project, runId, (prompt) => prompt);
+
+/** Starts a new task for what a run that stopped early didn't get to. */
+export function continueRun(project: string, run: RunSummary): Promise<string | null> {
+  return again(project, run.id, (prompt) => continuePrompt(prompt, runProgress(run).plan, leftToDo(run)));
+}
+
+async function again(project: string, runId: string, ask: (prompt: string) => string): Promise<string | null> {
   let run;
   try {
     run = await agentsApi.get(project, runId);
@@ -50,7 +57,7 @@ export async function retryRun(project: string, runId: string): Promise<string |
   const id = await startRun(project, {
     kind: run.kind,
     profileId: run.profileId,
-    prompt: run.prompt,
+    prompt: ask(run.prompt),
     attachments,
     options: run.options,
   });

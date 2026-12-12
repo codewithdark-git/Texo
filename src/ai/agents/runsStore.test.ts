@@ -6,7 +6,10 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(()
 import type { RunSummary, Step } from "../../lib/agentsApi";
 import {
   applyMessage,
+  canContinue,
+  continuePrompt,
   canRetry,
+  leftToDo,
   dropStreams,
   plainSummary,
   elapsedSecs,
@@ -192,5 +195,33 @@ describe("streamed text", () => {
     expect(runStream(useRuns.getState().streams, "a")).toBeUndefined();
     st.noteMessage(msg("late"));
     expect(runStream(useRuns.getState().streams, "a")).toBeUndefined();
+  });
+});
+
+describe("continuing a run that stopped early", () => {
+  const plan = [
+    { n: 1, task: "Rewrite the introduction", status: "done" as const },
+    { n: 2, task: "Fix the typo", status: "notDone" as const },
+    { n: 3, task: "Rewrite the method", status: "pending" as const },
+  ];
+  const run = (over: object) => ({ kind: "task", status: "done", error: "The agent used all 120 of its steps.", progress: { phases: [], plan, activity: null, counts: {} }, ...over }) as unknown as RunSummary;
+
+  it("is offered only when it stopped early with part of the plan left", () => {
+    expect(canContinue(run({}))).toBe(true);
+    expect(canContinue(run({ status: "cancelled", error: null }))).toBe(true);
+    expect(canContinue(run({ error: null }))).toBe(false);
+    expect(canContinue(run({ status: "running" }))).toBe(false);
+    expect(canContinue(run({ kind: "fixer" }))).toBe(false);
+    expect(leftToDo(run({})).map((i) => i.n)).toEqual([3]);
+  });
+
+  it("asks for the same thing, for what is left only, also the second time", () => {
+    const once = continuePrompt("Make it sound human.", plan, [plan[2]]);
+    expect(once).toMatch(/^Make it sound human\./);
+    expect(once).toContain("Leave this as it is:\n- Rewrite the introduction\n- Fix the typo");
+    expect(once).toContain("Do only what is left:\n- Rewrite the method");
+    const twice = continuePrompt(once, [plan[2], plan[0]], [plan[2]]);
+    expect(twice.match(/Do only what is left/g)).toHaveLength(1);
+    expect(twice.match(/Make it sound human/g)).toHaveLength(1);
   });
 });

@@ -6,7 +6,7 @@
 import { TriangleAlert } from "../../../components/icons";
 import { isActive, isRebuttalPlan, runProgress, type RunSummary } from "../../../lib/agentsApi";
 import { openAgentDialog } from "../dialogStore";
-import { canRetry } from "../runsStore";
+import { canContinue, canRetry } from "../runsStore";
 import { countsText } from "./progressModel";
 
 /** A small outlined button; `nextBtn` is the one thing waiting on you. */
@@ -25,6 +25,7 @@ export function ResultSummary({ run }: { run: RunSummary }) {
       {run.error && (
         <p className={failed ? "text-danger" : ""}>{run.error}</p>
       )}
+      {toReview && canContinue(run) && <p className="text-muted">Review its changes first. Then you can continue with what is left.</p>}
       {run.needsAttention && toReview && (
         <p className="flex items-center gap-1.5">
           <TriangleAlert size={14} className="text-warning" /> Some changes need your attention.
@@ -35,7 +36,7 @@ export function ResultSummary({ run }: { run: RunSummary }) {
 }
 
 /** The links for what to do next with a run. */
-export function ResultActions({ run, onRetry }: { run: RunSummary; onRetry: () => void }) {
+export function ResultActions({ run, onRetry, onContinue }: { run: RunSummary; onRetry: () => void; onContinue?: () => void }) {
   const active = isActive(run.status);
   const toReview = run.pendingFiles > 0 || run.conflictFiles > 0;
   const plan = run.status === "awaiting_input" && isRebuttalPlan(run.awaiting);
@@ -60,6 +61,11 @@ export function ResultActions({ run, onRetry }: { run: RunSummary; onRetry: () =
       {run.hasReport && (
         <button type="button" className={linkBtn} onClick={() => openAgentDialog({ type: "report", runId: run.id })}>
           Open report
+        </button>
+      )}
+      {onContinue && !toReview && canContinue(run) && (
+        <button type="button" className={nextBtn} title="Starts a new task for what this one didn't get to" onClick={onContinue}>
+          Continue
         </button>
       )}
       {canRetry(run) && (

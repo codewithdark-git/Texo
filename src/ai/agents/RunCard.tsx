@@ -13,7 +13,7 @@ import { ProgressRing } from "../../components/ui/ProgressRing";
 import { usePresence, useReducedMotion } from "../../lib/motion";
 import { toast } from "../../ui";
 import type { Density } from "../panel/aiPanelStore";
-import { errorText, retryRun } from "./actions";
+import { continueRun, errorText, retryRun } from "./actions";
 import { openAgentDialog } from "./dialogStore";
 import { useRunFocus } from "./focusStore";
 import { LiveLine } from "./progress/LiveLine";
@@ -152,9 +152,9 @@ export function runSentence(run: RunSummary, now: number): string {
     case "awaiting_input":
       return "Waiting for you.";
     case "awaiting_review":
-      return `Finished in ${time}. ${runStatusText(run)}.`;
+      return `${run.error ? `Stopped early, after ${time}` : `Finished in ${time}`}. ${runStatusText(run)}.`;
     case "done":
-      return `Finished in ${time}.`;
+      return run.error ? `Stopped early, after ${time}.` : `Finished in ${time}.`;
     case "failed":
       return `Didn't finish. It ran for ${time}.`;
     case "cancelled":
@@ -167,7 +167,8 @@ export function runSentence(run: RunSummary, now: number): string {
 /** What to say while a run works but neither calls a tool nor streams. */
 function idleText(run: RunSummary): string | undefined {
   if (run.status === "queued") return "Waiting for a free slot";
-  if (run.status === "awaiting_input" || runProgress(run).phases.length) return undefined;
+  if (run.status === "awaiting_input") return undefined;
+  if (runProgress(run).phases.length) return "Thinking about the next step…";
   return run.lastStep ?? undefined;
 }
 
@@ -186,7 +187,7 @@ function RunDetails({ run, steps }: { run: RunSummary; steps: Step[] | undefined
   const showSteps = !ownSteps || ownSteps.length > 0 || !steps?.length;
   return (
     <>
-      <PlanChecklist plan={progress.plan} />
+      <PlanChecklist plan={progress.plan} active={active} />
       {steps && reviewer && <PersonaLanes steps={steps} activity={progress.activity} active={active} />}
       {showSteps && (
         <RunSection title="Steps" aside={run.stepCount > 0 ? stepCountText(run) : undefined}>
@@ -206,7 +207,7 @@ function RunActionsRow({ project, run }: { project: string; run: RunSummary }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <ResultActions run={run} onRetry={() => void retryRun(project, run.id)} />
+      <ResultActions run={run} onRetry={() => void retryRun(project, run.id)} onContinue={() => void continueRun(project, run)} />
       {isActive(run.status) && (
         <button type="button" className={linkBtn} disabled={busy} onClick={stop}>
           Stop
@@ -292,7 +293,7 @@ export function RunCard({ project, run, density = "summary", focusSeq = 0 }: Run
       <div className="mt-1.5 space-y-1.5 pl-[26px]">
         {progress.phases.length > 0 && <PhaseStepper phases={progress.phases} active={active} />}
         {active && <LiveLine activity={progress.activity} stream={stream} idle={idleText(run)} />}
-        {!active && <p className="text-muted">{runStatusText(run)}</p>}
+        {!active && <p className="text-muted">{run.status === "done" && run.error ? "Stopped early" : runStatusText(run)}</p>}
         <ResultSummary run={run} />
       </div>
 
@@ -313,10 +314,11 @@ export function RunCard({ project, run, density = "summary", focusSeq = 0 }: Run
   );
 }
 
-/** A run's steps and what it was asked, fetched and followed while its tab shows. */
-function useRunJournal(project: string, runId: string): { steps: Step[] | undefined; prompt: string | null } {
+/** A run's steps, what it was asked and what it said at the end, fetched and followed while its tab shows. */
+function useRunJournal(project: string, runId: string, active: boolean): { steps: Step[] | undefined; prompt: string | null; said: string | null } {
   const steps = useRuns((s) => s.steps[runId]);
   const [prompt, setPrompt] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     setPrompt(null);
@@ -329,7 +331,20 @@ function useRunJournal(project: string, runId: string): { steps: Step[] | undefi
       useRuns.getState().unfollow(runId);
     };
   }, [project, runId]);
-  return { steps, prompt };
+  // Its last word is there once it stops.
+  useEffect(() => {
+    setSaid(null);
+    if (active) return;
+    let live = true;
+    void agentsApi.get(project, runId).then(
+      (r) => live && setSaid(r.finalMessage?.trim() || null),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [project, runId, active]);
+  return { steps, prompt, said };
 }
 
 /** A run in its own editor tab. */
@@ -367,7 +382,7 @@ function useRunNews(run: RunSummary): string {
 function RunPage({ project, run }: { project: string; run: RunSummary }) {
   const active = isActive(run.status);
   const now = useNow(active);
-  const { steps, prompt } = useRunJournal(project, run.id);
+  const { steps, prompt, said } = useRunJournal(project, run.id, active);
   const news = useRunNews(run);
   const progress = runProgress(run);
   const stream = useRuns((s) => runStream(s.streams, run.id));
@@ -403,6 +418,12 @@ function RunPage({ project, run }: { project: string; run: RunSummary }) {
         {result && (
           <RunSection title={active ? "So far" : "Result"}>
             <ResultSummary run={run} />
+          </RunSection>
+        )}
+        {/* One that stopped early says why under Result. */}
+        {said && !run.error && (
+          <RunSection title="What it says it did">
+            <p className="max-w-[75ch] whitespace-pre-wrap break-words select-text">{said}</p>
           </RunSection>
         )}
         {progress.phases.length > 0 && (
