@@ -413,6 +413,9 @@ pub async fn compile_project(
         // Keep the latest good PDF in the project folder; a failed compile
         // never replaces it.
         if result.status == compile::Status::Success {
+            if let Err(e) = project::note_compiled(&dir) {
+                eprintln!("The compile time couldn't be noted: {e}");
+            }
             if let Some(built) = result.pdf_path.as_deref() {
                 match project::save_output_pdf(&dir, &main, Path::new(built)) {
                     Ok(saved) => result.saved_pdf = saved,
