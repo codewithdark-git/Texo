@@ -19,14 +19,14 @@ export function Wordmark() {
   );
 }
 
+/** The app's icon (app-icon.svg): the name on slate, whatever the look. */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true">
-      <rect x="64" y="64" width="896" height="896" rx="208" fill="#22265a" />
-      <path d="M256 330 H768" stroke="#8b98ff" strokeWidth="104" strokeLinecap="round" />
-      <path d="M512 330 V720" stroke="#fff" strokeWidth="104" strokeLinecap="round" />
-      <path d="M400 640 C460 600 564 600 624 640" stroke="#8b98ff" strokeWidth="36" strokeLinecap="round" fill="none" />
-    </svg>
+    <span aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.4, borderRadius: size * 0.22 }} className="grid shrink-0 place-items-center bg-[#12211d] leading-none text-[#f2efe4]">
+      <span className="texo-wordmark -translate-y-[0.06em]">
+        T<i>e</i>xo
+      </span>
+    </span>
   );
 }
 
