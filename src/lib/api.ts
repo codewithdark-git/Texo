@@ -24,6 +24,8 @@ export interface ProjectSummary {
   engine: Engine;
   createdAt: string;
   lastEdited: string;
+  /** When it last compiled well; null when it never has. */
+  lastCompiled?: string | null;
   fileCount: number;
   external: boolean;
   /** First page of the last PDF, as a PNG data URL. */

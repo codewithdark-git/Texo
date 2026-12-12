@@ -28,6 +28,13 @@ export function sortProjects(
   });
 }
 
+/** The project compiled last; when none has compiled yet, the one edited last. */
+export function lastWorkedOn(projects: ProjectSummary[]): ProjectSummary | null {
+  const compiled = projects.filter((p) => p.lastCompiled);
+  const time = (p: ProjectSummary) => Date.parse(p.lastCompiled ?? p.lastEdited);
+  return (compiled.length > 0 ? compiled : projects).reduce<ProjectSummary | null>((best, p) => (best && time(best) >= time(p) ? best : p), null);
+}
+
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", or a date. */
 export function formatRelative(iso: string, now: Date = new Date()): string {
   const then = new Date(iso);
