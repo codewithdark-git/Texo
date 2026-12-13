@@ -1,3 +1,4 @@
+import { DragStrip } from "./WindowBar";
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useOpenDialog } from "./modalStack";
 import { Input } from "./ui/Input";
@@ -39,13 +40,14 @@ export function Modal({ title, children, onClose, wide, extraWide }: ModalProps)
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
+      <DragStrip />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onKeyDown={trapTab}
-        className={`texo-pop max-h-[calc(100vh-2rem)] w-full overflow-y-auto rounded-xl border border-border-strong bg-raised p-4 shadow-[var(--shadow-pop)] ${extraWide ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md"}`}
+        className={`texo-pop relative max-h-[calc(100vh-2rem)] w-full overflow-y-auto rounded-xl border border-border-strong bg-raised p-4 shadow-[var(--shadow-pop)] ${extraWide ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-md"}`}
       >
         <h2 className="mb-3 text-base font-semibold text-strong">{title}</h2>
         {children}

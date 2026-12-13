@@ -9,6 +9,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GlobalDialogs } from "./components/GlobalDialogs";
 import { OpenFlowDialogs } from "./components/OpenFlowDialogs";
 import { Toaster } from "./components/Toaster";
+import { PlainWindowBar } from "./components/WindowBar";
 import type { ProjectSummary } from "./lib/api";
 import { useApp } from "./store";
 import { useUi } from "./ui";
@@ -54,13 +55,20 @@ export default function App() {
   return (
     <>
       {project ? (
-        <ErrorBoundary key="project" part="This project's window" other={{ label: "Back to your projects", run: () => useApp.setState({ openProject: null }) }}>
-          <Suspense fallback={<div className="flex h-full items-center justify-center text-muted">Opening project…</div>}>
+        <ErrorBoundary key="project" part="This project's window" as="window" other={{ label: "Back to your projects", run: () => useApp.setState({ openProject: null }) }}>
+          <Suspense
+            fallback={
+              <div className="flex h-full flex-col">
+                <PlainWindowBar />
+                <div className="flex flex-1 items-center justify-center text-muted">Opening project…</div>
+              </div>
+            }
+          >
             <Workspace project={project} />
           </Suspense>
         </ErrorBoundary>
       ) : (
-        <ErrorBoundary key="list" part="The projects list">
+        <ErrorBoundary key="list" part="The projects list" as="window">
           <Dashboard />
         </ErrorBoundary>
       )}

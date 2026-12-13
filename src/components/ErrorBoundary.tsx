@@ -3,13 +3,14 @@
 // editor's models, the chat's drafts), so it is still there.
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button, Modal } from "./Dialog";
+import { PlainWindowBar } from "./WindowBar";
 
 interface Props {
   /** The part, as a sentence starts with it: "The editor". */
   part: string;
   children: ReactNode;
-  /** "bar" is one line; "dialog" is for what opens over the window. */
-  as?: "area" | "bar" | "dialog";
+  /** "bar" is one line; "dialog" is for what opens over the window; "window" is all of it. */
+  as?: "area" | "bar" | "dialog" | "window";
   /** Another way out, such as closing the dialog that crashed. */
   other?: { label: string; run: () => void };
 }
@@ -80,7 +81,7 @@ export function Crashed({ part, as = "area", other, error, onRetry }: Omit<Props
       </Modal>
     );
   }
-  return (
+  const area = (
     <div role="alert" className="h-full min-h-0 w-full flex-1 overflow-auto p-5 text-sm leading-[1.45]">
       <p className="font-semibold text-strong">{part} stopped working.</p>
       {body}
@@ -88,6 +89,13 @@ export function Crashed({ part, as = "area", other, error, onRetry }: Omit<Props
         <Button onClick={onRetry}>Try again</Button>
         {leave}
       </div>
+    </div>
+  );
+  if (as !== "window") return area;
+  return (
+    <div className="flex h-full flex-col">
+      <PlainWindowBar />
+      {area}
     </div>
   );
 }

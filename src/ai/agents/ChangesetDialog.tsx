@@ -5,6 +5,7 @@
 // Apply selected / Discard. A reason typed for a rejected change is offered
 // as a project memory note afterwards.
 
+import { DragStrip } from "../../components/WindowBar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleX, FileMinus, FilePen, FilePlus, GitMerge, Loader2, TriangleAlert, Undo2, X } from "../../components/icons";
 import { agentsApi, memoryApi, type ApplyResult, type Changeset, type ChangesetFile, type Decision } from "../../lib/agentsApi";
@@ -347,7 +348,8 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-xl border border-border-strong bg-raised shadow-[var(--shadow-pop)]">
+      <DragStrip />
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Review changes" className="texo-pop relative flex h-full max-h-[56rem] w-full max-w-[90rem] flex-col overflow-hidden rounded-xl border border-border-strong bg-raised shadow-[var(--shadow-pop)]">
         <header className="flex shrink-0 items-center gap-3 border-b border-border py-2 pr-2 pl-4">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold text-strong">Review changes{run?.title ? `: ${run.title}` : ""}</h2>
