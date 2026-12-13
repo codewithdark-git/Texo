@@ -111,12 +111,18 @@ describe("parseLayout", () => {
     panelOpen: true,
     panelHeight: 240,
     panelTab: "output",
-    chatOpen: true,
+    chatSide: true,
     chatWidth: 500,
   };
 
   it("reads back what was saved, whatever the old key holds", () => {
-    expect(parseLayout(JSON.stringify(saved), '{"layout":"pdf","sidebar":300}')).toMatchObject(saved);
+    const { chatSide: _, ...rest } = saved;
+    expect(parseLayout(JSON.stringify(saved), '{"layout":"pdf","sidebar":300}')).toEqual({ ...rest, chatOpen: true });
+  });
+
+  it("lets go of the chat column an earlier version left open: the chat opens in a tab", () => {
+    expect(parseLayout('{"chatOpen":true}').chatOpen).toBe(false);
+    expect(parseLayout('{"chatSide":true}').chatOpen).toBe(true);
   });
 
   it("uses the old layout only when there is no new one", () => {
@@ -127,7 +133,7 @@ describe("parseLayout", () => {
   });
 
   it("replaces bad fields one by one, and a view that isn't on offer", () => {
-    const bad = { view: "outline", sidebar: "x", collapsed: 1, split: null, panelOpen: "yes", panelHeight: 5, panelTab: "log", chatOpen: 1, chatWidth: 9999 };
+    const bad = { view: "outline", sidebar: "x", collapsed: 1, split: null, panelOpen: "yes", panelHeight: 5, panelTab: "log", chatSide: 1, chatWidth: 9999 };
     expect(parseLayout(JSON.stringify({ ...saved, ...bad }))).toMatchObject({ ...DEFAULT_LAYOUT, layout: "code", panelHeight: 100, chatWidth: 640 });
     expect(parseLayout(JSON.stringify({ ...saved, view: "extensions" })).view).toBe("explorer");
   });
@@ -417,7 +423,7 @@ describe("saving", () => {
     s.setLayout("split");
     s.openPanel("problems");
     expect(store.get(LAYOUT_KEY)).toBe(OLD);
-    expect(Object.keys(saved()).sort()).toEqual(Object.keys(DEFAULT_LAYOUT).sort());
+    expect(Object.keys(saved()).sort()).toEqual(Object.keys(DEFAULT_LAYOUT).map((k) => (k === "chatOpen" ? "chatSide" : k)).sort());
 
     s.showView("papers");
     vi.resetModules();
@@ -443,7 +449,7 @@ describe("saving", () => {
     const s = (await fresh()).getState();
     s.afterCompile("failed");
     s.setChatOpen(true);
-    expect(saved()).toMatchObject({ panelOpen: false, chatOpen: true, collapsed: false, layout: "split" });
+    expect(saved()).toMatchObject({ panelOpen: false, chatSide: true, collapsed: false, layout: "split" });
     expect(saved()).not.toHaveProperty("asked");
     s.openPanel("problems");
     expect(saved().panelOpen).toBe(true);

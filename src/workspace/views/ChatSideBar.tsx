@@ -1,8 +1,8 @@
-// The chat in the side bar at the right, with the box you write in at its
-// bottom. While the Chat tab is in front this shows a line instead, so there
+// The chat beside the editor, for those who move it there from its tab, with
+// the box you write in at its bottom. While the Chat tab is in front this shows a line instead, so there
 // is only ever one box on screen.
 import { closeAiTab } from "../../ai/tabs/AiTabView";
-import { useAiTabs } from "../../ai/tabs/aiTabsStore";
+import { openChatTab, useAiTabs } from "../../ai/tabs/aiTabsStore";
 import { ChatBody } from "../../ai/chat/ChatTab";
 import { ChatHistory } from "../../ai/chat/ChatHistory";
 import { useChat } from "../../ai/chat/chatStore";
@@ -47,7 +47,7 @@ export function ChatSideBar({ project }: { project: string }) {
                   }}
                 />
                 <IconButton label="Your chats in this project" icon="history" aria-haspopup="listbox" aria-expanded={open} onClick={toggle} />
-                <IconButton label="Open as a tab" icon="go-to-file" onClick={() => useAiTabs.getState().open("chat")} />
+                <IconButton label="Open as a tab" icon="go-to-file" onClick={openChatTab} />
               </>
             }
           />

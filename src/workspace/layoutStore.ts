@@ -54,6 +54,7 @@ export interface LayoutPrefs {
   panelOpen: boolean;
   panelHeight: number;
   panelTab: PanelTab;
+  /** The chat is beside the editor instead of in its tab. */
   chatOpen: boolean;
   chatWidth: number;
 }
@@ -215,7 +216,8 @@ export function parseLayout(raw: string | null, oldRaw: string | null = null): L
     panelOpen: typeof o.panelOpen === "boolean" ? o.panelOpen : DEFAULT_LAYOUT.panelOpen,
     panelTab: oneOf(PANEL_TABS, o.panelTab) ? o.panelTab : DEFAULT_LAYOUT.panelTab,
     panelHeight: typeof o.panelHeight === "number" ? clampPanel(o.panelHeight) : DEFAULT_LAYOUT.panelHeight,
-    chatOpen: typeof o.chatOpen === "boolean" ? o.chatOpen : DEFAULT_LAYOUT.chatOpen,
+    // Saved as `chatSide`: the chat opens in a tab now, so the column `chatOpen` left open is let go.
+    chatOpen: typeof o.chatSide === "boolean" ? o.chatSide : DEFAULT_LAYOUT.chatOpen,
     chatWidth: typeof o.chatWidth === "number" ? clampChat(o.chatWidth) : DEFAULT_LAYOUT.chatWidth,
   };
 }
@@ -231,7 +233,7 @@ function load(): LayoutPrefs {
 function save(s: LayoutState) {
   const { layout, view, sidebar, collapsed, split, panelOpen, panelHeight, panelTab, chatOpen, chatWidth } = s;
   // A panel that only a failed compile opened isn't the user's choice, so it isn't remembered.
-  const prefs = { layout, view, sidebar, collapsed, split, panelOpen: panelOpen && !s.openedByFailure, panelHeight, panelTab, chatOpen, chatWidth };
+  const prefs = { layout, view, sidebar, collapsed, split, panelOpen: panelOpen && !s.openedByFailure, panelHeight, panelTab, chatSide: chatOpen, chatWidth };
   try {
     localStorage.setItem(LAYOUT_V2_KEY, JSON.stringify(prefs));
   } catch {
