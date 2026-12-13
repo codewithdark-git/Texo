@@ -21,7 +21,7 @@ import {
 import { api, errorText, type ProjectSummary, type Template } from "../lib/api";
 import { isMissing } from "../lib/openProject";
 import { CATEGORIES, TEMPLATES } from "../lib/templates";
-import { filterProjects, formatDate, formatRelative, sortProjects, type SortKey } from "../lib/projects";
+import { filterProjects, formatDate, formatRelative, lastWorkedOn, sortProjects, type SortKey } from "../lib/projects";
 import { useApp } from "../store";
 import { Button, ConfirmDialog, Modal, PromptDialog } from "./Dialog";
 import { ImportDialog, isArchivePath } from "./ImportDialog";
@@ -30,6 +30,7 @@ import { fileManagerName, toast, trashName, useUi } from "../ui";
 import { IconButton, noteClass } from "../workspace/views/ViewHeader";
 import { AppMenu } from "./AppMenu";
 import { EngineState, Sidebar, Wordmark, type StartAction } from "./Sidebar";
+import { CONTROLS_ROOM, DRAG } from "./WindowBar";
 
 type DialogState =
   | { kind: "import"; file: string | null }
@@ -221,9 +222,11 @@ export function Dashboard() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-[46px] shrink-0 items-center gap-2 bg-top px-4 text-top-ink">
-        <div className="flex flex-1 items-center text-[21px] leading-7">
-          <Wordmark />
+      <header {...DRAG} style={CONTROLS_ROOM} className="flex h-[46px] shrink-0 items-center gap-2 bg-top px-4 text-top-ink">
+        <div {...DRAG} className="flex flex-1 items-center text-[21px] leading-7">
+          <span className="pointer-events-none">
+            <Wordmark />
+          </span>
         </div>
         <div className="relative w-[min(440px,40vw)]">
           <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-top-dim" />
@@ -233,10 +236,10 @@ export function Dashboard() {
             onChange={(e) => app.setQuery(e.target.value)}
             placeholder="Search projects (Ctrl+F)"
             aria-label="Search projects"
-            className="h-[30px] w-full rounded-lg bg-top-field pr-2 pl-8 text-sm text-top-ink placeholder:text-top-dim hover:bg-top-hover"
+            className="h-[30px] w-full rounded-lg bg-top-field pr-2 pl-8 text-sm text-top-ink placeholder:text-top-dim! hover:bg-top-hover"
           />
         </div>
-        <div className="flex flex-1 justify-end">
+        <div {...DRAG} className="flex flex-1 justify-end">
           <AppMenu />
         </div>
       </header>
@@ -360,43 +363,36 @@ function FirstPage({ project, className = "" }: { project: ProjectSummary; class
         // Until the project's first successful compile.
         <span className="flex flex-col items-center gap-1.5 self-center text-xs text-muted">
           <Glyph name={isMissing(project) ? "warning" : "file-text"} size={22} className={isMissing(project) ? "text-warning" : ""} />
-          {isMissing(project) ? "Not found" : "Not compiled yet"}
+          {isMissing(project) ? "Not found" : project.lastCompiled ? "No preview yet" : "Not compiled yet"}
         </span>
       )}
     </span>
   );
 }
 
-/** The last paper you worked on, and the two before it. */
+/** The paper you compiled last, with its first page. Only that one: the list below has the rest. */
 function PickUp({ projects }: { projects: ProjectSummary[] }) {
   const open = useApp((s) => s.open);
-  const [last, ...others] = sortProjects(projects, "lastEdited", "desc").filter((p) => !isMissing(p)).slice(0, 3);
+  const last = lastWorkedOn(projects.filter((p) => !isMissing(p)));
   if (!last) return null;
   return (
     <section aria-labelledby="pick-up" className="texo-slide-in-up mb-9">
       <h1 id="pick-up" className="mb-5 text-3xl font-semibold text-strong">
         Pick up where you left off
       </h1>
-      <div className="flex flex-wrap items-end gap-x-9 gap-y-6">
-        <div className="group flex min-w-0 items-end gap-6">
-          <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => void open(last)} className="shrink-0">
-            <FirstPage project={last} className="h-[228px] w-[176px]" />
-          </button>
-          <div className="min-w-0 max-w-[260px] pb-1">
-            <p className="text-xl font-semibold break-words text-strong">{last.name}</p>
-            <p className="mt-1 text-sm text-muted">Edited {formatRelative(last.lastEdited)}</p>
-            <Button variant="primary" className="mt-4" onClick={() => void open(last)}>
-              Continue writing
-            </Button>
-          </div>
+      <div className="group flex min-w-0 items-end gap-7">
+        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => void open(last)} className="shrink-0">
+          <FirstPage project={last} className="h-[264px] w-[204px]" />
+        </button>
+        <div className="min-w-0 max-w-[420px] pb-1">
+          <p className="text-2xl font-semibold break-words text-strong">{last.name}</p>
+          <p className="mt-1.5 text-sm text-muted">
+            {last.lastCompiled ? `Compiled ${formatRelative(last.lastCompiled)}` : `Edited ${formatRelative(last.lastEdited)}`}
+          </p>
+          <Button variant="primary" className="mt-4" onClick={() => void open(last)}>
+            Continue writing
+          </Button>
         </div>
-        {others.map((p) => (
-          <button key={p.id + p.path} type="button" onClick={() => void open(p)} title={p.path} className="group w-[112px] text-left @max-3xl:hidden">
-            <FirstPage project={p} className="h-[145px] w-[112px]" />
-            <span className="mt-2.5 block truncate text-sm text-strong">{p.name}</span>
-            <span className="block truncate text-xs text-muted">{formatRelative(p.lastEdited)}</span>
-          </button>
-        ))}
       </div>
     </section>
   );
