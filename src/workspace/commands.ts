@@ -6,9 +6,9 @@ import { startFixerRun } from "../ai/agents/actions";
 import { openAgentDialog } from "../ai/agents/dialogStore";
 import { useChat } from "../ai/chat/chatStore";
 import { focusComposer } from "../ai/composer/composerFocus";
-import { useAiPanel } from "../ai/panel/aiPanelStore";
+import { tabInView, useAiPanel } from "../ai/panel/aiPanelStore";
 import { closeAiTab } from "../ai/tabs/AiTabView";
-import { cycleTab, openPapersTab, useAiTabs } from "../ai/tabs/aiTabsStore";
+import { cycleTab, openChatTab, openPapersTab, useAiTabs } from "../ai/tabs/aiTabsStore";
 import type { Command } from "../commands/registry";
 import { KEYS } from "../commands/shortcuts";
 import { getEditorPrefs, setEditorPrefs } from "../lib/editorPrefs";
@@ -95,12 +95,34 @@ function arrange(act: () => void) {
 
 const show = (layout: Layout) => () => arrange(() => useLayout.getState().setLayout(layout));
 
-/** Brings the chat up where it is, in its tab or the side bar, opening the side bar if it is in neither. */
+const chatBeside = () => partOnScreen("chat", useLayout.getState());
+
+/** The chat is on screen: in its tab, or beside the editor for those who moved it there. */
+const chatShows = () => tabInView("chat") || chatBeside();
+
+/** Opens the chat in its tab, unless it shows already. */
 function showChat() {
+  if (!chatShows()) openChatTab();
+}
+
+function toggleChat() {
+  if (!chatShows()) {
+    openChatTab();
+    focusComposer();
+    return;
+  }
+  arrange(() => {
+    if (chatBeside()) useLayout.getState().setChatOpen(false);
+    if (tabInView("chat")) closeAiTab("chat");
+  });
+}
+
+/** Opens the tasks in their tab, or closes it when it shows. A list kept in the side bar folds away there instead. */
+export function toggleTasks() {
   const layout = useLayout.getState();
-  if (useAiTabs.getState().active === "chat") {
-    if (layout.layout === "pdf") layout.setLayout("split");
-  } else if (!partOnScreen("chat", layout)) layout.setChatOpen(true);
+  if (layout.view === "tasks" && partOnScreen("sidebar", layout)) arrange(layout.toggleSidebar);
+  else if (tabInView("agents")) arrange(() => closeAiTab("agents"));
+  else useAiPanel.getState().show("agents");
 }
 
 function focusChat() {
@@ -214,6 +236,8 @@ export function workspaceCommands(shell: ShellActions): Command[] {
       title: VIEW_TITLES[view],
       keys: VIEW_KEYS[view],
       run: () => {
+        // The tasks have more room in a tab.
+        if (view === "tasks") return useAiPanel.getState().show("agents");
         layout().showView(view);
         shell.focusView(view);
       },
@@ -227,10 +251,7 @@ export function workspaceCommands(shell: ShellActions): Command[] {
       category: "View",
       title: "Chat",
       keys: KEYS["view.toggleChat"],
-      run: () => {
-        arrange(layout().toggleChat);
-        if (layout().chatOpen) focusComposer();
-      },
+      run: toggleChat,
     },
     { id: "view.split", category: "View", title: "Editor and PDF", keys: KEYS["view.split"], run: show("split") },
     { id: "view.editorOnly", category: "View", title: "Editor only", run: show("code") },
@@ -287,7 +308,7 @@ export function workspaceCommands(shell: ShellActions): Command[] {
       title: "Open as a tab",
       keys: KEYS["chat.openTab"],
       run: () => {
-        useAiTabs.getState().open("chat");
+        openChatTab();
         focusComposer();
       },
     },
@@ -323,7 +344,7 @@ export const CHECKED: Record<string, () => boolean> = {
   "view.output": () => panelShows("output"),
   "view.toggleSidebar": () => partOnScreen("sidebar", useLayout.getState()),
   "view.togglePanel": () => useLayout.getState().panelOpen,
-  "view.toggleChat": () => partOnScreen("chat", useLayout.getState()),
+  "view.toggleChat": chatShows,
   "view.split": () => useLayout.getState().layout === "split",
   "view.editorOnly": () => useLayout.getState().layout === "code",
   "view.pdfOnly": () => useLayout.getState().layout === "pdf",

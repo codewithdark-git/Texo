@@ -65,7 +65,7 @@ import { useSettingsPlace } from "../settings/settingsStore";
 import { useUi } from "../ui";
 import { ActivityBar, activityKey } from "./ActivityBar";
 import { ModeSwitch } from "./Breadcrumbs";
-import { CHECKED, MENUS, workspaceCommands } from "./commands";
+import { toggleTasks, CHECKED, MENUS, workspaceCommands } from "./commands";
 import { CompileControls } from "./CompileControls";
 import { DEFAULT_LAYOUT, useLayout, VISIBLE_VIEWS } from "./layoutStore";
 import { MenuBar, menuBeside, menuForLetter, menuLines, MenuList } from "./MenuBar";
@@ -197,7 +197,7 @@ describe("the workspace", () => {
       expect(src, part).toMatch(new RegExp(`<ErrorBoundary [^\\n]*>\\s*<${part}\\b`));
     expect(src).toMatch(/<ErrorBoundary part=\{VIEW_TITLES\[view\]\}>\{views\[view\]\}<\/ErrorBoundary>/);
     for (const part of ["Suspense", "Dashboard", "GlobalDialogs", "OpenFlowDialogs"]) expect(code(appSource), part).toMatch(new RegExp(`<ErrorBoundary [^\\n]*>\\s*<${part}\\b`));
-    expect(code(mainSource)).toMatch(/<ErrorBoundary part="Texo">\s*<App \/>/);
+    expect(code(mainSource)).toMatch(/<ErrorBoundary part="Texo" as="window">\s*<App \/>/);
   });
 
   it("has the status bar under everything, and no box to write in under the editor", () => {
@@ -267,6 +267,12 @@ describe("commands", () => {
     expect(useLayout.getState().layout).toBe("split");
     for (const v of VISIBLE_VIEWS) {
       runCommand(`view.${v}`);
+      if (v === "tasks") {
+        // In a tab, where there is room; the side bar stays as it was.
+        expect(useAiTabs.getState().active).toBe("agents");
+        expect(useLayout.getState().view).not.toBe("tasks");
+        continue;
+      }
       expect(useLayout.getState()).toMatchObject({ view: v, collapsed: false });
       expect(at.calls).toContain(`focusView ${v}`);
     }
@@ -322,16 +328,44 @@ describe("commands", () => {
     }
   });
 
-  it("Ctrl+J opens the chat beside the editor, or goes to its tab when that is in front", () => {
+  it("Ctrl+J opens the chat in a tab where the files are, or goes to it beside the editor when it was moved there", () => {
+    useLayout.setState({ ...DEFAULT_LAYOUT });
+    useAiTabs.setState({ tabs: [], active: null });
     runCommand("chat.focus");
-    expect(useLayout.getState().chatOpen).toBe(true);
-    expect(useAiTabs.getState().active).toBeNull();
+    expect(useLayout.getState().chatOpen).toBe(false);
+    expect(useAiTabs.getState().active).toBe("chat");
     expect(useComposerRequest.getState().focus).toBe(true);
 
     useLayout.setState({ ...DEFAULT_LAYOUT, layout: "pdf" });
     useAiTabs.setState({ tabs: ["chat"], active: "chat" });
     runCommand("chat.focus");
     expect(useLayout.getState()).toMatchObject({ layout: "split", chatOpen: false });
+
+    useAiTabs.setState({ tabs: [], active: null });
+    useLayout.getState().setChatOpen(true);
+    runCommand("chat.focus");
+    expect(useAiTabs.getState().active).toBeNull();
+    // Opening the tab takes it from there: one chat on screen, never two.
+    runCommand("chat.openTab");
+    expect(useLayout.getState().chatOpen).toBe(false);
+    expect(useAiTabs.getState().active).toBe("chat");
+  });
+
+  it("the chat and tasks buttons open their tab, and close it when it shows", () => {
+    useLayout.setState({ ...DEFAULT_LAYOUT });
+    useAiTabs.setState({ tabs: [], active: null });
+    runCommand("view.toggleChat");
+    expect(useAiTabs.getState().active).toBe("chat");
+    expect(CHECKED["view.toggleChat"]?.()).toBe(true);
+    toggleTasks();
+    expect(useAiTabs.getState()).toMatchObject({ tabs: ["chat", "agents"], active: "agents" });
+    expect(CHECKED["view.toggleChat"]?.()).toBe(false);
+    toggleTasks();
+    expect(at.calls.at(-1)).toBe("closeAiTab agents");
+    useAiTabs.setState({ tabs: ["chat"], active: "chat" });
+    runCommand("view.toggleChat");
+    expect(at.calls.at(-1)).toBe("closeAiTab chat");
+    expect(useLayout.getState().chatOpen).toBe(false);
   });
 
   it("Ctrl+Shift+A opens the chat as a tab, with the keyboard in its box", () => {

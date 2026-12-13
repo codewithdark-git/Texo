@@ -27,7 +27,7 @@ import { useHistory } from "../history/historyStore";
 import { ActivityBar } from "./ActivityBar";
 import { BottomPanel } from "./BottomPanel";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { VIEW_TITLES, workspaceCommands } from "./commands";
+import { toggleTasks, VIEW_TITLES, workspaceCommands } from "./commands";
 import { EditorPane } from "./EditorPane";
 import {
   ACTIVITY_BAR_WIDTH,
@@ -317,7 +317,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
         />
       )}
       <ErrorBoundary part="The title bar" as="bar">
-        <TitleBar name={projectName} onBack={() => void close()} sidebar={columns.sidebar > 0} panel={layout.panelOpen} chat={columns.chat > 0} />
+        <TitleBar name={projectName} onBack={() => void close()} sidebar={columns.sidebar > 0} panel={layout.panelOpen} chat={columns.chat > 0 || (aiTab === "chat" && columns.editor > 0)} />
       </ErrorBoundary>
 
       {ws.error && (
@@ -330,7 +330,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
 
       <div className="relative flex min-h-0 flex-1">
         <ErrorBoundary part="The activity bar" as="bar">
-          <ActivityBar shown={columns.sidebar > 0 ? layout.view : null} onView={layout.clickView} tasks={tasks.running + tasks.needsYou + tasks.unseen} />
+          <ActivityBar shown={aiTab === "agents" && columns.editor > 0 ? "tasks" : columns.sidebar > 0 ? layout.view : null} onView={(view) => (view === "tasks" ? toggleTasks() : layout.clickView(view))} tasks={tasks.running + tasks.needsYou + tasks.unseen} />
         </ErrorBoundary>
 
         <Fold axis="width" size={columns.sidebar}>

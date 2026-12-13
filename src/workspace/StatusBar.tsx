@@ -136,7 +136,7 @@ export function StatusBar({ project }: { project: string }) {
       </Item>
       <CompileState />
       {taskLine && (
-        <Item title="Open background tasks" onClick={() => useLayout.getState().showView("tasks")}>
+        <Item title="Open background tasks" onClick={() => runCommand("view.tasks")}>
           {tasks.needsYou > 0 ? <Glyph name="bell-dot" size={14} /> : <Loader2 size={14} className="animate-spin" />} {taskLine}
         </Item>
       )}
