@@ -6,11 +6,11 @@
 
 **Write LaTeX on your own computer, with the PDF beside you and an AI that helps when you ask.**
 
-[![Latest release](https://img.shields.io/github/v/release/codewithdark-git/Texo?label=download&color=6366f1)](https://github.com/codewithdark-git/Texo/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/codewithdark-git/Texo?label=download&color=1f6f54)](https://github.com/codewithdark-git/Texo/releases/latest)
 ![Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-475569)
 [![MIT license](https://img.shields.io/badge/license-MIT-16a34a)](LICENSE)
 
-**[Download Texo 1.3 →](https://github.com/codewithdark-git/Texo/releases/latest)**
+**[Download Texo 2.0 →](https://github.com/codewithdark-git/Texo/releases/latest)**
 
 Free · Works offline · No account · Your projects stay plain folders
 
@@ -28,51 +28,59 @@ Free · Works offline · No account · Your projects stay plain folders
 - 📚 **A paper library for all your projects.** Find papers, check your citations and add BibTeX in one click.
 - ↩️ **Every change can be undone.** Texo keeps a version history of each project, so anything you or the AI did can be rolled back.
 
-## What's new in 1.3
+## What's new in 2.0
 
-- **AI opens in editor tabs.** Chat, your agents and every background task open as tabs next to your files.
-- **The AI Chat bar** sits under the editor. Ask a question, attach files or pictures, or type **/** to start an agent.
-- **Papers:** one library for all your projects, with online search across Semantic Scholar, arXiv and Crossref.
-- **Agent progress you can follow:** phases, a plan and a live line of what each agent is doing.
-- **A tidier workspace** with smooth motion throughout.
+- **A new look, three times over.** Blackboard, Cyanotype and Bindery, each in dark and light, with the window's own bar in the same colours on Windows.
+- **A new layout.** Files, search, history, papers and tasks on the left, your text in the middle, the PDF beside it.
+- **Chat and background tasks open as tabs** next to your `.tex` files.
+- **Custom agents that finish.** They plan the whole job, work through it, show why they made each change, and say so when something is left.
+- **The start page opens on the paper you compiled last.**
 
-[Read the full release notes →](https://github.com/codewithdark-git/Texo/releases/tag/v1.3.0)
+[Read the full release notes →](https://github.com/codewithdark-git/Texo/releases/tag/v2.0.0)
 
 ## A tour
 
+### Pick up where you left off
+
+The start page shows the paper you compiled last, with its first page. Your other projects are listed below it.
+
+![The start page with the latest paper on top and all projects below](docs/screenshots/start.png)
+
 ### Write in Code or Visual mode
 
-Switch any file between **Code** and **Visual** with one click (or Ctrl+Shift+E). Visual mode shows your document as pages, with rendered maths, tables, figures and citations. A toolbar handles fonts, lists, links and page setup, and you can type Markdown-style shortcuts like `# ` for a heading. Both modes edit the same file, so nothing is lost when you switch.
+Switch any file between **Code** and **Visual** with one click (or Ctrl+Shift+Y). Visual mode shows your document as pages, with rendered maths, tables, figures and citations. A toolbar handles fonts, lists, links and page setup, and you can type Markdown-style shortcuts like `# ` for a heading. Both modes edit the same file, so nothing is lost when you switch.
 
 ![Visual mode: the paper shown as a rendered page, with the PDF on the right](docs/screenshots/visual.png)
 
 ### Ask the AI about your paper
 
-Write in the **AI Chat bar** under the editor (Ctrl+J). The answer appears in a **Chat** tab, with maths and code rendered. Use **+** to attach files or images, or type **/** for an agent:
+Press Ctrl+J to open the **Chat** tab next to your files. Answers come with maths and code rendered. Use **+** to attach files or images, or type **/** for an agent:
 
 - **/fix** compiles your paper and fixes the errors, up to three rounds, until it builds.
 - **/review** reviews your paper like a venue's reviewers would (NeurIPS, ICLR, ACL, CVPR, journals, a thesis committee and more), with an area-chair summary.
 - **/respond** turns your reviews into a plan you approve, then drafts the response letter.
 - **/task** does what you describe, with files and pictures attached.
 
-Agents work in the background. Each one has its own tab showing its progress, and the sidebar shows them all at a glance. When an agent finishes, you review its changes side by side and keep only what you want.
+Agents work in the background. Each task has its own tab with its plan, every step and the reason for each change. When a task finishes, you review its changes side by side and keep only what you want. If it had to stop early, it says what is left and can continue from there.
+
+![A background task with its plan, its steps and the reason for each change](docs/screenshots/task.png)
 
 ![The Chat tab with a question about the paper and an answer with maths](docs/screenshots/chat.png)
 
 ### Find and cite papers
 
-Open **Papers** from the sidebar to search your library as you type, even offline, or search online across Semantic Scholar, arXiv and Crossref (plus OpenAlex with a key). You'll see which papers are already in your project, and you can add a paper to your `.bib` in one click, with Undo. **Check all citations** looks up every entry in your bibliography and flags the ones that don't match.
+Open **Papers** in the left bar to search your library as you type, even offline, or search online across Semantic Scholar, arXiv and Crossref (plus OpenAlex with a key). You'll see which papers are already in your project, and you can add a paper to your `.bib` in one click, with Undo. **Check all citations** looks up every entry in your bibliography and flags the ones that don't match.
 
-![The Papers tab listing papers with badges showing which ones are in the project](docs/screenshots/papers.png)
+![The Papers view with the papers cited in the project and those saved for later](docs/screenshots/papers.png)
 
 ### And the everyday things
 
-- **Projects:** a dashboard with thumbnails, ten templates (paper, two-column paper, report, thesis, lecture notes, assignment, slides, letter, CV, blank), `.zip` import and export.
-- **Editor:** completions for commands, labels, citations and file paths. Also Quick Open (Ctrl+P), search across the project, an outline, a word count, and maths previews on hover.
-- **Compiling:** automatic on save, with pdfLaTeX, XeLaTeX or LuaLaTeX. BibTeX and Biber run on their own. The Issues panel explains errors in plain words, and **Fix issues** hands them to the fixer agent.
+- **Projects:** a list or a grid of all your papers, ten templates (paper, two-column paper, report, thesis, lecture notes, assignment, slides, letter, CV, blank), `.zip` import and export.
+- **Editor:** completions for commands, labels, citations and file paths. The equation you are writing is drawn as you type. Also go to any file (Ctrl+P) or command (Ctrl+Shift+P), search and replace across the project, and an outline with word counts.
+- **Compiling:** automatic on save, with pdfLaTeX, XeLaTeX or LuaLaTeX. BibTeX and Biber run on their own. The Problems panel explains errors in plain words and can hand them to the fixer agent.
 - **PDF:** zoom, search, dark pages, and double-click to jump to the source (SyncTeX). A fresh `main.pdf` is always saved in your project.
 - **History:** Texo saves versions as you work, before each compile and before each AI run. Compare, restore a file or the whole project, or undo an AI run. No git needed.
-- **Light and dark themes,** and the window opens where you left it.
+- **Three looks, each dark and light,** and the window opens where you left it.
 
 ## Install
 
@@ -90,7 +98,7 @@ The first time you compile, Texo downloads the common LaTeX packages once (about
 
 The AI features are optional, and Texo has no server of its own. Your requests go straight from your computer to the AI service you pick.
 
-- **NVIDIA is the default, and its key is free:** create one at build.nvidia.com and paste it into **Settings → AI**. Claude, OpenRouter, Groq, Gemini and any OpenAI-compatible service work too.
+- **NVIDIA is the default, and its key is free:** create one at build.nvidia.com and paste it into **Settings**. Claude, OpenRouter, Groq, Gemini and any OpenAI-compatible service work too.
 - Keys stay in your system's credential store. They never appear in settings files, logs or error messages.
 - Before anything is sent for the first time, Texo shows you what it sends and where. One switch in Settings turns all AI off.
 
@@ -109,11 +117,12 @@ The AI features are optional, and Texo has no server of its own. Your requests g
 |---|---|
 | Ctrl+Enter | Compile |
 | Ctrl+P | Go to a file |
-| Ctrl+Shift+F | Search in project |
-| Ctrl+Shift+E | Switch between Code and Visual |
-| Ctrl+J | Go to the AI Chat bar |
-| Ctrl+Shift+J | Ask AI: recent chats and background tasks |
-| Ctrl+Shift+A | Open the Chat tab |
+| Ctrl+Shift+P | Find and run any command |
+| Ctrl+Shift+E | Explorer |
+| Ctrl+Shift+F | Search in all files |
+| Ctrl+Shift+Y | Switch between Code and Visual |
+| Ctrl+J | Go to the chat |
+| Ctrl+Shift+J | Background tasks |
 | Ctrl+Alt+J | Show the cursor's position in the PDF |
 | Double-click PDF | Jump to the source line |
 | Ctrl+W / Ctrl+Tab | Close tab / next tab |
@@ -124,11 +133,11 @@ The AI features are optional, and Texo has no server of its own. Your requests g
 
 ## Support Texo
 
-Texo is free and has no ads. If it helps you, use **Support Texo** in the app (at the bottom of the sidebar, in the app menu or in About) to help fund its development. Starring the repository and telling a friend helps too. ⭐
+Texo is free and has no ads. If it helps you, use **Support Texo** in the app (in the left bar, on the start page or in About) to help fund its development. Starring the repository and telling a friend helps too. ⭐
 
 ## Roadmap
 
-- **Next:** Zotero, and a test suite of real arXiv papers.
+- **Next:** tasks that pick up again after a restart, compiling more kinds of `.tex` projects, Zotero, and a test suite of real arXiv papers.
 - **Later:** a Beamer presentation mode, collaboration, Git sync, and macOS.
 
 Ideas and bug reports are welcome in [Issues](https://github.com/codewithdark-git/Texo/issues).
