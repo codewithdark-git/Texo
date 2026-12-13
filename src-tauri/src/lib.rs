@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 
 pub struct AppState {
     /// This process's view of `settings.json`, refreshed when another Texo
@@ -50,7 +51,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         // Reopens the window where the user left it (size, position, maximized).
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Not whether it has the system's bar: 1.x saved that it did, and on
+        // Windows Texo draws its own (components/WindowBar.tsx).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::all() & !StateFlags::DECORATIONS)
+                .build(),
+        )
         // Used from Rust only (notify.rs); the webview has no permission for it.
         .plugin(tauri_plugin_notification::init())
         // Files dropped on the window may be attached to a chat message
