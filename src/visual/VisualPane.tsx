@@ -9,7 +9,8 @@ import { EditorView } from "prosemirror-view";
 import { gapCursor } from "prosemirror-gapcursor";
 import "prosemirror-view/style/prosemirror.css";
 import "prosemirror-gapcursor/style/gapcursor.css";
-import { AlertTriangle, Code2, Loader2, X } from "lucide-react";
+import { Button } from "../components/Dialog";
+import { AlertTriangle, Code2, Loader2 } from "../components/icons";
 import { dialectFor, helpersFor, schema } from "./core";
 import { Binding } from "./view/binding";
 import { normalizeTransaction, type VisualEnv } from "./view/commands";
@@ -35,6 +36,7 @@ import { setActiveEditor, switchMode, takeVisualStart, type ActiveEditor } from 
 import { zoomBy } from "../workspace/EditorPane";
 import { mayAutoFocus } from "../workspace/tabFocus";
 import { useCompile } from "../workspace/compileStore";
+import { IconButton } from "../workspace/views/ViewHeader";
 import { DEFAULT_EDITOR_PREFS, getEditorPrefs, onEditorPrefs } from "../lib/editorPrefs";
 import { api } from "../lib/api";
 import { toast } from "../ui";
@@ -235,6 +237,11 @@ export default function VisualPane({ path }: { path: string }) {
         focus: () => view.focus(),
         zoom: zoomBy,
         sourceOffset: () => binding.sourceOffset(),
+        edit: (action) => {
+          if (action === "undo") binding.undo();
+          else if (action === "redo") binding.redo();
+          else setFind((f) => ({ open: true, replace: action === "replace", key: f.key + 1 }));
+        },
       };
       setActiveEditor(active);
     });
@@ -301,33 +308,27 @@ export default function VisualPane({ path }: { path: string }) {
     <div ref={root} className={`visual-pane relative flex min-h-0 min-w-0 flex-1 flex-col ${showComments ? "" : "v-hide-comments"}`}>
       {env && pmState && <Toolbar env={env} state={pmState} width={width} />}
       {env && rawRatio > 0.4 && (
-        <div className="flex items-center gap-2 border-b border-border bg-amber-500/10 px-4 py-1.5 text-xs">
-          <AlertTriangle size={13} className="shrink-0 text-amber-500" />
+        <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-1.5 text-xs">
+          <AlertTriangle size={14} className="text-warning" />
           <span>Parts of this file use LaTeX that Visual mode can't edit directly. They are shown as in the PDF and kept exactly as written; double-click one to edit it.</span>
         </div>
       )}
       {env && !tipSeen && (
-        <div className="flex items-center gap-2 border-b border-border bg-accent/10 px-4 py-1.5 text-xs">
+        <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-1.5 text-xs">
           <span className="flex-1">
             Type on the page as in a word processor: what you change here is saved as ordinary {env.dialect === "latex" ? "LaTeX" : "Markdown"}.
-            {env.dialect === "latex" ? " Page setup is at the page's top right." : ""} Type $ for maths, / for more; Ctrl+Shift+E switches to Code.
+            {env.dialect === "latex" ? " Page setup is at the page's top right." : ""} Type $ for maths, / for more; Ctrl+Shift+Y switches to Code.
           </span>
-          <button type="button" aria-label="Dismiss" onClick={dismissTip} className="rounded p-0.5 text-muted hover:text-text">
-            <X size={13} />
-          </button>
+          <IconButton label="Dismiss" icon="close" onClick={dismissTip} className="-my-1" />
         </div>
       )}
       <div ref={scroller} className="visual-scroll v-canvas min-h-0 flex-1 overflow-auto">
         {failed ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted">
+          <div className="flex flex-col items-center gap-3 py-16 text-center text-sm">
             <p>Visual mode couldn't open this file.</p>
-            <button
-              type="button"
-              onClick={() => switchMode(path, "code")}
-              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-text"
-            >
+            <Button onClick={() => switchMode(path, "code")}>
               <Code2 size={14} /> Open in Code
-            </button>
+            </Button>
           </div>
         ) : (
           <div
@@ -340,7 +341,7 @@ export default function VisualPane({ path }: { path: string }) {
           >
             <div ref={mount} className={env ? "" : "hidden"} />
             {!env && (
-              <div className="flex justify-center py-16 text-neutral-500">
+              <div className="flex justify-center py-16 text-muted">
                 <Loader2 className="animate-spin" />
               </div>
             )}

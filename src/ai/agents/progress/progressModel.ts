@@ -36,6 +36,12 @@ export function runFraction(run: FractionRun): number | null {
   return null;
 }
 
+/** How far along a run really is, from its plan or its phases; null when only its step limit could say. */
+export function realFraction(run: FractionRun): number | null {
+  const { plan, phases } = runProgress(run);
+  return plan.length > 0 || phases.length > 0 ? runFraction(run) : null;
+}
+
 // ---------------------------------------------------------------------------
 // Health
 // ---------------------------------------------------------------------------
@@ -49,7 +55,7 @@ export interface Health {
 }
 
 /** One word for where a run stands, with the colour of its dot. */
-export function health(run: Pick<RunSummary, "status">): Health {
+export function health(run: Pick<RunSummary, "status"> & { error?: string | null }): Health {
   switch (run.status) {
     case "queued":
     case "running":
@@ -62,6 +68,8 @@ export function health(run: Pick<RunSummary, "status">): Health {
     case "interrupted":
       return { id: "failed", label: "Failed", tone: "danger" };
     case "done":
+      // It kept what it did, and says why there is more to do.
+      if (run.error) return { id: "stopped", label: "Stopped early", tone: "warning" };
       return { id: "done", label: "Done", tone: "success" };
     case "cancelled":
       return { id: "stopped", label: "Stopped", tone: "muted" };
@@ -200,12 +208,18 @@ function groupSummary(tool: string, steps: Step[]): string {
   return parts.join(" · ");
 }
 
-/** Consecutive calls of the same tool (in the same sub-run) become one group; messages stay alone. */
+/** Why the agent made this change, in its own words. */
+export function stepReason(step: Pick<Step, "args">): string {
+  const reason = step.args?.reason;
+  return typeof reason === "string" ? reason.trim() : "";
+}
+
+/** Consecutive calls of the same tool (in the same sub-run) become one group; messages, and changes that say why, stay alone. */
 export function groupSteps(steps: Step[]): StepGroup[] {
   const groups: StepGroup[] = [];
   for (const s of steps) {
     const last = groups[groups.length - 1];
-    if (s.kind === "toolCall" && s.tool && last && last.tool === s.tool && last.sub === s.sub) {
+    if (s.kind === "toolCall" && s.tool && last && last.tool === s.tool && last.sub === s.sub && !stepReason(s) && !stepReason(last.steps[0])) {
       last.steps.push(s);
       continue;
     }
@@ -262,14 +276,4 @@ export function liveTail(stream: string | undefined, lines = 2): string[] {
     .map((l) => l.replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .slice(-lines);
-}
-
-// ---------------------------------------------------------------------------
-// The sidebar dock
-// ---------------------------------------------------------------------------
-
-/** Runs the dock lists (working ones and ones that wait on the user), at most `max`, and how many more there are. */
-export function dockRows<T extends Pick<RunSummary, "status">>(runs: T[], max = 3): { shown: T[]; more: number } {
-  const live = attentionFirst(runs.filter((r) => isActive(r.status) || r.status === "awaiting_review"));
-  return { shown: live.slice(0, max), more: Math.max(0, live.length - max) };
 }

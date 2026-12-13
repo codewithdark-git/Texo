@@ -3,7 +3,7 @@
 // that version back; the current text is saved in history first.
 
 import { useEffect, useState } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { Loader2, RotateCcw } from "../components/icons";
 import { Button, ConfirmDialog, Modal } from "../components/Dialog";
 import { Choice } from "../components/settingsControls";
 import { errorText } from "../lib/api";
@@ -45,9 +45,9 @@ export function HistoryDiffDialog({ entry, file, onClose }: { entry: HistoryEntr
 
   return (
     <Modal title={file} onClose={onClose} extraWide>
-      <div className="-mt-2 mb-3 flex flex-wrap items-center gap-3 text-xs text-muted">
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-muted">
         <span className="min-w-0 flex-1 truncate">
-          {entryTitle(entry)} · {entry.authorName}
+          {entryTitle(entry)}, by {entry.author === "ai" ? "Texo" : "you"}
         </span>
         <Choice<Compare>
           label="Compare"
@@ -59,11 +59,11 @@ export function HistoryDiffDialog({ entry, file, onClose }: { entry: HistoryEntr
           onChange={setCompare}
         />
       </div>
-      <div className="mb-1 grid grid-cols-2 gap-2 text-[11px] text-muted">
+      <div className="mb-1 grid grid-cols-2 gap-2 text-xs text-muted">
         <span>{left}</span>
         <span>{right}</span>
       </div>
-      <div className="h-[60vh] overflow-hidden rounded-lg border border-border">
+      <div className="h-[60vh] overflow-hidden border border-border">
         {error ? (
           <p className="p-3 text-sm text-danger">{error}</p>
         ) : !diff ? (

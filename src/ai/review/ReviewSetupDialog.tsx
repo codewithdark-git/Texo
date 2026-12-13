@@ -3,9 +3,10 @@
 // save it as a profile, and start it in the background.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ListChecks, Loader2, Play, Save, Users } from "lucide-react";
+import { ListChecks, Loader2, Play, Save, TriangleAlert } from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
 import { Choice, Toggle } from "../../components/settingsControls";
+import { inputClass, textareaClass } from "../../components/ui/Input";
 import { errorText } from "../../lib/api";
 import { agentsApi, newProfile, profilesApi, type AgentProfile, type ProfileScope, type RunSummary } from "../../lib/agentsApi";
 import { reviewApi, type Check, type ReviewSetup, type Strictness, type VenuePreset } from "../../lib/reviewApi";
@@ -31,15 +32,12 @@ import {
   type ExportChoice,
 } from "./reviewLogic";
 
-const INPUT = "h-8 w-full rounded-lg border border-border bg-bg px-2.5 text-sm outline-none focus:border-accent";
-const AREA = "w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-sm outline-none focus:border-accent";
-
 export interface ReviewSetupDialogProps {
   /** The open project's folder. */
   project: string;
   /** Start from this reviewer profile (default: the built-in "Reviewer (generic)"). */
   initialProfileId?: string | null;
-  /** Words for the Focus field (e.g. typed in the AI Chat bar); the profile's own focus is kept when empty. */
+  /** Words for the Focus field (e.g. typed in the chat box); the profile's own focus is kept when empty. */
   initialFocus?: string;
   onClose: () => void;
   /** Called after the run was started (the dialog closes itself). */
@@ -113,7 +111,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
     setStarting(true);
     try {
       const run = await agentsApi.start(project, reviewRequest(setup, preset, { profile, exports, dirtyBuffers: dirtyBuffers(), model }));
-      toast("The review started. It runs in the background; the report shows in the Agents tab.", "success");
+      toast("The review started. It runs in the background; you find the report under Background tasks.", "success");
       useAiPanel.getState().show("agents");
       onStarted?.(run);
       onClose();
@@ -158,7 +156,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
 
   return (
     <Modal title="Review paper" onClose={onClose} wide>
-      <p className="-mt-2 mb-3 text-xs text-muted">
+      <p className="mb-3 text-sm leading-[1.45] text-muted">
         AI reviewers read your paper and write reviews like a venue's reviewers would, each pointing to the file and line. An area chair then
         sums them up. Nothing in your paper changes.
       </p>
@@ -174,7 +172,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         <Field label="Venue" htmlFor="review-venue">
           <select
             id="review-venue"
-            className={INPUT}
+            className={inputClass}
             value={setup.venue}
             onChange={(e) => {
               const p = findPreset(presets, e.target.value);
@@ -195,11 +193,11 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
                 preset.rubric.scores.length ? `scores: ${preset.rubric.scores.map((s) => s.name).join(", ")}` : null,
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
               {preset.pageLimitNote ? ` (${preset.pageLimitNote})` : ""}
             </p>
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <label className="flex items-center gap-2">
               Page limit
               <input
@@ -207,7 +205,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
                 min={1}
                 max={999}
                 aria-label="Page limit"
-                className="h-7 w-16 rounded-md border border-border bg-bg px-2 text-xs outline-none focus:border-accent"
+                className={`${inputClass} w-16!`}
                 placeholder={preset?.pageLimit ? String(preset.pageLimit) : "none"}
                 value={setup.pageLimit ?? ""}
                 onChange={(e) => {
@@ -216,18 +214,16 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
                 }}
               />
             </label>
-            <span className="flex items-center gap-2">
-              Anonymous review
+            <label className="flex items-center gap-2">
               <Toggle label="Anonymous review" checked={rules.anonymous} onChange={(anonymous) => change({ ...setup, anonymous })} />
-            </span>
+              Anonymous review
+            </label>
           </div>
         </Field>
 
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5 text-sm">
-              <Users size={14} className="text-muted" /> Reviewers
-            </span>
+            <span className="text-sm font-semibold text-strong">Reviewers</span>
             <Choice
               label="Number of reviewers"
               value={String(setup.reviewers)}
@@ -236,12 +232,12 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
             />
           </div>
           <p className="mb-2 text-xs text-muted">Each reviewer looks at the paper from its own point of view. Change the names and what they look at as you like.</p>
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {setup.personas.map((p, i) => (
-              <li key={i} className="rounded-lg border border-border p-2">
+              <li key={i}>
                 <input
                   aria-label={`Reviewer ${i + 1} name`}
-                  className={`${INPUT} mb-1.5 font-medium`}
+                  className={`${inputClass} mb-1.5`}
                   value={p.name}
                   maxLength={60}
                   placeholder={`Reviewer ${i + 1}`}
@@ -249,7 +245,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
                 />
                 <textarea
                   aria-label={`What reviewer ${i + 1} looks at`}
-                  className={AREA}
+                  className={textareaClass}
                   rows={2}
                   value={p.focus}
                   maxLength={600}
@@ -283,17 +279,17 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         <div>
           <ToggleRow
             label="Run the automatic checks first"
-            help="Page count, anonymity, undefined references and citations, missing figures, overfull lines and bibliography fields. Runs on this computer, without the AI."
+            help="Page count, anonymity, undefined references and citations, missing figures, overfull lines and bibliography fields. Runs on this computer, without asking a model."
             checked={setup.checklist}
             onChange={(checklist) => change({ ...setup, checklist })}
           />
-          <div className="mt-1">
-            <Button variant="ghost" onClick={() => void runChecks()} disabled={checking}>
-              {checking ? <Loader2 size={13} className="animate-spin" /> : <ListChecks size={13} />} Run the checks now
+          <div className="mt-1.5 pl-[26px]">
+            <Button onClick={() => void runChecks()} disabled={checking}>
+              {checking ? <Loader2 size={14} className="animate-spin" /> : <ListChecks size={14} />} Run the checks now
             </Button>
           </div>
           {checks && (
-            <div className="mt-2">
+            <div className="mt-2 pl-[26px]">
               <ChecklistView checks={checks} onJump={(f, l) => void revealSource(f, l)} />
             </div>
           )}
@@ -302,7 +298,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         <Field label="Focus (optional)" htmlFor="review-focus" help="Anything the reviewers should look at closely, e.g. “the proof of Theorem 2” or “is the related work complete?”.">
           <textarea
             id="review-focus"
-            className={AREA}
+            className={textareaClass}
             rows={2}
             maxLength={MAX_FOCUS_CHARS}
             value={setup.focus}
@@ -311,7 +307,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         </Field>
 
         <div>
-          <div className="mb-1 text-sm">Also save the review in the project</div>
+          <div className="mb-1 text-sm font-semibold text-strong">Also save the review in the project</div>
           <p className="mb-1.5 text-xs text-muted">The file is added as a change you review and accept, like any other change.</p>
           <div className="flex gap-4 text-sm">
             <label className="flex items-center gap-1.5">
@@ -325,9 +321,11 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
       </div>
 
       {problems.length > 0 && (
-        <ul className="mt-4 list-disc pl-5 text-xs text-amber-400">
+        <ul className="mt-4 space-y-1 text-sm">
           {problems.map((p) => (
-            <li key={p}>{p}</li>
+            <li key={p} className="flex items-start gap-1.5">
+              <TriangleAlert size={14} className="mt-0.5 text-warning" /> {p}
+            </li>
           ))}
         </ul>
       )}
@@ -345,9 +343,9 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
           }}
         />
       ) : (
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button variant="ghost" onClick={() => setSavingAs(true)} disabled={problems.length > 0}>
-          <Save size={13} /> Save as profile…
+          <Save size={14} /> Save as profile…
         </Button>
         {profile && profile.source !== "builtin" && (
           <Button variant="ghost" onClick={() => void updateProfile()} disabled={problems.length > 0}>
@@ -357,7 +355,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         <span className="flex-1" />
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={() => void start()} disabled={starting || problems.length > 0}>
-          {starting ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Start review
+          {starting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Start review
         </Button>
       </div>
       )}
@@ -368,7 +366,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
 function Field({ label, help, htmlFor, children }: { label: string; help?: string; htmlFor?: string; children: ReactNode }) {
   return (
     <div>
-      <label className="mb-1 block text-sm" htmlFor={htmlFor}>
+      <label className="mb-1 block text-sm font-semibold text-strong" htmlFor={htmlFor}>
         {label}
       </label>
       {children}
@@ -379,15 +377,13 @@ function Field({ label, help, htmlFor, children }: { label: string; help?: strin
 
 function ToggleRow({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <div className="text-sm">{label}</div>
-        <div className="mt-0.5 text-xs text-muted">{help}</div>
-      </div>
-      <div className="shrink-0 pt-0.5">
-        <Toggle label={label} checked={checked} onChange={onChange} />
-      </div>
-    </div>
+    <label className="flex items-start gap-2 text-sm">
+      <Toggle label={label} checked={checked} onChange={onChange} />
+      <span className="min-w-0">
+        {label}
+        <span className="mt-0.5 block text-xs text-muted">{help}</span>
+      </span>
+    </label>
   );
 }
 
@@ -427,19 +423,19 @@ function SaveProfileForm({
   };
   return (
     <form
-      className="mt-5 rounded-lg border border-border bg-bg p-3"
+      className="mt-4 border-t border-border pt-3"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <div className="mb-2 text-sm font-medium">Save as profile</div>
-      <label className="mb-1 block text-xs text-muted" htmlFor="review-profile-name">
+      <div className="mb-2 text-sm font-semibold text-strong">Save as profile</div>
+      <label className="mb-1 block text-sm" htmlFor="review-profile-name">
         Name
       </label>
-      <input id="review-profile-name" autoFocus maxLength={80} className={INPUT} value={name} onChange={(e) => setName(e.target.value)} />
+      <input id="review-profile-name" autoFocus maxLength={80} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted">Use it in</span>
+        <span className="text-sm">Use it in</span>
         <Choice<ProfileScope>
           label="Where to save the profile"
           value={scope}

@@ -6,26 +6,15 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { invoke } from "@tauri-apps/api/core";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import {
-  ChevronDown,
-  ChevronUp,
-  Crosshair,
-  Download,
-  ExternalLink,
-  FileText,
-  Loader2,
-  Minus,
-  Moon,
-  Plus,
-  Search,
-  Sun,
-  X,
-} from "lucide-react";
+import { Glyph, Loader2 } from "../components/icons";
+import { Menu, type MenuItem } from "../components/Menu";
+import { inputClass } from "../components/ui/Input";
 import { api, errorText } from "../lib/api";
 import { useCompile } from "./compileStore";
 import { revealSource } from "./EditorPane";
 import { useWorkspace } from "./store";
 import { toast } from "../ui";
+import { IconButton } from "./views/ViewHeader";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -84,6 +73,7 @@ export async function syncToPdf(file: string, line: number): Promise<boolean> {
   return true;
 }
 
+/** The PDF of the last compile, under its toolbar. */
 export function PdfViewer() {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
@@ -96,6 +86,7 @@ export function PdfViewer() {
   const findInput = useRef<HTMLInputElement>(null);
 
   const result = useCompile((s) => s.result);
+  const compiling = useCompile((s) => s.compiling);
   const project = useWorkspace((s) => s.project?.path);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [page, setPage] = useState(1);
@@ -117,11 +108,12 @@ export function PdfViewer() {
 
   // Create the pdf.js viewer once.
   useEffect(() => {
+    const container = containerRef.current!;
     const bus = new EventBus();
     const linkService = new PDFLinkService({ eventBus: bus });
     const findController = new PDFFindController({ eventBus: bus, linkService });
     const viewer = new PDFViewer({
-      container: containerRef.current!,
+      container,
       viewer: viewerRef.current!,
       eventBus: bus,
       linkService,
@@ -138,7 +130,19 @@ export function PdfViewer() {
     bus.on("updatefindcontrolstate", (e: { matchesCount: { current: number; total: number } }) => setMatches(e.matchesCount));
 
     pdfBridge.show = (pageNumber, rects) => showLocation(viewer, pageNumber, rects);
+    // "Fit width" and "Fit page" stay true as the side bar, the chat or the panel come and go.
+    let frame = 0;
+    const fit = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const scale = viewer.currentScaleValue;
+        if (doc.current && container.clientWidth > 0 && scale && Number.isNaN(Number(scale))) viewer.currentScaleValue = scale;
+      });
+    });
+    fit.observe(container);
     return () => {
+      fit.disconnect();
+      cancelAnimationFrame(frame);
       pdfBridge.show = null;
       void doc.current?.loadingTask.destroy();
       doc.current = null;
@@ -299,7 +303,17 @@ export function PdfViewer() {
     }
   };
 
-  const hasPdf = !!result?.pdfPath;
+  const pdfPath = result?.pdfPath;
+  const knownZoom = ZOOMS.some(([v]) => v === scale);
+  const more: MenuItem[] = [
+    {
+      label: prefs.dark ? "Show in light colours" : "Show in dark colours",
+      icon: <Glyph name="color-mode" />,
+      onSelect: () => updatePrefs({ dark: !prefs.dark }),
+    },
+  ];
+  if (pdfPath && project) more.push({ label: "Save PDF as…", icon: <Glyph name="save-as" />, onSelect: () => void savePdfCopy(project, pdfPath) });
+  if (pdfPath) more.push({ label: "Open in your PDF app", icon: <Glyph name="link-external" />, onSelect: () => void openPath(pdfPath) });
 
   return (
     <div
@@ -312,7 +326,7 @@ export function PdfViewer() {
         }
       }}
     >
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 text-[13px] text-muted">
+      <div role="toolbar" aria-label="PDF" className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border px-2 text-sm">
         <input
           aria-label="Page number"
           value={page}
@@ -320,85 +334,66 @@ export function PdfViewer() {
             const n = Number(e.target.value);
             if (n >= 1 && n <= pages && pdfViewer.current) pdfViewer.current.currentPageNumber = n;
           }}
-          className="h-6 w-10 rounded border border-border bg-bg text-center text-text outline-none focus:border-accent"
+          className="h-7 w-8 rounded-sm border border-transparent bg-transparent text-center tabular-nums hover:border-border-strong focus:border-border-strong focus:bg-input"
         />
-        <span className="pr-1">/ {pages || "–"}</span>
-        <span className="mx-1 h-4 w-px bg-border" />
-        <ToolButton label="Zoom out" onClick={() => zoomBy(-1)} icon={<Minus size={14} />} />
+        <span className="pr-1.5 whitespace-nowrap text-muted tabular-nums">/ {pages || "–"}</span>
+        <IconButton label="Zoom out" icon="zoom-out" onClick={() => zoomBy(-1)} />
         <select
           aria-label="Zoom"
-          value={ZOOMS.some(([v]) => v === scale) ? scale : "custom"}
+          title="Zoom"
+          value={knownZoom ? scale : "custom"}
           onChange={(e) => setZoom(e.target.value)}
-          className="h-6 rounded border border-border bg-bg px-1 text-text outline-none"
+          className="h-7 w-[74px] rounded-sm bg-transparent px-0.5 hover:bg-surface-2"
         >
-          {!ZOOMS.some(([v]) => v === scale) && <option value="custom">{Math.round(Number(scale) * 100)}%</option>}
+          {!knownZoom && <option value="custom">{Math.round(Number(scale) * 100)}%</option>}
           {ZOOMS.map(([v, label]) => (
             <option key={v} value={v}>
               {label}
             </option>
           ))}
         </select>
-        <ToolButton label="Zoom in" onClick={() => zoomBy(1)} icon={<Plus size={14} />} />
-        <span className="mx-1 h-4 w-px bg-border" />
-        <ToolButton
-          label="Show the cursor's position in the PDF (Ctrl+Alt+J)"
-          onClick={() => void syncCursor()}
-          icon={<Crosshair size={14} />}
-        />
-        <ToolButton
+        <IconButton label="Zoom in" icon="zoom-in" onClick={() => zoomBy(1)} />
+        <IconButton label="Show the cursor's position in the PDF (Ctrl+Alt+J)" icon="target" onClick={() => void syncCursor()} />
+        <IconButton
           label="Find in PDF (Ctrl+F)"
+          icon="search"
+          pressed={findOpen}
           onClick={() => {
-            setFindOpen((o) => !o);
+            if (findOpen) return closeFind();
+            setFindOpen(true);
             setTimeout(() => findInput.current?.focus(), 0);
           }}
-          icon={<Search size={14} />}
         />
-        <ToolButton
-          label={prefs.dark ? "Show the PDF in light colours" : "Show the PDF in dark colours"}
-          onClick={() => updatePrefs({ dark: !prefs.dark })}
-          icon={prefs.dark ? <Sun size={14} /> : <Moon size={14} />}
-        />
-        {result?.pdfPath && project && (
-          <ToolButton
-            label="Save PDF as…"
-            onClick={() => void savePdfCopy(project, result.pdfPath!)}
-            icon={<Download size={14} />}
-          />
-        )}
-        {result?.pdfPath && (
-          <ToolButton
-            label="Open in your PDF app"
-            onClick={() => void openPath(result.pdfPath!)}
-            icon={<ExternalLink size={14} />}
-          />
-        )}
-        {loading && <Loader2 size={13} className="ml-auto animate-spin" />}
+        <span className="flex-1" />
+        {loading && <Loader2 size={14} className="shrink-0 animate-spin text-muted" aria-label="Loading the PDF" />}
+        <Menu items={more} trigger={({ open, toggle }) => <IconButton label="More PDF actions" icon="ellipsis" aria-haspopup="menu" aria-expanded={open} onClick={toggle} />} />
       </div>
 
       {findOpen && (
-        <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1">
+        <div role="search" className="flex h-[34px] shrink-0 items-center gap-0.5 border-b border-border px-1.5">
           <input
             ref={findInput}
             autoFocus
             value={query}
+            aria-label="Find in PDF"
             placeholder="Find in PDF"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") findAgain(e.shiftKey);
               if (e.key === "Escape") closeFind();
             }}
-            className="h-6 flex-1 rounded border border-border bg-bg px-2 text-[13px] outline-none focus:border-accent"
+            className={`${inputClass} min-w-0 flex-1`}
           />
-          <span className="w-16 text-center text-xs text-muted">
+          <span aria-live="polite" className="min-w-16 shrink-0 text-center text-xs text-muted tabular-nums">
             {query ? (matches?.total ? `${matches.current} of ${matches.total}` : "No results") : ""}
           </span>
-          <ToolButton label="Previous match" onClick={() => findAgain(true)} icon={<ChevronUp size={14} />} />
-          <ToolButton label="Next match" onClick={() => findAgain(false)} icon={<ChevronDown size={14} />} />
-          <ToolButton label="Close find" onClick={closeFind} icon={<X size={14} />} />
+          <IconButton label="Previous match" icon="arrow-up" onClick={() => findAgain(true)} />
+          <IconButton label="Next match" icon="arrow-down" onClick={() => findAgain(false)} />
+          <IconButton label="Close find" icon="close" onClick={closeFind} />
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1 bg-surface-2/60">
+      <div className="relative min-h-0 flex-1 bg-pdf-bg">
         <div
           ref={containerRef}
           onDoubleClick={(e) => void onDoubleClick(e)}
@@ -413,40 +408,22 @@ export function PdfViewer() {
         >
           <div ref={viewerRef} className="pdfViewer" />
         </div>
-        {!hasPdf && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-            <FileText size={30} className="text-accent" />
-            <p className="max-w-xs text-sm">
-              {useCompile.getState().compiling ? "Compiling…" : "The PDF appears here after a successful compile."}
-            </p>
-          </div>
+        {!pdfPath && (
+          <p className="absolute inset-x-0 top-0 p-5 text-sm text-muted">{compiling ? "Compiling…" : "The PDF shows here after a successful compile (Ctrl+Enter)."}</p>
         )}
         {error && (
-          <p className="absolute inset-x-3 top-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm">
-            Couldn't show the PDF: {error}
+          <p role="alert" className="absolute inset-x-0 top-0 flex gap-2 border-b border-border bg-bg px-3.5 py-2 text-sm">
+            <Glyph name="error" className="mt-px text-danger" />
+            <span>Couldn't show the PDF: {error}</span>
           </p>
         )}
         {hint && (
-          <p className="absolute inset-x-3 bottom-3 rounded-lg border border-border bg-surface px-3 py-2 text-center text-sm shadow-lg">
+          <p role="status" className="texo-toast absolute inset-x-4 bottom-4 mx-auto w-fit rounded-lg bg-raised px-3 py-1.5 text-sm shadow-[var(--shadow-pop)]">
             {hint}
           </p>
         )}
       </div>
     </div>
-  );
-}
-
-function ToolButton({ label, onClick, icon }: { label: string; onClick: () => void; icon: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="rounded p-1 text-muted hover:bg-surface-2 hover:text-text"
-    >
-      {icon}
-    </button>
   );
 }
 

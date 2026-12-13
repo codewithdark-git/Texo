@@ -5,8 +5,9 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { create } from "zustand";
-import { ChevronDown, ChevronRight, Code2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Code2 } from "../../components/icons";
 import { Button, Modal } from "../../components/Dialog";
+import { inputClass } from "../../components/ui/Input";
 import {
   FONTS,
   MARGIN_PRESETS,
@@ -59,7 +60,7 @@ const SIDES: [keyof Margins, string][] = [
   ["right", "Right"],
 ];
 
-const selectCls = "h-8 rounded-md border border-border bg-bg px-2 text-sm outline-none focus:border-accent disabled:opacity-50";
+const selectCls = `${inputClass} w-56!`;
 
 function Field({ label, id, children, help }: { label: string; id?: string; children: ReactNode; help?: string }) {
   return (
@@ -75,36 +76,34 @@ function Field({ label, id, children, help }: { label: string; id?: string; chil
   );
 }
 
-/** A small segmented control (radio group). */
-function Segments<T extends string | number>({
-  label,
+/** A dropdown for a setting with a few values. */
+function Pick<T extends string | number>({
+  id,
   value,
   options,
   onChange,
   disabled,
 }: {
-  label: string;
+  id: string;
   value: T;
   options: [T, string][];
   onChange: (v: T) => void;
   disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} aria-disabled={disabled} className={`flex rounded-lg border border-border bg-surface-2/50 p-0.5 ${disabled ? "opacity-50" : ""}`}>
+    <select
+      id={id}
+      className={selectCls}
+      disabled={disabled}
+      value={String(value)}
+      onChange={(e) => onChange(options.find(([v]) => String(v) === e.target.value)![0])}
+    >
       {options.map(([v, name]) => (
-        <button
-          key={String(v)}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          disabled={disabled}
-          onClick={() => onChange(v)}
-          className={`rounded-md px-2.5 py-1 text-xs ${value === v ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text"}`}
-        >
+        <option key={String(v)} value={String(v)}>
           {name}
-        </button>
+        </option>
       ))}
-    </div>
+    </select>
   );
 }
 
@@ -132,7 +131,7 @@ function MarginInput({ value, onCommit }: { value: number; onCommit(cm: number):
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
       }}
-      className="h-8 w-full rounded-md border border-border bg-bg px-2 text-sm text-text outline-none focus:border-accent"
+      className={inputClass}
     />
   );
 }
@@ -170,7 +169,7 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
           apply();
         }}
       >
-        {info.limits.layout && <p className="mb-2 rounded-md bg-surface-2 px-3 py-2 text-xs text-muted">{info.limits.layout}</p>}
+        {info.limits.layout && <p className="mb-2 text-xs text-muted">{info.limits.layout}</p>}
         <Field label="Paper size" id="ps-paper">
           <select id="ps-paper" className={selectCls} disabled={layoutOff} value={s.paper} onChange={(e) => set({ paper: e.target.value as PaperSize })}>
             {Object.entries(PAPER_SIZES).map(([k, v]) => (
@@ -180,9 +179,9 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
             ))}
           </select>
         </Field>
-        <Field label="Orientation">
-          <Segments
-            label="Orientation"
+        <Field label="Orientation" id="ps-orientation">
+          <Pick
+            id="ps-orientation"
             disabled={layoutOff}
             value={s.orientation}
             options={[
@@ -213,9 +212,9 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
             ))}
           </div>
         )}
-        <Field label="Columns" help="In the PDF. You keep writing in one column here.">
-          <Segments
-            label="Columns"
+        <Field label="Columns" id="ps-columns" help="In the PDF. You keep writing in one column here.">
+          <Pick
+            id="ps-columns"
             disabled={layoutOff}
             value={s.columns}
             options={[
@@ -235,9 +234,9 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
             ))}
           </select>
         </Field>
-        <Field label="Font size">
-          <Segments
-            label="Font size"
+        <Field label="Font size" id="ps-size">
+          <Pick
+            id="ps-size"
             value={s.fontSize}
             options={[
               [10, "10 pt"],
@@ -247,12 +246,12 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
             onChange={(fontSize) => set({ fontSize })}
           />
         </Field>
-        <Field label="Line spacing">
-          <Segments label="Line spacing" value={s.lineSpacing} options={SPACINGS} onChange={(lineSpacing) => set({ lineSpacing })} />
+        <Field label="Line spacing" id="ps-spacing">
+          <Pick id="ps-spacing" value={s.lineSpacing} options={SPACINGS} onChange={(lineSpacing) => set({ lineSpacing })} />
         </Field>
-        <Field label="Paragraphs">
-          <Segments
-            label="Paragraphs"
+        <Field label="Paragraphs" id="ps-par">
+          <Pick
+            id="ps-par"
             value={s.parStyle}
             options={[
               ["indent", "Indent first line"],
@@ -267,9 +266,9 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
             type="button"
             aria-expanded={advanced}
             onClick={() => setAdvanced((a) => !a)}
-            className="flex items-center gap-1 text-xs text-muted hover:text-text"
+            className="flex items-center gap-1 text-sm"
           >
-            {advanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Advanced
+            {advanced ? <ChevronDown /> : <ChevronRight />} Advanced
           </button>
           {advanced && (
             <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted">
@@ -286,7 +285,7 @@ function Setup({ req, close }: { req: PageSetupRequest; close(): void }) {
           )}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-4 flex justify-end gap-2">
           <Button onClick={close}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={next === req.src}>
             Apply

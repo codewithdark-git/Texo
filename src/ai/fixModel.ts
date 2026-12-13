@@ -200,13 +200,13 @@ function kindFromText(text: string): AiErrorKind {
 }
 
 const DEFAULT_MESSAGES: Record<AiErrorKind, string> = {
-  noKey: "Add an API key in Settings > AI to use the AI helper.",
-  disabled: "The AI helper is turned off. You can turn it on in Settings > AI.",
+  noKey: "Add an API key in Settings > Models and keys to use the AI helper.",
+  disabled: "The AI helper is turned off. You can turn it on in Settings > Chat and agents.",
   noticeRequired: "Please read the privacy notice first.",
-  payment: "Your account with this AI provider is out of credits. Add credits, or pick a free provider in Settings > AI.",
-  badKey: "The AI provider didn't accept your API key. Check it in Settings > AI, or paste a new one.",
-  forbidden: "Your API key isn't allowed to use this model. Pick another model in Settings > AI.",
-  modelNotFound: "The chosen model isn't available from this provider any more. Pick another model in Settings > AI.",
+  payment: "Your account with this AI provider is out of credits. Add credits, or pick a free provider in Settings > Models and keys.",
+  badKey: "The AI provider didn't accept your API key. Check it in Settings > Models and keys, or paste a new one.",
+  forbidden: "Your API key isn't allowed to use this model. Pick another model in Settings > Models and keys.",
+  modelNotFound: "The chosen model isn't available from this provider any more. Pick another model in Settings > Models and keys.",
   rateLimited: "The AI provider says you've sent too many requests. Wait a little and try again.",
   server: "The AI provider is having trouble right now. Try again in a minute.",
   offline: "Texo couldn't reach the AI provider. Check your internet connection and try again.",
@@ -246,7 +246,7 @@ export function defaultAiMessage(kind: AiErrorKind): string {
   return DEFAULT_MESSAGES[kind];
 }
 
-/** Errors whose fix is in Settings > AI. */
+/** Errors whose fix is in the settings. */
 export function needsSettings(kind: AiErrorKind): boolean {
   return kind === "noKey" || kind === "disabled" || kind === "badKey" || kind === "forbidden" || kind === "modelNotFound" || kind === "payment";
 }

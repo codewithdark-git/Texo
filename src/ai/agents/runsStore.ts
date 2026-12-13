@@ -5,7 +5,7 @@
 // The reducers are pure and unit-tested; the store wires them to events.
 
 import { create } from "zustand";
-import { agentsApi, isActive, type AgentRun, type MessageEvent, type RunSummary, type Step } from "../../lib/agentsApi";
+import { agentsApi, isActive, runProgress, type PlanItem, type AgentRun, type MessageEvent, type RunSummary, type Step } from "../../lib/agentsApi";
 
 /** Steps kept per run in the live list (the journal keeps them all). */
 export const MAX_STEPS_SHOWN = 400;
@@ -139,6 +139,30 @@ export function plainSummary(text: string): string {
     .replace(/\$([^$\n]+)\$/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** The tasks of the plan that a run that stopped early didn't finish. One the agent says can't be done isn't among them. */
+export function leftToDo(run: Pick<RunSummary, "kind" | "status" | "error" | "progress">): PlanItem[] {
+  const early = !!run.error || run.status === "cancelled" || run.status === "failed" || run.status === "interrupted";
+  if (run.kind !== "task" || isActive(run.status) || !early) return [];
+  return runProgress(run).plan.filter((i) => i.status !== "done" && i.status !== "notDone");
+}
+
+/** There is something left, and something done that Retry would do again. */
+export function canContinue(run: Parameters<typeof leftToDo>[0]): boolean {
+  const left = leftToDo(run).length;
+  return left > 0 && left < runProgress(run).plan.length;
+}
+
+const CONTINUES = "\n\nAn earlier task did part of this. ";
+
+/** The same request, for what is left of the plan of a run that stopped early. */
+export function continuePrompt(prompt: string, plan: PlanItem[], left: PlanItem[]): string {
+  const lines = (items: PlanItem[]) => items.map((i) => `- ${i.task}`).join("\n");
+  // Continued twice, it says only what is left now.
+  const asked = prompt.split(CONTINUES)[0].trimEnd();
+  const done = plan.filter((i) => !left.includes(i));
+  return `${asked}${CONTINUES}Leave this as it is:\n${lines(done)}\n\nDo only what is left:\n${lines(left)}`;
 }
 
 export function canRetry(run: Pick<RunSummary, "status">): boolean {

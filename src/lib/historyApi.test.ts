@@ -14,8 +14,8 @@ const base: HistoryStatus = {
 
 describe("historyStatusText", () => {
   it("counts versions", () => {
-    expect(historyStatusText(base)).toBe("History on · 1 version");
-    expect(historyStatusText({ ...base, count: 42 })).toBe("History on · 42 versions");
+    expect(historyStatusText(base)).toBe("History on, 1 version");
+    expect(historyStatusText({ ...base, count: 42 })).toBe("History on, 42 versions");
   });
 
   it("explains why history is off", () => {

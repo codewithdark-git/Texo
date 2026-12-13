@@ -290,7 +290,7 @@ fn task_agent_plans_then_reports_per_task() {
     assert_eq!(r.data["tasks"][0]["status"], "done");
     assert_eq!(r.data["tasks"][1]["status"], "notDone");
     assert_eq!(r.data["tasks"][1]["note"], "there is no conclusion");
-    assert_eq!(r.data["summary"], "1 of 2 task(s) done, 0 partly, 1 not done.");
+    assert_eq!(r.data["summary"], "1 of 2 done, 1 not done.");
 }
 
 #[test]
@@ -300,6 +300,8 @@ fn task_plan_becomes_a_checklist_that_update_plan_ticks_off() {
         text("1. Add a greeting\n2. Fix the typo in the conclusion\n3. Check the title"),
         call("u1", "update_plan", json!({"n": 1, "status": "done", "note": "Greeting added"})),
         text("1. done: added a greeting\n2. not done: there is no conclusion"),
+        // Task 3 wasn't mentioned: the agent is sent back to it.
+        text("3. done: the title is fine"),
     ]);
     let rec = Arc::new(Rec::default());
     let rt = runtime(&server, rec.clone(), Registry::default());
@@ -325,13 +327,98 @@ fn task_plan_becomes_a_checklist_that_update_plan_ticks_off() {
     let step = run.steps.iter().find(|s| s.tool.as_deref() == Some("update_plan")).unwrap();
     assert!(step.ok && step.result.as_deref() == Some("ok"), "{step:?}");
 
-    // The end: the summary's statuses; task 3 wasn't reported and stays pending.
+    let sent_back = all_text(&server.recorded()[3].json());
+    assert!(sent_back.contains("still open:\\n3. Check the title"), "{sent_back}");
+    assert_eq!(run.error, None);
+    // The end: the statuses of both messages.
     let plan: Vec<PlanStatus> = run.progress.plan.iter().map(|i| i.status).collect();
-    assert_eq!(plan, [PlanStatus::Done, PlanStatus::NotDone, PlanStatus::Pending]);
+    assert_eq!(plan, [PlanStatus::Done, PlanStatus::NotDone, PlanStatus::Done]);
     assert_eq!(run.progress.plan[0].note.as_deref(), Some("added a greeting"));
     let phases: Vec<PhaseStatus> = run.progress.phases.iter().map(|p| p.status).collect();
     assert_eq!(phases, [PhaseStatus::Done, PhaseStatus::Done, PhaseStatus::Done]);
-    assert_eq!(run.progress.phase("plan").unwrap().detail.as_deref(), Some("3 task(s)"));
+    assert_eq!(run.progress.phase("plan").unwrap().detail.as_deref(), Some("3 tasks"));
+}
+
+#[test]
+fn a_task_agent_that_only_announces_its_work_is_sent_back_to_it() {
+    let (_d, root) = project();
+    let server = MockServer::start(vec![
+        text("1. Add a greeting\n2. Fix the typo"),
+        text("Now I will add the greeting."),
+        call("c1", "edit_file", json!({"path": "main.tex", "old": "Hello.", "new": "Hello, reader.", "reason": "Greeting"})),
+        text("Next I'll look for the typo."),
+        text("1. done: added\n2. not done: there is no typo"),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let id = rt.start(root.clone(), "p".into(), request("task", "Add a greeting and fix the typo.")).unwrap().id;
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!((run.status, run.error.as_deref()), (RunStatus::AwaitingReview, None));
+    assert_eq!(run.report.unwrap().data["summary"], "1 of 2 done, 1 not done.");
+    assert_eq!(server.recorded().len(), 5);
+}
+
+#[test]
+fn a_task_agent_that_gives_up_says_so_and_is_never_applied_by_itself() {
+    let (_d, root) = project();
+    let mut replies = vec![
+        text("1. Add a greeting\n2. Fix the typo"),
+        call("c1", "edit_file", json!({"path": "main.tex", "old": "Hello.", "new": "Hello, reader.", "reason": "Greeting"})),
+        text("1. done: added"),
+    ];
+    replies.extend((0..3).map(|_| text("I will fix the typo soon.")));
+    let server = MockServer::start(replies);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let mut req = request("task", "Add a greeting and fix the typo.");
+    req.options.auto_apply = true;
+    let id = rt.start(root.clone(), "p".into(), req).unwrap().id;
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!(run.status, RunStatus::AwaitingReview);
+    assert!(run.error.as_deref().unwrap().contains("before it finished the plan"), "{:?}", run.error);
+    assert_eq!(run.report.unwrap().data["summary"], "Stopped early. The agent stopped working before it finished the plan. 1 of 2 done, 1 not reached.");
+    assert_eq!(run.progress.phase("work").unwrap().status, PhaseStatus::Failed);
+    assert!(!fs::read_to_string(root.join("main.tex")).unwrap().contains("reader"));
+}
+
+#[test]
+fn a_task_agent_gets_past_a_repeated_call() {
+    let (_d, root) = project();
+    let same = || call("c", "read_file", json!({"path": "main.tex"}));
+    let server = MockServer::start(vec![text("1. Read it"), same(), same(), same(), text("1. done: read")]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let id = rt.start(root.clone(), "p".into(), request("task", "Read it")).unwrap().id;
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!((run.status, run.error.as_deref()), (RunStatus::Done, None));
+    assert!(all_text(&server.recorded()[4].json()).contains("the same read_file call again"));
+}
+
+#[test]
+fn a_task_agent_cut_off_by_the_service_still_reports_what_it_did() {
+    let (_d, root) = project();
+    let server = MockServer::start(vec![
+        text("1. Add a greeting\n2. Fix the typo"),
+        call("c1", "edit_file", json!({"path": "main.tex", "old": "Hello.", "new": "Hello, reader.", "reason": "Greeting"})),
+        call("u1", "update_plan", json!({"n": 1, "status": "done", "note": "Greeting added"})),
+        Canned::json(401, json!({"error": {"message": "bad key"}})),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let id = rt.start(root.clone(), "p".into(), request("task", "Add a greeting and fix the typo.")).unwrap().id;
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!(run.status, RunStatus::AwaitingReview);
+    assert!(run.error.is_some());
+    let tasks = run.report.unwrap().data["tasks"].clone();
+    assert_eq!((tasks[0]["status"].as_str(), tasks[0]["note"].as_str(), tasks[1]["status"].as_str()), (Some("done"), Some("Greeting added"), Some("unknown")));
+}
+
+#[test]
+fn the_planner_sees_the_papers_sections() {
+    let (_d, root) = project();
+    fs::write(root.join("method.tex"), "\\section{Method}\ntext\n\\subsection{Routing {loss}}\n").unwrap();
+    let server = MockServer::start(vec![text("1. Rewrite the method"), text("1. done: rewritten")]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let id = rt.start(root.clone(), "p".into(), request("task", "Rewrite the paper")).unwrap().id;
+    wait(&rt, &root, &id, finished);
+    let plan = all_text(&server.recorded()[0].json());
+    assert!(plan.contains("method.tex (3 lines)\\n  line 1: Method\\n    line 3: Routing {loss}"), "{plan}");
 }
 
 #[test]

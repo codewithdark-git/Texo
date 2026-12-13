@@ -5,7 +5,7 @@
 //!
 //! Nothing here sends anything about the user: requests carry only the app
 //! name and version in the User-Agent, plus the contact e-mail for Crossref
-//! when (and only when) the user entered one in Settings > AI > Web.
+//! when (and only when) the user entered one in Settings > Papers and web.
 
 // The agent runtime that calls these tools lands separately in v1.2.
 
@@ -110,7 +110,7 @@ pub struct NetCtx {
     /// The user's optional Semantic Scholar key (higher limits), sent in
     /// the `x-api-key` header.
     pub s2_key: Option<ApiKey>,
-    /// The paper sources the user left on in Settings > AI > Web.
+    /// The paper sources the user left on in Settings > Papers and web.
     pub sources: SourceSet,
     /// Cache and progress callbacks for the paper search. In memory by
     /// default; the paper library plugs in its own.
@@ -279,7 +279,7 @@ pub fn service_error(status: StatusCode, headers: &HeaderMap, label: &str) -> Ai
     let mut err = match code {
         401 | 403 => AiError::new(
             Kind::BadKey,
-            format!("{label} didn't accept the request. If it needs a key, check it in Settings > AI > Web."),
+            format!("{label} didn't accept the request. If it needs a key, check it in Settings > Papers and web."),
         ),
         404 => AiError::new(Kind::NotFound, format!("{label} doesn't know that item.")),
         408 | 504 => AiError::new(Kind::Timeout, format!("{label} took too long to answer.")),

@@ -1,15 +1,23 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { AlertTriangle, FileQuestion, FolderOpen, Loader2 } from "lucide-react";
+import { AlertTriangle, FileQuestion, FolderOpen, Loader2 } from "../components/icons";
+import { attachErrorNotes, attachLiveMath, lineErrors } from "../editor/liveLens";
 import { monaco } from "../editor/monaco";
+import { getLook, onThemeChange } from "../lib/theme";
+import { SHAPES, type Look } from "../lib/looks";
+import { explainIssue } from "../ai/fixStore";
+import { useAiSettings } from "../ai/aiPrefs";
 import { Button } from "../components/Dialog";
+import { Kbd } from "../components/ui/Kbd";
+import { formatKeys } from "../commands/keys";
+import { KEYS } from "../commands/shortcuts";
 import { DEFAULT_EDITOR_PREFS, getEditorPrefs, onEditorPrefs, setEditorPrefs } from "../lib/editorPrefs";
 import { fileManagerName, toast } from "../ui";
 import { useCompile } from "./compileStore";
-import { getActiveEditor, setCodeEditor, showsVisual, toggleMode, type ActiveEditor } from "./editorBridge";
+import { getActiveEditor, setCodeEditor, showsVisual, type ActiveEditor } from "./editorBridge";
 import { syncToPdf } from "./PdfViewer";
 import { nativePath } from "./paths";
-import { getModel, savedCursor, useWorkspace, visualSupported } from "./store";
+import { getModel, savedCursor, useWorkspace } from "./store";
 import { useAiTabs } from "../ai/tabs/aiTabsStore";
 import { mayAutoFocus } from "./tabFocus";
 
@@ -37,14 +45,14 @@ export async function revealSource(file: string, line: number) {
   setTimeout(go, 30);
 }
 
-export function revealLine(line: number) {
-  // An AI tab in front hides the editor: put the file back first, then move once it shows.
+export function revealLine(line: number, column?: number) {
+  // A tab that isn't a file hides the editor: put the file back first, then move once it shows.
   if (useAiTabs.getState().active) {
     useAiTabs.getState().activate(null);
-    requestAnimationFrame(() => getActiveEditor()?.revealLine(line));
+    requestAnimationFrame(() => getActiveEditor()?.revealLine(line, column));
     return;
   }
-  getActiveEditor()?.revealLine(line);
+  getActiveEditor()?.revealLine(line, column);
 }
 
 /** Visual mode's text size follows the code editor's (16 px for the default 14 px). */
@@ -72,6 +80,8 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+const codeFont = (look: Look) => `${SHAPES[look]["code-font"]}, "Cascadia Code", Consolas, monospace`;
+
 export function EditorPane() {
   const container = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -92,7 +102,7 @@ export function EditorPane() {
     const editor = monaco.editor.create(container.current!, {
       model: null,
       automaticLayout: true,
-      fontFamily: "'Cascadia Code', Consolas, monospace",
+      fontFamily: codeFont(getLook()),
       fontSize: prefs.fontSize,
       lineHeight: Math.round(prefs.fontSize * 1.6),
       wordWrap: prefs.wordWrap ? "on" : "off",
@@ -119,16 +129,39 @@ export function EditorPane() {
         const p = useWorkspace.getState().active;
         return p && editor.getModel() && !showsVisual(p) ? p : null;
       },
-      revealLine(line) {
+      revealLine(line, column = 1) {
         editor.revealLineInCenter(line);
-        editor.setPosition({ lineNumber: line, column: 1 });
+        editor.setPosition({ lineNumber: line, column });
         editor.focus();
       },
       getLine: () => editor.getPosition()?.lineNumber ?? null,
       focus: () => editor.focus(),
       zoom: zoomBy,
+      edit: (action) => {
+        if (action === "undo" || action === "redo") editor.trigger("menu", action, null);
+        else void editor.getAction(action === "find" ? "actions.find" : "editor.action.startFindReplaceAction")?.run();
+      },
     };
     setCodeEditor(asActive, editor);
+    // Each look has its own letters. Monaco measures them, so it must hear when they have loaded.
+    const wear = (look: Look) => {
+      editor.updateOptions({ fontFamily: codeFont(look) });
+      void document.fonts.load(`14px ${SHAPES[look]["code-font"]}`).then(() => monaco.editor.remeasureFonts());
+    };
+    wear(getLook());
+    const stopLook = onThemeChange((_, look) => wear(look));
+    const live = attachLiveMath(editor, () => getEditorPrefs().liveMath);
+    const notes = attachErrorNotes(editor);
+    const noteErrors = () => {
+      const { result, compiling } = useCompile.getState();
+      if (compiling) return;
+      const ai = useAiSettings.getState().settings.enabled;
+      notes.show(lineErrors(result?.issues ?? [], useWorkspace.getState().active), ai ? explainIssue : null);
+    };
+    const stopNotes = [
+      useCompile.subscribe((s, was) => (s.result !== was.result || s.compiling !== was.compiling) && noteErrors()),
+    ];
+    editor.onDidChangeModel(noteErrors);
     // Settings and zoom change these live.
     const stopPrefs = onEditorPrefs((p) => {
       editor.updateOptions({
@@ -137,6 +170,7 @@ export function EditorPane() {
         wordWrap: p.wordWrap ? "on" : "off",
       });
       applyVisualFontSize(p.fontSize);
+      live.refresh();
     });
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
@@ -211,27 +245,14 @@ export function EditorPane() {
 
     return () => {
       stopPrefs();
+      stopLook();
+      stopNotes.forEach((stop) => stop());
+      live.dispose();
+      notes.dispose();
       setCodeEditor(null, null);
       editorBridge.editor = null;
       editor.dispose();
     };
-  }, []);
-
-  // Ctrl+Shift+E switches the active file between Code and Visual, from anywhere.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "e") return;
-      // An AI tab is in front: the file behind it isn't the one to switch.
-      if (useAiTabs.getState().active) return;
-      const ws = useWorkspace.getState();
-      const path = ws.active;
-      if (!path || !visualSupported(path) || ws.views[path]?.kind !== "text") return;
-      e.preventDefault();
-      e.stopPropagation();
-      toggleMode(path);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
   useEffect(() => {
@@ -285,7 +306,7 @@ export function EditorPane() {
               <img
                 src={view.dataUrl}
                 alt={active ?? ""}
-                className="max-h-[75%] max-w-full rounded border border-border bg-white object-contain"
+                className="max-h-[75%] max-w-full border border-border bg-white object-contain"
               />
               <p className="text-xs">{formatSize(view.size)}</p>
             </>
@@ -324,10 +345,10 @@ export function EditorPane() {
 function EmptyEditor() {
   const main = useWorkspace((s) => s.project?.mainDocument);
   const openFile = useWorkspace((s) => s.openFile);
-  const row = (keys: string, what: string) => (
+  const row = (id: keyof typeof KEYS, what: string) => (
     <div className="flex items-center justify-between gap-6">
       <span>{what}</span>
-      <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">{keys}</kbd>
+      <Kbd>{formatKeys(KEYS[id])}</Kbd>
     </div>
   );
   return (
@@ -339,9 +360,10 @@ function EmptyEditor() {
         </Button>
       )}
       <div className="space-y-2 text-left text-xs">
-        {row("Ctrl+P", "Go to a file")}
-        {row("Ctrl+Enter", "Compile")}
-        {row("Ctrl+Shift+/", "All shortcuts")}
+        {row("palette.files", "Go to a file")}
+        {row("palette.commands", "Find any command")}
+        {row("compile.run", "Compile")}
+        {row("app.shortcuts", "All shortcuts")}
       </div>
     </div>
   );
@@ -350,8 +372,8 @@ function EmptyEditor() {
 function ConflictBar({ path }: { path: string }) {
   const resolve = useWorkspace((s) => s.resolveConflict);
   return (
-    <div role="alert" className="flex items-center gap-3 border-b border-border bg-amber-500/10 px-4 py-2 text-sm">
-      <AlertTriangle size={15} className="text-amber-400" />
+    <div role="alert" className="flex items-center gap-3 border-b border-border bg-surface py-1.5 pr-2 pl-3 text-sm">
+      <AlertTriangle size={16} className="text-warning" />
       <span className="flex-1">This file changed on disk while you had unsaved edits.</span>
       <Button onClick={() => void resolve(path, "disk")}>Use disk version</Button>
       <Button variant="primary" onClick={() => void resolve(path, "mine")}>

@@ -1,7 +1,10 @@
-import { Check, ChevronDown, Loader2, Play, Square } from "lucide-react";
+import { Glyph, Loader2 } from "../components/icons";
 import type { Compiler, Engine } from "../lib/api";
 import { Menu, type MenuItem } from "../components/Menu";
+import { formatKeys } from "../commands/keys";
+import { KEYS } from "../commands/shortcuts";
 import { useCompile } from "./compileStore";
+import { baseName } from "./paths";
 import { useWorkspace } from "./store";
 
 export const ENGINE_NAMES: Record<Engine, string> = {
@@ -10,7 +13,7 @@ export const ENGINE_NAMES: Record<Engine, string> = {
   lualatex: "LuaLaTeX",
 };
 
-const COMPILER_NAMES: Record<Compiler, string> = {
+export const COMPILER_NAMES: Record<Compiler, string> = {
   auto: "Automatic",
   latexmk: "latexmk",
   direct: "Engine directly",
@@ -21,7 +24,7 @@ const COMPILER_NAMES: Record<Compiler, string> = {
 export function CompileControls() {
   const c = useCompile();
   const engine = useWorkspace((s) => s.project?.engine ?? "pdflatex");
-  const errors = c.result?.issues.filter((i) => i.severity === "error").length ?? 0;
+  const main = useWorkspace((s) => s.project?.mainDocument);
   const tc = c.toolchains;
 
   const available: Record<Compiler, boolean> = {
@@ -35,7 +38,7 @@ export function CompileControls() {
     xelatex: !!tc?.xelatex,
     lualatex: !!tc?.lualatex,
   };
-  const tick = (on: boolean) => (on ? <Check size={15} /> : <span className="inline-block w-[15px]" />);
+  const tick = (on: boolean) => (on ? <Glyph name="check" /> : <span className="inline-block w-4" />);
 
   const items: (MenuItem | "divider")[] = [
     ...(Object.keys(ENGINE_NAMES) as Engine[]).map((e) => ({
@@ -60,49 +63,38 @@ export function CompileControls() {
     },
   ];
 
+  const part = "relative flex h-[30px] items-center bg-top-accent font-semibold text-top-accent-ink hover:brightness-110";
   return (
-    <div className="flex items-center">
+    <div className="flex items-center gap-px">
       {c.compiling ? (
-        <button
-          type="button"
-          onClick={() => void c.abort()}
-          title="Stop compiling"
-          className="inline-flex h-8 items-center gap-2 rounded-l-lg border border-border bg-surface-2 px-3 text-sm hover:brightness-110"
-        >
-          <Loader2 size={15} className="animate-spin" />
+        <button type="button" onClick={() => void c.abort()} title="Stop compiling" className={`${part} gap-1.5 rounded-l-md px-2.5 text-sm`}>
+          <Loader2 size={14} className="animate-spin" />
           Compiling
-          <Square size={11} className="fill-current text-muted" />
+          <Glyph name="debug-stop" size={14} aria-label="Stop" />
         </button>
       ) : (
         <button
           type="button"
           onClick={() => void c.compile()}
-          title="Compile (Ctrl+Enter)"
-          className="relative inline-flex h-8 items-center gap-2 rounded-l-lg bg-accent px-3 text-sm font-medium text-accent-ink hover:bg-accent-strong"
+          title={`${main ? `Compile ${main}` : "Compile"} (${formatKeys(KEYS["compile.run"])})`}
+          className={`${part} gap-1.5 rounded-l-md px-2.5 text-sm`}
         >
-          <Play size={14} className="fill-current" />
-          Compile
-          {errors > 0 && (
-            <span className="ml-0.5 rounded-full bg-danger px-1.5 text-[11px] leading-4 text-white" title={`${errors} errors`}>
-              {errors}
-            </span>
-          )}
+          <Glyph name="play" size={14} />
+          <span className="max-w-40 truncate">{main ? `Compile ${baseName(main)}` : "Compile"}</span>
         </button>
       )}
       <Menu
-        trigger={({ toggle }) => (
+        trigger={({ open, toggle }) => (
           <button
             type="button"
             aria-label="Compile settings"
-            title={`${ENGINE_NAMES[engine]} · ${COMPILER_NAMES[c.compiler]}`}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            title={`${ENGINE_NAMES[engine]}, ${COMPILER_NAMES[c.compiler]}`}
             onClick={toggle}
-            className={`inline-flex h-8 items-center rounded-r-lg border-l px-1.5 ${
-              c.compiling
-                ? "border border-l-0 border-border bg-surface-2 text-muted"
-                : "border-accent-ink/20 bg-accent text-accent-ink hover:bg-accent-strong"
-            }`}
+            className={`${part} rounded-r-md px-1.5`}
           >
-            <ChevronDown size={15} />
+            <Glyph name="chevron-down" size={14} />
           </button>
         )}
         items={items}

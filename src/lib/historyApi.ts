@@ -146,11 +146,11 @@ export const historyApi = {
   gitExclude: (project: string, add: boolean) => invoke<HistoryStatus>("history_git_exclude", { project, add }),
 };
 
-/** Status bar text, e.g. "History on · 42 versions". */
+/** Status bar text, e.g. "History on, 42 versions". */
 export function historyStatusText(s: HistoryStatus | null | undefined): string {
   if (!s) return "";
   if (!s.enabled) return "History off";
   if (s.readOnly) return "History off (read-only folder)";
   if (!s.active) return "History unavailable";
-  return `History on · ${s.count} ${s.count === 1 ? "version" : "versions"}`;
+  return `History on, ${s.count} ${s.count === 1 ? "version" : "versions"}`;
 }

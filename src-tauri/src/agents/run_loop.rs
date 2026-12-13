@@ -573,7 +573,11 @@ impl RunCx {
                 return Ok(LoopOutcome { text: last_text, report: None, end: LoopEnd::TimeLimit, steps, messages });
             };
             steps += 1;
-            compact(&mut messages, self.budget_chars(session.model()), &summaries);
+            if compact(&mut messages, self.budget_chars(session.model()), &summaries) {
+                // What was read is gone from the conversation: reading it
+                // again is what it was told to do, not a repeat.
+                seen.clear();
+            }
             let req = LlmRequest {
                 system: spec.system.clone(),
                 messages: messages.clone(),
@@ -631,7 +635,7 @@ impl RunCx {
                 last_text = text.clone();
             }
             let mut report: Option<Report> = None;
-            for call in &reply.tool_calls {
+            for (nth, call) in reply.tool_calls.iter().enumerate() {
                 let started = Instant::now();
                 let tool = spec.tools.iter().find(|t| t.spec().name == call.name);
                 let key = format!("{}|{}", call.name, call.arguments);
@@ -642,6 +646,10 @@ impl RunCx {
                     step.ok = false;
                     step.result_summary = "Stopped: the same call was repeated".into();
                     sh.record(step, false);
+                    // Every call gets an answer, so a kind can go on from here.
+                    for c in &reply.tool_calls[nth..] {
+                        messages.push(Msg::tool_result(c, "Not run: you already made this call and have its result.".to_string(), true));
+                    }
                     return Ok(LoopOutcome { text: last_text, report: None, end: LoopEnd::LoopGuard(call.name.clone()), steps, messages });
                 }
                 let mut saved_note: Option<String> = None;
@@ -798,12 +806,14 @@ fn msg_chars(m: &Msg) -> usize {
 const KEEP_RECENT_RESULTS: usize = 4;
 
 /// Shortens older tool results to one line until the conversation fits
-/// `budget` characters (the latest few results stay whole).
-pub fn compact(messages: &mut [Msg], budget: usize, summaries: &HashMap<String, String>) {
+/// `budget` characters (the latest few results stay whole). True when it
+/// shortened any.
+pub fn compact(messages: &mut [Msg], budget: usize, summaries: &HashMap<String, String>) -> bool {
     let mut total: usize = messages.iter().map(msg_chars).sum();
     if total <= budget {
-        return;
+        return false;
     }
+    let mut shortened = false;
     let tool_positions: Vec<usize> =
         messages.iter().enumerate().filter(|(_, m)| matches!(m, Msg::Tool { .. })).map(|(i, _)| i).collect();
     let old = tool_positions.len().saturating_sub(KEEP_RECENT_RESULTS);
@@ -819,8 +829,10 @@ pub fn compact(messages: &mut [Msg], budget: usize, summaries: &HashMap<String, 
             let short = format!("[Shortened to save space; call the tool again if you need it] {line}");
             total = total - content.len() + short.len();
             *content = short;
+            shortened = true;
         }
     }
+    shortened
 }
 
 #[cfg(test)]
@@ -839,7 +851,7 @@ mod tests {
         }
         let mut summaries = HashMap::new();
         summaries.insert("c0".to_string(), "read_file: Read main.tex".to_string());
-        compact(&mut msgs, 50_000, &summaries);
+        assert!(compact(&mut msgs, 50_000, &summaries));
         let total: usize = msgs.iter().map(msg_chars).sum();
         assert!(total <= 50_000, "{total}");
         let Msg::Tool { content, .. } = &msgs[2] else { panic!() };
@@ -849,7 +861,7 @@ mod tests {
         assert_eq!(content.len(), 10_000);
         // Under budget: nothing changes.
         let before = msgs.clone();
-        compact(&mut msgs, 10_000_000, &summaries);
+        assert!(!compact(&mut msgs, 10_000_000, &summaries));
         assert_eq!(before, msgs);
     }
 }

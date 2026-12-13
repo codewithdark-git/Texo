@@ -1,8 +1,8 @@
-// Pure helpers for Settings > AI > Agents, Web and Memory. No React, no
+// Pure helpers for the agent, web and project notes settings. No React, no
 // Tauri: tested in agentSettingsLogic.test.ts.
 
 import type { AiModel } from "../../lib/api";
-import type { AgentDefaults, AgentKindId, AgentProfile, ProfileScope, RoleModels, RoleSet } from "../../lib/agentsApi";
+import type { AgentDefaults, AgentKindId, AgentProfile, RoleModels, RoleSet } from "../../lib/agentsApi";
 
 export const MAX_NAME_CHARS = 80;
 export const MAX_INSTRUCTIONS_CHARS = 8000;
@@ -35,6 +35,7 @@ export function kindLabel(kind: AgentKindId): string {
 export function defaultSteps(kind: AgentKindId): number {
   if (kind === "fixer") return 16;
   if (kind === "reviewer") return 40;
+  if (kind === "task") return 120;
   return 24;
 }
 
@@ -51,7 +52,7 @@ export const TOOL_LABELS: Record<string, { label: string; help: string }> = {
   get_bibtex: { label: "Get BibTeX", help: "Fetch a citation's BibTeX by DOI or arXiv id." },
   verify_citation: { label: "Check citations", help: "Check that a .bib entry matches a real paper." },
   fetch_url: { label: "Open web pages", help: "Read a public web page or PDF." },
-  web_search: { label: "Web search", help: "Search the web (only when set up under Web)." },
+  web_search: { label: "Web search", help: "Search the web (only when set up under Papers and web)." },
   read_memory: { label: "Read memory", help: "Read the project's notes for the agents." },
   remember: { label: "Remember", help: "Add a note to the project's memory." },
   submit_report: { label: "Hand in a report", help: "Finish with a structured report (reviews, response plans)." },
@@ -166,12 +167,20 @@ export function profileChanged(a: AgentProfile, b: AgentProfile): boolean {
   return JSON.stringify(stored(a)) !== JSON.stringify(stored(b));
 }
 
-/** Where a save goes by default: the profile's own file; built-ins and new ones: all projects. */
-export function defaultScope(p: AgentProfile, hasProject: boolean): ProfileScope {
-  return p.source === "project" && hasProject ? "project" : "global";
+/**
+ * How a saved profile can be taken back, or null when it can't be here:
+ * "delete" for one the user made, "reset" for a built-in one they changed, and
+ * on a project's page "restore" for the project's own version of one that also
+ * exists for all projects. That page leaves the profiles of all projects alone.
+ */
+export type ProfileRemoval = "delete" | "reset" | "restore";
+export function removalOf(p: AgentProfile, onProjectPage: boolean): ProfileRemoval | null {
+  if (p.source === "builtin" || (onProjectPage && p.source !== "project")) return null;
+  if (!p.overridesBuiltin) return "delete";
+  return onProjectPage ? "restore" : "reset";
 }
 
-/** The badge next to a profile's name. */
+/** Where a profile comes from, next to its name. */
 export function sourceLabel(p: AgentProfile): string {
   if (p.source === "builtin") return "Built-in";
   if (p.overridesBuiltin) return p.source === "project" ? "Built-in, changed for this project" : "Built-in, changed";

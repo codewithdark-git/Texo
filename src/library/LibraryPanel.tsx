@@ -3,21 +3,23 @@
 // and filters, and act on each paper: add it to the bibliography, save it,
 // copy its \cite, or open its details. The library is optional: when it
 // can't be opened the panel says why and online search still works without
-// saving. It fits any width from 180px to the tab's 48rem column: short scope
+// saving. It fits any width from 180px up: short scope
 // and sort labels when narrow, the sort as a drop-down when narrower still,
 // filters in a popover and the details drawer over the list. Menus and
 // popovers open along the panel's width, so its edge never cuts them off.
-import { ArrowLeft, BookOpen, Download, Globe, Loader2, MoreHorizontal, Search, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Download, Globe, Loader2, MoreHorizontal, TriangleAlert } from "../components/icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ConfirmDialog } from "../components/Dialog";
 import { Menu } from "../components/Menu";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { Skeleton } from "../components/ui/Skeleton";
+import { inputClass } from "../components/ui/Input";
 import { Kbd } from "../components/ui/Kbd";
 import { errorText } from "../lib/api";
 import { libraryApi, type ExportFormat, type LibraryPaper, type LibraryScope, type LibrarySort } from "../lib/libraryApi";
 import { toast } from "../ui";
 import { useWorkspace } from "../workspace/store";
+import { IconButton } from "../workspace/views/ViewHeader";
 import { bibFilesOf, moveRow, onlineAnnouncement, showsOnline, useLibrary } from "./libraryStore";
 import { PaperCard } from "./PaperCard";
 import { PaperDetails } from "./PaperDetails";
@@ -157,11 +159,10 @@ export function LibraryPanel({ project }: { project: string }) {
   };
 
   return (
-    <div ref={root} onKeyDown={onKeyDown} className="@container/papers relative flex min-h-0 flex-1 flex-col overflow-hidden text-[13px] [&_.texo-menu]:max-w-full [&_.texo-menu-out]:max-w-full">
+    <div ref={root} onKeyDown={onKeyDown} className="@container/papers relative flex min-h-0 flex-1 flex-col overflow-hidden text-sm [&_.texo-menu]:max-w-full [&_.texo-menu-out]:max-w-full">
       <div className="flex shrink-0 flex-col gap-2 border-b border-border px-3 py-2.5 @max-[259px]/papers:px-2">
         <div className="flex items-center gap-1.5">
-          <label className="relative flex h-8 min-w-0 flex-1 items-center rounded-lg border border-border bg-bg transition-colors focus-within:border-accent/60">
-            <Search size={14} className="pointer-events-none ml-2.5 shrink-0 text-muted" />
+          <div className="relative min-w-0 flex-1">
             <input
               ref={searchBox}
               type="search"
@@ -180,36 +181,31 @@ export function LibraryPanel({ project }: { project: string }) {
                   lib().setQuery("");
                 }
               }}
-              className="h-full min-w-0 flex-1 bg-transparent px-2 text-[13px] placeholder:text-muted/70 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              className={`${inputClass} pr-7 [&::-webkit-search-cancel-button]:hidden`}
             />
             {running ? (
-              <button type="button" aria-label="Stop the online search" title="Stop" onClick={() => lib().stopOnline()} className="mr-1 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-text">
-                <Square size={12} />
-              </button>
+              <IconButton label="Stop the online search" icon="debug-stop" size={14} onClick={() => lib().stopOnline()} className="absolute top-0.5 right-0.5" />
             ) : (
-              s.query && (
-                <button type="button" aria-label="Clear the search" onClick={() => lib().setQuery("")} className="mr-1 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-text">
-                  <X size={13} />
-                </button>
-              )
+              s.query && <IconButton label="Clear the search" icon="close" size={14} onClick={() => lib().setQuery("")} className="absolute top-0.5 right-0.5" />
             )}
-          </label>
+          </div>
           <button
             type="button"
             aria-pressed={s.online}
+            aria-label="Search online"
             title={s.online ? "Searching online too: press Enter to ask the paper services" : "Also search Semantic Scholar, arXiv, OpenAlex and Crossref"}
             onClick={() => lib().setOnline(!s.online)}
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] transition-colors ${
-              s.online ? "border-accent/50 bg-accent/10 text-accent" : "border-border text-muted hover:bg-surface-2 hover:text-text"
+            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-sm border px-2 text-sm ${
+              s.online ? "border-accent bg-selected text-selected-ink" : "border-border-strong hover:bg-surface-2"
             }`}
           >
-            {running ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
+            {running ? <Loader2 className="animate-spin" /> : <Globe />}
             <span className="@max-[359px]/papers:hidden">Search online</span>
           </button>
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div role="radiogroup" aria-label="Show" className="-mx-0.5 flex min-w-0 flex-1 gap-1 overflow-x-auto px-0.5 [scrollbar-width:none]">
+          <div role="radiogroup" aria-label="Show" className="-mx-2 flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
             {SCOPES.map((o) => {
               const on = s.scope === o.value;
               return (
@@ -220,9 +216,7 @@ export function LibraryPanel({ project }: { project: string }) {
                   aria-checked={on}
                   title={scopeLabel(o, width) === o.label ? undefined : o.label}
                   onClick={() => lib().setScope(o.value)}
-                  className={`h-6 shrink-0 rounded-full px-2.5 @max-[259px]/papers:px-2 text-[11.5px] whitespace-nowrap transition-colors ${
-                    on ? "bg-surface-2 font-medium text-text ring-1 ring-border" : "text-muted hover:bg-surface-2/60 hover:text-text"
-                  }`}
+                  className={`h-[30px] shrink-0 border-b px-2 text-sm whitespace-nowrap ${on ? "border-accent text-strong" : "border-transparent text-muted hover:text-text"}`}
                 >
                   {scopeLabel(o, width)}
                 </button>
@@ -250,7 +244,7 @@ export function LibraryPanel({ project }: { project: string }) {
               aria-label="Sort by"
               value={s.sort}
               onChange={(e) => lib().setSort(e.target.value as LibrarySort)}
-              className="h-7 min-w-0 rounded-md border border-border bg-bg px-1.5 text-[12px] text-text focus:border-accent/60 focus:outline-none"
+              className="h-[30px] min-w-0 rounded-sm border border-border-strong bg-input px-1 text-sm text-text"
             >
               {SORTS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -273,9 +267,9 @@ export function LibraryPanel({ project }: { project: string }) {
                 aria-expanded={open}
                 disabled={!!s.unavailable}
                 onClick={toggle}
-                className="inline-flex h-7 items-center rounded-md border border-border px-1.5 text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-40"
+                className="grid size-[26px] place-items-center rounded-sm text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-40"
               >
-                <MoreHorizontal size={14} />
+                <MoreHorizontal />
               </button>
             )}
           />
@@ -288,20 +282,20 @@ export function LibraryPanel({ project }: { project: string }) {
           {s.online ? onlineAnnouncement(running, s.sources) : ""}
         </p>
         {staleOnline && (
-          <p className="text-[11.5px] text-muted">
+          <p className="text-xs text-muted">
             Press <Kbd>Enter</Kbd> to search online for “{query}”.
           </p>
         )}
-        {onlineShown && s.onlineWarning && <p className="text-[11.5px] text-warning">{s.onlineWarning}</p>}
+        {onlineShown && s.onlineWarning && <p className="text-xs text-warning">{s.onlineWarning}</p>}
         {s.online && s.onlineNotes.map((n, i) => (
-          <p key={i} className="text-[11.5px] text-muted">
+          <p key={i} className="text-xs text-muted">
             {n}
           </p>
         ))}
       </div>
 
       {s.unavailable && (
-        <div role="status" className="mx-3 mt-2.5 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px]">
+        <div role="status" className="flex items-start gap-2 border-b border-border px-3 py-2">
           <TriangleAlert size={14} className="mt-0.5 shrink-0 text-warning" />
           <span>
             {s.unavailable} Online search still works; results just aren't saved.
@@ -313,17 +307,17 @@ export function LibraryPanel({ project }: { project: string }) {
 
       {s.listTitle && (
         <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
-          <button type="button" onClick={() => void lib().search()} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-muted hover:bg-surface-2 hover:text-text">
+          <button type="button" onClick={() => void lib().search()} className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs text-muted hover:bg-surface-2 hover:text-text">
             <ArrowLeft size={13} /> Back
           </button>
-          <span className="min-w-0 flex-1 truncate text-[12px]" title={s.listTitle}>
+          <span className="min-w-0 flex-1 truncate text-xs" title={s.listTitle}>
             {s.listTitle}
           </span>
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
-        {s.error && <p className="px-2 py-2 text-[12px] text-danger">{s.error}</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {s.error && <p className="px-3 py-2 text-danger">{s.error}</p>}
         {s.loading && s.items.length === 0 ? (
           <LoadingRows />
         ) : s.items.length === 0 ? (
@@ -337,14 +331,13 @@ export function LibraryPanel({ project }: { project: string }) {
             aria-describedby="library-keys"
             aria-activedescendant={s.cursor >= 0 ? rowId(s.cursor) : undefined}
             onFocus={() => s.cursor < 0 && s.items.length && lib().setCursor(0)}
-            className="texo-stagger flex flex-col gap-0.5 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-accent/40"
+            className="flex flex-col divide-y divide-border"
           >
             {s.items.map((p, i) => (
               <PaperCard
                 key={p.uid}
                 id={rowId(i)}
                 paper={p}
-                index={i}
                 active={i === s.cursor}
                 bibFiles={bibFiles}
                 onOpen={(paper) => {
@@ -360,7 +353,7 @@ export function LibraryPanel({ project }: { project: string }) {
         </p>
         {!s.listTitle && s.local.length < s.localTotal && (
           <div className="flex justify-center py-2">
-            <button type="button" disabled={s.loading} onClick={() => void lib().loadMore()} className="rounded-md px-3 py-1 text-[12px] text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50">
+            <button type="button" disabled={s.loading} onClick={() => void lib().loadMore()} className="rounded-sm px-3 py-1 text-xs text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50">
               {s.loading ? "Loading…" : `Show more (${s.localTotal - s.local.length} left)`}
             </button>
           </div>
@@ -437,10 +430,10 @@ function EmptyState({ running }: { running: boolean }) {
     title = "Search your library.";
   }
   return (
-    <div className="texo-fade-in flex flex-col items-center gap-2 px-6 py-10 text-center @max-[259px]/papers:px-3 @max-[259px]/papers:py-8" aria-live="polite">
-      {running ? <Loader2 size={20} className="animate-spin text-muted" /> : <BookOpen size={22} className="text-muted/70" />}
-      <p className="text-[13px] text-text/85">{title}</p>
-      {hint && <p className="max-w-64 text-[12px] text-muted">{hint}</p>}
+    <div className="flex flex-col items-center gap-2 px-6 py-10 text-center @max-[259px]/papers:px-3 @max-[259px]/papers:py-8" aria-live="polite">
+      {running ? <Loader2 size={20} className="animate-spin text-muted" /> : <BookOpen size={20} className="text-muted" />}
+      <p className="text-sm">{title}</p>
+      {hint && <p className="max-w-72 text-sm text-muted">{hint}</p>}
     </div>
   );
 }
@@ -451,7 +444,7 @@ function StatusLine() {
   const listTitle = useLibrary((s) => s.listTitle);
   if (!status?.available) return null;
   return (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-t border-border px-3 py-1 text-[11px] text-muted @max-[259px]/papers:px-2">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-t border-border px-3 py-1 text-xs text-muted @max-[259px]/papers:px-2">
       <span>{listTitle ? `${total} shown` : `${total} ${total === 1 ? "match" : "matches"}`}</span>
       <span>
         {status.papers} in library · {status.saved} saved

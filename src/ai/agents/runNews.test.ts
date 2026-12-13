@@ -26,7 +26,7 @@ describe("a run tab's live region", () => {
     const second = runNews(first.memory, run("running", [phase("checks", "done"), phase("work", "active")]));
     expect(second.lines).toEqual(["Fix compile errors: Checks finished", "Fix compile errors: Fixing started"]);
     const last = runNews(second.memory, run("awaiting_review", [phase("checks", "done"), phase("work", "done")]));
-    expect(last.lines).toEqual(["Fix compile errors: Fixing finished", "Fix compile errors: done. 2 file(s) to review."]);
+    expect(last.lines).toEqual(["Fix compile errors: Fixing finished", "Fix compile errors: done. 2 files to review."]);
     expect(runNews(last.memory, run("awaiting_review", [phase("checks", "done"), phase("work", "done")])).lines).toEqual([]);
   });
 

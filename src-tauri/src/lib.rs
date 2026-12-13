@@ -3,6 +3,7 @@ mod ai;
 mod archive;
 mod bibinputs;
 mod chat;
+mod close_guard;
 mod commands;
 mod compile;
 mod engine;
@@ -10,6 +11,7 @@ mod error;
 mod fsops;
 mod history;
 mod library;
+mod notify;
 mod project;
 mod settings;
 mod symbols;
@@ -23,6 +25,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 
 pub struct AppState {
     /// This process's view of `settings.json`, refreshed when another Texo
@@ -48,19 +51,29 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         // Reopens the window where the user left it (size, position, maximized).
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Not whether it has the system's bar: 1.x saved that it did, and on
+        // Windows Texo draws its own (components/WindowBar.tsx).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::all() & !StateFlags::DECORATIONS)
+                .build(),
+        )
+        // Used from Rust only (notify.rs); the webview has no permission for it.
+        .plugin(tauri_plugin_notification::init())
         // Files dropped on the window may be attached to a chat message
         // (chat::dropped reads only paths that were really dropped).
-        .on_window_event(|_window, event| {
-            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                chat::dropped::remember(paths);
-            }
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => chat::dropped::remember(paths),
+            tauri::WindowEvent::CloseRequested { .. } => close_guard::on_close_requested(window),
+            _ => {}
         })
         .on_webview_event(|_webview, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 chat::dropped::remember(paths);
             }
         })
+        // Before the window exists: its first close request needs it.
+        .manage(close_guard::CloseGuard::default())
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             let tools_dir = app.path().app_data_dir()?.join("tools");
@@ -76,6 +89,7 @@ pub fn run() {
                 tools_dir,
             }));
             app.manage(compile::Running::default());
+            notify::follow_clicks(app.handle());
             app.manage(commands::SyncCache::default());
             app.manage(ai::AiState::new(
                 &app.path().app_config_dir()?,
@@ -102,6 +116,7 @@ pub fn run() {
             commands::set_main_document,
             commands::read_file,
             commands::write_file,
+            commands::replace_file,
             commands::create_file,
             commands::create_folder,
             commands::rename_path,
@@ -168,6 +183,8 @@ pub fn run() {
             agents::commands::agent_list,
             agents::commands::agent_get,
             agents::commands::agent_cancel,
+            agents::commands::agent_active,
+            agents::commands::agent_stop_all,
             agents::commands::agent_respond,
             agents::commands::agent_changeset,
             agents::commands::agent_apply,
@@ -187,6 +204,8 @@ pub fn run() {
             agents::ui_support::agent_kind_tools,
             agents::ui_support::review_render,
             agents::ui_support::review_save_as,
+            notify::task_notify,
+            close_guard::close_seen,
             library::commands::library_status,
             library::commands::library_search,
             library::commands::library_get,

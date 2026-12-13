@@ -115,12 +115,12 @@ describe("PaperCard in a narrow sidebar", () => {
 });
 
 describe("openInLibrary", () => {
-  it("opens the Papers editor tab and leaves the sidebar and the preview tab alone", () => {
+  it("opens the Papers editor tab and leaves the side bar, the panel and the PDF alone", () => {
     useAiTabs.getState().reset();
-    useLayout.setState({ ...DEFAULT_LAYOUT, collapsed: true, sidebarTab: "files", rightTab: "log", layout: "code" });
+    useLayout.setState({ ...DEFAULT_LAYOUT, collapsed: true, view: "search", panelOpen: true, panelTab: "output", layout: "code" });
     openInLibrary({ ...paper, uid: "pending:1" } as LibraryPaper);
     expect(useAiTabs.getState()).toMatchObject({ tabs: ["papers"], active: "papers" });
-    expect(useLayout.getState()).toMatchObject({ sidebarTab: "files", collapsed: true, rightTab: "log", layout: "code" });
+    expect(useLayout.getState()).toMatchObject({ view: "search", collapsed: true, panelOpen: true, panelTab: "output", layout: "code" });
     // A second paper brings the same tab forward.
     useAiTabs.getState().activate(null);
     openInLibrary({ ...paper, uid: "pending:2" } as LibraryPaper);

@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, FileArchive, Loader2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, FileArchive, Loader2 } from "./icons";
 import { api, errorText, IMPORT_PROGRESS_EVENT, type ArchivePreview, type ImportProgress } from "../lib/api";
 import { uniqueName } from "../lib/projects";
 import { useApp } from "../store";
 import { Button, Modal } from "./Dialog";
+import { Input, inputClass } from "./ui/Input";
+import { ProgressBar } from "./ui/ProgressBar";
 
 /** True for the archive types Texo imports. */
 export const isArchivePath = (path: string) => /\.(zip|tgz|tar\.gz)$/i.test(path);
@@ -31,6 +33,14 @@ function formatBytes(n: number): string {
 }
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+function Problem({ text }: { text: string }) {
+  return (
+    <p role="alert" className="mt-3 flex items-start gap-1.5 text-sm">
+      <AlertCircle size={14} className="mt-0.5 text-danger" /> {text}
+    </p>
+  );
+}
 
 type Step =
   | { kind: "pick" }
@@ -105,17 +115,16 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
   return (
     <Modal title="Import a project" onClose={() => !busy && onClose()}>
       {(step.kind === "pick" || step.kind === "reading") && (
-        <div className="flex flex-col items-center gap-3 py-4 text-center text-sm text-muted">
-          <FileArchive size={28} className="text-accent" />
+        <div className="text-sm">
           {step.kind === "reading" ? (
             <p className="flex items-center gap-2">
               <Loader2 size={14} className="animate-spin" /> Reading {baseName(step.file)}…
             </p>
           ) : (
-            <p className="max-w-xs">Choose a .zip or .tar.gz with your LaTeX files.</p>
+            <p>Choose a .zip or .tar.gz with your LaTeX files.</p>
           )}
-          {error && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-left text-text">{error}</p>}
-          <div className="mt-2 flex gap-2">
+          {error && <Problem text={error} />}
+          <div className="mt-4 flex justify-end gap-2">
             <Button onClick={onClose}>Cancel</Button>
             <Button variant="primary" disabled={step.kind === "reading"} onClick={() => void choose()}>
               Choose archive…
@@ -131,42 +140,41 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
             void start();
           }}
         >
-          <div className="flex items-start gap-3 rounded-lg border border-border bg-bg px-3 py-2.5 text-sm">
-            <FileArchive size={18} className="mt-0.5 shrink-0 text-accent" />
+          <div className="flex items-start gap-2 text-sm">
+            <FileArchive className="mt-px text-muted" />
             <div className="min-w-0">
-              <div className="truncate font-medium" title={step.file}>{baseName(step.file)}</div>
+              <div className="truncate" title={step.file}>{baseName(step.file)}</div>
               <div className="text-xs text-muted">
                 {step.preview.fileCount} {step.preview.fileCount === 1 ? "file" : "files"},{" "}
                 {formatBytes(step.preview.totalBytes)}
-                {step.preview.stripPrefix && <> · contents of “{step.preview.stripPrefix}”</>}
+                {step.preview.stripPrefix && <>, from the folder “{step.preview.stripPrefix}”</>}
               </div>
             </div>
           </div>
 
           {step.preview.warnings.length > 0 && (
-            <ul className="mt-3 space-y-1 text-xs text-muted">
+            <ul className="mt-3 space-y-1 text-sm">
               {step.preview.warnings.map((w) => (
-                <li key={w} className="flex gap-2">
-                  <AlertTriangle size={13} className="mt-px shrink-0 text-accent" />
+                <li key={w} className="flex items-start gap-2">
+                  <AlertTriangle className="mt-px text-warning" />
                   {w}
                 </li>
               ))}
             </ul>
           )}
 
-          <label htmlFor="import-name" className="mt-4 mb-1.5 block text-xs text-muted">
+          <label htmlFor="import-name" className="mt-3 mb-1 block text-sm">
             Project name
           </label>
-          <input
+          <Input
             id="import-name"
             autoFocus
             disabled={busy}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="h-9 w-full rounded-lg border border-border bg-bg px-3 outline-none focus:border-accent"
           />
 
-          <label htmlFor="import-main" className="mt-4 mb-1.5 block text-xs text-muted">
+          <label htmlFor="import-main" className="mt-3 mb-1 block text-sm">
             Main document
           </label>
           {step.preview.texFiles.length > 0 ? (
@@ -175,7 +183,7 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
               disabled={busy}
               value={main}
               onChange={(e) => setMain(e.target.value)}
-              className="h-9 w-full rounded-lg border border-border bg-bg px-2 outline-none focus:border-accent"
+              className={inputClass}
             >
               {step.preview.texFiles.map((f) => (
                 <option key={f} value={f}>
@@ -189,29 +197,16 @@ export function ImportDialog({ file, onClose }: { file?: string | null; onClose:
 
           {busy && (
             <div className="mt-4">
-              <div
-                role="progressbar"
-                aria-label="Import progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={percent}
-                className="h-1.5 overflow-hidden rounded-full bg-surface-2"
-              >
-                <div className="h-full bg-accent transition-[width]" style={{ width: `${percent}%` }} />
-              </div>
+              <ProgressBar label="Import progress" value={percent} max={100} />
               <p className="mt-1.5 text-xs text-muted">
                 {progress ? `Extracting ${progress.done} of ${progress.total} files…` : "Checking the archive…"}
               </p>
             </div>
           )}
-          {error && (
-            <p role="alert" className="mt-4 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm">
-              {error}
-            </p>
-          )}
+          {error && <Problem text={error} />}
 
-          <p className="mt-4 text-xs text-muted">Saved in {app.settings?.projectsRoot}</p>
-          <div className="mt-5 flex justify-end gap-2">
+          <p className="mt-3 text-xs text-muted">Saved in {app.settings?.projectsRoot}</p>
+          <div className="mt-4 flex justify-end gap-2">
             <Button disabled={busy} onClick={onClose}>
               Cancel
             </Button>

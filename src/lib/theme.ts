@@ -1,14 +1,16 @@
-// The app's colour theme: follow the system, or force light or dark. The
-// choice is stored per machine and applied to the page (`data-theme` on
-// <html>), the editor, and the native window frame.
+// What Texo looks like: one of the looks in looks.ts, in light or dark (or as
+// the system says). The choice is stored per machine and applied to the page
+// (variables and `data-theme` on <html>), the editor, and the window's frame.
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { coloursOf, DEFAULT_LOOK, isLook, SHAPES, type Look, type Theme } from "./looks";
 
 export type ThemePref = "system" | "light" | "dark";
-export type Theme = "light" | "dark";
+export type { Look, Theme };
 
 const KEY = "texo.theme";
+const LOOK_KEY = "texo.look";
 const media = window.matchMedia("(prefers-color-scheme: dark)");
-const listeners = new Set<(theme: Theme) => void>();
+const listeners = new Set<(theme: Theme, look: Look) => void>();
 
 export function getThemePref(): ThemePref {
   try {
@@ -16,6 +18,15 @@ export function getThemePref(): ThemePref {
     return value === "light" || value === "dark" ? value : "system";
   } catch {
     return "system";
+  }
+}
+
+export function getLook(): Look {
+  try {
+    const value = localStorage.getItem(LOOK_KEY);
+    return isLook(value) ? value : DEFAULT_LOOK;
+  } catch {
+    return DEFAULT_LOOK;
   }
 }
 
@@ -27,9 +38,14 @@ export function resolvedTheme(pref: ThemePref = getThemePref()): Theme {
 export function applyTheme() {
   const pref = getThemePref();
   const theme = resolvedTheme(pref);
-  document.documentElement.dataset.theme = theme;
-  listeners.forEach((fn) => fn(theme));
-  // Match the title bar too; null hands it back to the system setting.
+  const look = getLook();
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.dataset.look = look;
+  root.style.colorScheme = theme;
+  for (const [name, value] of Object.entries({ ...coloursOf(look, theme), ...SHAPES[look] })) root.style.setProperty(`--${name}`, value);
+  listeners.forEach((fn) => fn(theme, look));
+  // Match the window's own frame too; null hands it back to the system setting.
   void getCurrentWindow()
     .setTheme(pref === "system" ? null : theme)
     .catch(() => {});
@@ -45,7 +61,16 @@ export function setThemePref(pref: ThemePref) {
   applyTheme();
 }
 
-export function onThemeChange(fn: (theme: Theme) => void): () => void {
+export function setLook(look: Look) {
+  try {
+    localStorage.setItem(LOOK_KEY, look);
+  } catch {
+    // Applies for this session only.
+  }
+  applyTheme();
+}
+
+export function onThemeChange(fn: (theme: Theme, look: Look) => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }

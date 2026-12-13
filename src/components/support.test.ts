@@ -9,14 +9,25 @@ import sidebar from "./Sidebar.tsx?raw";
 import appMenu from "./AppMenu.tsx?raw";
 import globalDialogs from "./GlobalDialogs.tsx?raw";
 import workspace from "../workspace/Workspace.tsx?raw";
-import leftSidebar from "../workspace/LeftSidebar.tsx?raw";
-import sidebarFooter from "../workspace/SidebarFooter.tsx?raw";
-import settings from "./SettingsDialog.tsx?raw";
+import activityBar from "../workspace/ActivityBar.tsx?raw";
+import workspaceCommands from "../workspace/commands.ts?raw";
+import settingsDialog from "./SettingsDialog.tsx?raw";
+import settingsPage from "../settings/SettingsPage.tsx?raw";
+import aboutSettings from "../settings/AboutSettings.tsx?raw";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: async () => {} }));
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => new Promise(() => {}) }));
+// Reads the window as it loads; the About page brings it in through the app menu.
+vi.mock("../lib/theme", () => ({ getThemePref: () => "dark", setThemePref: () => {}, onThemeChange: () => () => {} }));
 
-import { SupportButton, SupportFooterButton } from "./SupportDialog";
-import { SidebarFooter } from "../workspace/SidebarFooter";
+// The workspace's commands bring in Monaco and the backend; the bar needs only the names of its views.
+vi.mock("../workspace/commands", () => ({ VIEW_TITLES: {}, keysOfView: () => undefined }));
+
+import { SupportActivityButton, SupportButton } from "./SupportDialog";
+import { ActivityBar } from "../workspace/ActivityBar";
+import { DEFAULT_LAYOUT, fitColumns, STATUS_BAR_HEIGHT, TITLE_BAR_HEIGHT, type Layout } from "../workspace/layoutStore";
+import { AboutSettings } from "../settings/AboutSettings";
+import { ALL_SECTIONS } from "../settings/settingsLogic";
 import { useUi } from "../ui";
 
 const OPENS_SUPPORT = 'openDialog("support")';
@@ -117,26 +128,23 @@ function expectAlwaysShown(source: string, name: string) {
 describe("Support entry points", () => {
   it("both support buttons open the support dialog", () => {
     expect(code(functionBody(supportDialog, "SupportButton"))).toContain(OPENS_SUPPORT);
-    expect(code(functionBody(supportDialog, "SupportFooterButton"))).toContain(OPENS_SUPPORT);
+    expect(code(functionBody(supportDialog, "SupportActivityButton"))).toContain(OPENS_SUPPORT);
   });
 
   it("both support buttons render a visible button in every build", () => {
-    for (const fn of ["SupportButton", "SupportFooterButton"]) {
+    for (const fn of ["SupportButton", "SupportActivityButton"]) {
       const body = code(functionBody(supportDialog, fn));
       expect(body, `${fn} must not depend on the build`).not.toMatch(/import\.meta\.env|process\.env|return null/);
     }
     const sidebarHtml = renderToStaticMarkup(createElement(SupportButton));
     expect(sidebarHtml).toMatch(/^<button\b/);
     expect(sidebarHtml).toContain("Support us");
-    const fullHtml = renderToStaticMarkup(createElement(SupportFooterButton, { compact: false }));
-    expect(fullHtml).toMatch(/^<button\b/);
-    expect(fullHtml).toContain(">Support Texo</span>");
-    // In the folded rail it is the heart alone, inside its tooltip.
-    const railHtml = renderToStaticMarkup(createElement(SupportFooterButton, { compact: true }));
-    expect(railHtml).toMatch(/^<span[^>]*><button\b/);
-    // The button itself is on screen in every variant; only its text label goes in the rail.
-    for (const html of [sidebarHtml, fullHtml, railHtml]) {
-      if (html !== sidebarHtml) expect(html).toContain('aria-label="Support Texo"');
+    // In the activity bar it is the heart alone, named for screen readers and inside its tooltip.
+    const barHtml = renderToStaticMarkup(createElement(SupportActivityButton));
+    expect(barHtml).toMatch(/^<span[^>]*><button\b/);
+    expect(barHtml).toContain('aria-label="Support Texo"');
+    expect(barHtml).toContain("data-glyph=");
+    for (const html of [sidebarHtml, barHtml]) {
       const wrapperClass = /^<span[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
       const buttonClass = /^(?:<span[^>]*>)?<button[^>]*class="([^"]*)"/.exec(html)?.[1];
       expect(buttonClass).toBeDefined();
@@ -149,22 +157,39 @@ describe("Support entry points", () => {
     expectAlwaysShown(sidebar, "SupportButton");
   });
 
-  it("the workspace sidebar footer always shows the Support button, folded to the rail or not", () => {
-    // One button for both states: the footer passes the rail state down rather than choosing between two.
-    expectAlwaysShown(sidebarFooter, "SupportFooterButton");
-    expect(code(sidebarFooter)).toMatch(/<SupportFooterButton compact=\{compact\} \/>/);
-    // The footer sits in the sidebar unconditionally, and the sidebar in the workspace.
-    expectAlwaysShown(leftSidebar, "SidebarFooter");
-    expect(code(leftSidebar)).toMatch(/<SidebarFooter [^>]*compact=\{collapsed\}/);
-    expectAlwaysShown(workspace, "LeftSidebar");
-    for (const compact of [false, true]) {
-      const html = renderToStaticMarkup(createElement(SidebarFooter, { project: "C:/p", compact }));
-      expect(html, `compact=${compact}`).toContain('aria-label="Support Texo"');
-      expect(/^<div[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "").not.toMatch(HIDING);
+  it("the workspace's activity bar always shows the Support button, whatever else is folded or squeezed out", () => {
+    expectAlwaysShown(activityBar, "SupportActivityButton");
+    // The bar sits in the workspace unconditionally, outside everything that can hide.
+    expectAlwaysShown(workspace, "ActivityBar");
+    for (const shown of [null, "explorer", "tasks"] as const) {
+      const html = renderToStaticMarkup(createElement(ActivityBar, { shown, onView: () => {}, tasks: 3 }));
+      expect(html, `shown=${shown}`).toContain('aria-label="Support Texo"');
+      const bar = /^<nav[^>]*class="([^"]*)"/.exec(html)?.[1];
+      expect(bar).toMatch(/\bshrink-0\b/);
+      expect(bar).not.toMatch(HIDING);
+      expect(bar).not.toMatch(/overflow/);
     }
   });
 
-  it("the workspace top bar no longer carries a Support button", () => {
+  it("the activity bar, and the heart at its foot, fit the smallest window (860x540)", () => {
+    for (const layout of ["split", "code", "pdf"] as Layout[]) {
+      for (const asked of [null, "chat", "sidebar"] as const) {
+        expect(fitColumns(860, { ...DEFAULT_LAYOUT, layout, asked, chatOpen: true, sidebar: 520, chatWidth: 640 }).activity).toBe(52);
+      }
+    }
+    const html = renderToStaticMarkup(createElement(ActivityBar, { shown: null, onView: () => {}, tasks: 0 }));
+    const buttons = html.match(/<button[^>]*>/g)!;
+    for (const b of buttons) expect(b).toMatch(/\bh-11\b/);
+    // With room left for a three-line message above the columns.
+    expect(buttons.length * 44).toBeLessThanOrEqual(540 - TITLE_BAR_HEIGHT - STATUS_BAR_HEIGHT - 60);
+  });
+
+  it("the Help menu has Support Texo, and the activity bar's button is the only one in the workspace", () => {
+    const commands = code(workspaceCommands);
+    const line = commands.split("\n").find((l) => l.includes('"Support Texo"')) ?? "";
+    expect(line).toContain(OPENS_SUPPORT);
+    expect(line).not.toContain("when:");
+    expect(commands.slice(commands.indexOf('title: "Help"'))).toContain('"app.support"');
     expect(code(workspace)).not.toMatch(/<Support\w*Button\b/);
   });
 
@@ -190,9 +215,22 @@ describe("Support entry points", () => {
   });
 
   it("Settings > About has a Support Texo button", () => {
-    const about = code(functionBody(settings, "AboutSection"));
+    const about = code(functionBody(aboutSettings, "AboutSettings"));
     expect(about).toContain(OPENS_SUPPORT);
     expect(about).toContain("Support Texo");
+    // In the section itself, whatever the rest of it shows.
+    const place = placeOf(aboutSettings, "Heart");
+    expect(place).not.toBe("conditional");
+    expect((place as Ancestor[]).map((a) => a.name)).toContain("Button");
+    expectAlwaysShown(aboutSettings, "Heart");
+    const html = renderToStaticMarkup(createElement(AboutSettings));
+    expect(html).toMatch(/<button[^>]*>(?:<span[^>]*><\/span>)? ?Support Texo<\/button>/);
+  });
+
+  it("Settings lists About, in the tab and in the dialog", () => {
+    expect(ALL_SECTIONS.map(([id]) => id)).toContain("about");
+    expect(code(settingsPage)).toMatch(/\babout: AboutSettings,/);
+    expect(code(settingsDialog)).toMatch(/<SettingsPage project=\{null\} \/>/);
   });
 
   it("the support dialog is wired up and links to the support page", () => {

@@ -227,14 +227,14 @@ impl AiState {
         if p.key_required && key.is_none() {
             return Err(AiError::new(
                 Kind::NoKey,
-                format!("Add your {} API key in Settings > AI first.", p.label),
+                format!("Add your {} API key in Settings > Models and keys first.", p.label),
             ));
         }
         let base_url = if let Some(base) = &self.base_override {
             base.clone()
         } else if provider == ProviderId::Custom {
             settings.custom_base_url.clone().ok_or_else(|| {
-                AiError::invalid("Enter your server's address in Settings > AI first.")
+                AiError::invalid("Enter your server's address in Settings > Models and keys first.")
             })?
         } else {
             p.base_url.to_string()
@@ -300,7 +300,7 @@ impl AiState {
             .or_else(|| models.first())
             .map(|m| m.id.clone())
             .ok_or_else(|| {
-                AiError::new(Kind::NotFound, format!("{} lists no models Texo can use. Pick one in Settings > AI.", ep.label))
+                AiError::new(Kind::NotFound, format!("{} lists no models Texo can use. Pick one in Settings > Models and keys.", ep.label))
             })?;
         let provider = ep.provider;
         let remembered = pick.clone();
@@ -312,7 +312,7 @@ impl AiState {
 
     fn check_gate(&self, settings: &AiSettings) -> AiResult<()> {
         if !settings.enabled {
-            return Err(AiError::new(Kind::Disabled, "AI help is turned off. Turn it on in Settings > AI."));
+            return Err(AiError::new(Kind::Disabled, "AI help is turned off. Turn it on in Settings > Chat and agents."));
         }
         if !settings.notice_accepted.contains(&settings.provider) {
             return Err(AiError::new(

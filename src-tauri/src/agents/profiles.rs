@@ -189,7 +189,7 @@ fn max_parallel_default() -> u8 {
     DEFAULT_MAX_PARALLEL
 }
 
-/// Settings ▸ AI ▸ Agents defaults (kept in the global `agents.json`).
+/// Settings > Chat and agents defaults (kept in the global `agents.json`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentDefaults {
@@ -393,7 +393,7 @@ fn scope_path(scope: Scope, config_dir: &Path, project: Option<&Path>) -> AppRes
 
 // ------------------------------------------------------------- merging --
 
-/// The merged profiles and the defaults, for Settings ▸ AI ▸ Agents and the
+/// The merged profiles and the defaults, for Settings > Chat and agents and the
 /// "New task" menu.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

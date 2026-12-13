@@ -36,7 +36,7 @@ export function Highlight({ text, className = "" }: { text: string | null | unde
     { className },
     ...segments.map((s, i) =>
       s.mark
-        ? createElement("mark", { key: i, className: "rounded-[3px] bg-accent/20 px-px text-text" }, s.text)
+        ? createElement("mark", { key: i, className: "bg-warning/35 text-inherit" }, s.text)
         : createElement(Fragment, { key: i }, s.text),
     ),
   );

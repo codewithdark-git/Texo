@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectSummary } from "./api";
-import { filterProjects, formatRelative, sortProjects, uniqueName } from "./projects";
+import { filterProjects, formatRelative, lastWorkedOn, sortProjects, uniqueName } from "./projects";
 
 function project(name: string, lastEdited: string, createdAt = lastEdited): ProjectSummary {
   return {
@@ -65,5 +65,19 @@ describe("uniqueName", () => {
   it("adds the first free number", () => {
     expect(uniqueName("Example paper", ["Thesis"])).toBe("Example paper");
     expect(uniqueName("Example paper", ["example paper", "Example paper 2"])).toBe("Example paper 3");
+  });
+});
+
+describe("lastWorkedOn", () => {
+  it("is the project compiled last, also when another was edited later", () => {
+    const a = { ...project("a", "2026-12-07T10:00:00Z"), lastCompiled: "2026-12-13T20:38:00Z" };
+    const b = { ...project("b", "2026-12-12T10:00:00Z"), lastCompiled: "2026-12-12T10:01:00Z" };
+    const c = project("c", "2026-12-13T21:00:00Z");
+    expect(lastWorkedOn([b, c, a])?.name).toBe("a");
+  });
+
+  it("is the one edited last before anything has compiled", () => {
+    expect(lastWorkedOn([project("a", "2026-12-07T10:00:00Z"), project("b", "2026-12-12T10:00:00Z")])?.name).toBe("b");
+    expect(lastWorkedOn([])).toBeNull();
   });
 });

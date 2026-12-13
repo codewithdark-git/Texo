@@ -1,11 +1,11 @@
-// The AI buttons in the Issues panel: "Explain & fix" on an error, and the
+// The fixes the Problems panel offers: "Explain & fix" on an error, and the
 // "Fix issues" split button in the panel's header. The main part starts the
 // fixer agent; its menu also offers the quick "Explain & fix" over every
-// error. While a fixer run works the button becomes a progress chip. With the
-// helper turned off, both hide.
+// error. While a fixer run works the button becomes a progress chip. With
+// AI turned off in Settings, both hide.
 
 import { useEffect, useState } from "react";
-import { Bot, ChevronDown, Loader2, Sparkles } from "lucide-react";
+import { ChevronDown, ListTodo, Loader2, Wrench } from "../components/icons";
 import type { Issue } from "../lib/api";
 import { Popover } from "../components/ui/Popover";
 import { Tooltip } from "../components/ui/Tooltip";
@@ -32,10 +32,10 @@ export function ExplainIssueButton({ issue }: { issue: Issue }) {
       type="button"
       disabled={busy}
       onClick={() => explainIssue(issue)}
-      title="Ask the AI helper what this error means and how to fix it"
-      className="mt-1 inline-flex h-6 shrink-0 items-center gap-1 self-start rounded-md border border-border px-2 text-[11px] text-muted hover:border-accent/60 hover:text-text disabled:opacity-50"
+      title="Ask the model what this error means and how to fix it"
+      className="inline-flex h-7 shrink-0 items-center rounded-[2px] px-1.5 text-xs text-accent hover:underline disabled:opacity-50"
     >
-      <Sparkles size={12} className="text-accent" /> Explain &amp; fix
+      Explain &amp; fix
     </button>
   );
 }
@@ -77,15 +77,15 @@ export function FixIssuesView({ state, menuOpen, onMenuOpenChange, onAgent, onQu
   };
 
   return (
-    <div role="group" aria-label="Fix issues" className={`texo-fade-in inline-flex shrink-0 rounded-full text-xs font-medium transition-opacity duration-[var(--dur-2)] ${off ? "opacity-60" : ""}`}>
+    <div role="group" aria-label="Fix issues" className={`texo-fade-in inline-flex shrink-0 text-xs transition-opacity duration-[var(--dur-2)] ${off ? "opacity-60" : ""}`}>
       <Tooltip content={tip} side="bottom">
         <button
           type="button"
           aria-disabled={off || undefined}
           onClick={() => !off && onAgent()}
-          className={`${segment(off)} gap-1.5 rounded-l-full pr-2 pl-2.5`}
+          className={`${segment(off)} gap-1.5 rounded-l-[2px] px-2`}
         >
-          {starting ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+          {starting ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
           <span className="whitespace-nowrap">{label}</span>
         </button>
       </Tooltip>
@@ -105,7 +105,7 @@ export function FixIssuesView({ state, menuOpen, onMenuOpenChange, onAgent, onQu
             aria-expanded={menuOpen}
             aria-disabled={menuOff || undefined}
             onClick={() => !menuOff && onMenuOpenChange(!menuOpen)}
-            className={`${segment(menuOff)} rounded-r-full border-l border-accent-ink/20 pr-1.5 pl-1`}
+            className={`${segment(menuOff)} rounded-r-[2px] border-l border-accent-ink/20 pr-1.5 pl-1`}
           >
             <ChevronDown size={13} className={`transition-transform duration-[var(--dur-2)] ${menuOpen ? "rotate-180" : ""}`} />
           </button>
@@ -120,12 +120,12 @@ export function FixIssuesView({ state, menuOpen, onMenuOpenChange, onAgent, onQu
               role="menuitem"
               disabled={disabled}
               onClick={pick(item.id === "quick" ? onQuickFix : onAgent)}
-              className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm font-normal text-text enabled:hover:bg-surface-2 disabled:opacity-50"
+              className="group flex w-full items-start gap-2 rounded-sm px-2 py-1 text-left text-sm font-normal text-text enabled:hover:bg-selected enabled:hover:text-selected-ink disabled:opacity-50"
             >
-              <span className="mt-0.5 shrink-0 text-accent">{item.id === "quick" ? <Sparkles size={14} /> : <Bot size={14} />}</span>
+              <span className="mt-px shrink-0 text-muted group-enabled:group-hover:text-inherit">{item.id === "quick" ? <Wrench /> : <ListTodo />}</span>
               <span className="min-w-0">
                 <span className="block">{item.label}</span>
-                <span className="block text-xs text-muted">{item.hint}</span>
+                <span className="block text-xs text-muted group-enabled:group-hover:text-inherit">{item.hint}</span>
               </span>
             </button>
           );
@@ -135,7 +135,7 @@ export function FixIssuesView({ state, menuOpen, onMenuOpenChange, onAgent, onQu
   );
 }
 
-/** The Issues header's "Fix issues" button, wired to the stores. */
+/** The Problems panel's "Fix issues" button, wired to the stores. */
 export function FixIssuesButton({ project, counts, status }: { project: string | null; counts: IssueCounts; status: FixCompileStatus }) {
   const enabled = useAiEnabled();
   const quickBusy = useFix((s) => s.open);

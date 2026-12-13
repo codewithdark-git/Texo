@@ -247,7 +247,7 @@ pub fn map_status(
     let mut err = match code {
         401 => AiError::new(
             Kind::BadKey,
-            format!("{label} didn't accept the API key. Check it in Settings > AI, or create a new one."),
+            format!("{label} didn't accept the API key. Check it in Settings > Models and keys, or create a new one."),
         ),
         402 => AiError::new(
             Kind::Payment,
@@ -259,7 +259,7 @@ pub fn map_status(
         ),
         404 => AiError::new(
             Kind::NotFound,
-            with_detail(format!("{label} doesn't know the chosen model (or the address is wrong). Pick another model in Settings > AI.")),
+            with_detail(format!("{label} doesn't know the chosen model (or the address is wrong). Pick another model in Settings > Models and keys.")),
         ),
         408 | 504 => AiError::new(
             Kind::Timeout,

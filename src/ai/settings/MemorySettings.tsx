@@ -1,36 +1,40 @@
-// Settings > AI > Memory: the open project's notes for the agents
-// (.texo/ai/memory.md). Agents read them and add to them ("remember …").
-// View, edit, save or clear them here.
+// This project > Instructions: the project's notes for the chat and agents
+// (.texo/ai/memory.md). They are read before every run, and agents add to
+// them ("remember …"). View, edit, save or clear them here.
 
 import { useEffect, useState } from "react";
-import { Eraser, Loader2, Save } from "lucide-react";
+import { Loader2 } from "../../components/icons";
 import { Button } from "../../components/Dialog";
-import { Heading } from "../../components/settingsControls";
+import { ProgressBar } from "../../components/ui/ProgressBar";
+import { textareaClass } from "../../components/ui/Input";
 import { errorText } from "../../lib/api";
 import { memoryApi, utf8Bytes, type MemoryInfo } from "../../lib/agentsApi";
-import { toast } from "../../ui";
-import { useWorkspace } from "../../workspace/store";
+import { Setting } from "../../settings/Setting";
+import { SETTINGS } from "../../settings/settingsLogic";
+import { useKept } from "../../settings/settingsStore";
+import { toast, useUi } from "../../ui";
+import { useAiSettings } from "../aiPrefs";
 import { memorySizeText, memoryUsage } from "./agentSettingsLogic";
 import { InlineConfirm } from "./InlineConfirm";
 
-export function MemorySettings() {
-  const project = useWorkspace((s) => s.project);
-  return (
-    <>
-      <Heading>Project memory</Heading>
-      <p className="mb-2 text-xs text-muted">
-        Notes the agents read before they start and add to when you ask them to remember something, like “we use British spelling” or “never
-        change the abstract”. They are kept in the project, in <span className="font-mono">.texo/ai/memory.md</span>, and sent to the AI with
-        each agent run and chat.
-      </p>
-      {project ? <MemoryEditor key={project.path} project={project.path} name={project.name} /> : <p className="text-sm text-muted">Open a project to see its memory.</p>}
-    </>
+export function MemorySettings({ project }: { project: string }) {
+  const enabled = useAiSettings((s) => s.settings.enabled);
+  useEffect(() => void useAiSettings.getState().load(), []);
+  return enabled ? (
+    <Setting id="project.memory">
+      <MemoryEditor key={project} project={project} />
+    </Setting>
+  ) : (
+    <Setting id="project.memory" help="Chat and agents are turned off, so nothing reads them.">
+      <Button onClick={() => useUi.getState().openSettings("agents")}>Chat and agents settings</Button>
+    </Setting>
   );
 }
 
-function MemoryEditor({ project, name }: { project: string; name: string }) {
+function MemoryEditor({ project }: { project: string }) {
   const [info, setInfo] = useState<MemoryInfo | null>(null);
-  const [text, setText] = useState("");
+  // Text not saved yet, kept while another tab is in front.
+  const [edited, setEdited] = useKept<string>(`memory:${project}`);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -38,11 +42,7 @@ function MemoryEditor({ project, name }: { project: string; name: string }) {
   useEffect(() => {
     let live = true;
     memoryApi.get(project).then(
-      (m) => {
-        if (!live) return;
-        setInfo(m);
-        setText(m.text);
-      },
+      (m) => live && setInfo(m),
       (err) => live && setError(errorText(err)),
     );
     return () => {
@@ -50,40 +50,25 @@ function MemoryEditor({ project, name }: { project: string; name: string }) {
     };
   }, [project]);
 
-  if (error) return <p className="text-sm text-muted">The memory couldn't be loaded: {error}</p>;
+  if (error) return <p className="text-danger">The notes couldn't be loaded: {error}</p>;
   if (!info)
     return (
-      <p className="flex items-center gap-2 text-sm text-muted">
-        <Loader2 size={14} className="animate-spin" /> Loading…
+      <p className="flex items-center gap-2 text-muted">
+        <Loader2 size={16} className="animate-spin" /> Loading…
       </p>
     );
 
+  const text = edited ?? info.text;
   const usage = memoryUsage(utf8Bytes(text), info.maxBytes);
   const changed = text !== info.text;
 
-  const save = async () => {
-    if (usage.over || busy) return;
+  const change = async (request: () => Promise<MemoryInfo>, done: string) => {
+    if (busy) return;
     setBusy(true);
     try {
-      const m = await memoryApi.set(project, text);
-      setInfo(m);
-      setText(m.text);
-      toast("Memory saved.", "success");
-    } catch (err) {
-      toast(errorText(err), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const clear = async () => {
-    setConfirmClear(false);
-    setBusy(true);
-    try {
-      const m = await memoryApi.clear(project);
-      setInfo(m);
-      setText(m.text);
-      toast("Memory cleared.", "success");
+      setInfo(await request());
+      setEdited(null);
+      toast(done, "success");
     } catch (err) {
       toast(errorText(err), "error");
     } finally {
@@ -92,46 +77,52 @@ function MemoryEditor({ project, name }: { project: string; name: string }) {
   };
 
   return (
-    <div>
+    <>
       <textarea
-        aria-label={`Memory of ${name}`}
-        className="h-48 w-full rounded-lg border border-border bg-bg px-2.5 py-2 font-mono text-xs outline-none focus:border-accent"
+        aria-label={SETTINGS["project.memory"].title}
+        className={`${textareaClass} block h-56 font-mono text-xs`}
         spellCheck={false}
         value={text}
-        placeholder="Nothing remembered yet."
-        onChange={(e) => setText(e.target.value)}
+        placeholder="Nothing here yet."
+        disabled={busy}
+        onChange={(e) => setEdited(e.target.value === info.text ? null : e.target.value)}
       />
-      <div className="mt-1 flex items-center gap-2">
-        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-          <div className={`h-full ${usage.over ? "bg-danger" : "bg-accent"}`} style={{ width: `${usage.percent}%` }} />
-        </div>
+      <div className="mt-2 flex items-center gap-3">
+        <ProgressBar label="Space used" value={usage.bytes} max={usage.max} tone={usage.over ? "bg-danger" : "bg-accent"} className="max-w-28" />
         <span className={`text-xs ${usage.over ? "text-danger" : "text-muted"}`}>
           {memorySizeText(usage)}
           {usage.over ? ". Shorten it to save." : ""}
         </span>
-        <span className="flex-1" />
-        <Button variant="ghost" onClick={() => setConfirmClear(true)} disabled={busy || (!info.text && !text)}>
-          <Eraser size={13} /> Clear
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => void change(() => memoryApi.set(project, text), "Notes saved.")} disabled={busy || !changed || usage.over}>
+          Save
         </Button>
         {changed && (
-          <Button onClick={() => setText(info.text)} disabled={busy}>
+          <Button onClick={() => setEdited(null)} disabled={busy}>
             Undo changes
           </Button>
         )}
-        <Button variant="primary" onClick={() => void save()} disabled={busy || !changed || usage.over}>
-          <Save size={13} /> Save
+        <Button variant="ghost" onClick={() => setConfirmClear(true)} disabled={busy || (!info.text && !text)}>
+          Clear…
         </Button>
       </div>
-      <p className="mt-1 text-xs text-muted">When it gets full, the oldest notes are dropped to make room for new ones.</p>
       {confirmClear && (
         <InlineConfirm
-          message="Clear the memory? Everything the agents remembered for this project is deleted, and agents start from nothing next time."
-          confirmLabel="Clear memory"
+          message="Clear the notes? Everything written here, and everything the agents remembered for this project, is deleted."
+          confirmLabel="Clear notes"
           danger
-          onConfirm={() => void clear()}
+          onConfirm={() => {
+            setConfirmClear(false);
+            void change(() => memoryApi.clear(project), "Notes cleared.");
+          }}
           onCancel={() => setConfirmClear(false)}
         />
       )}
-    </div>
+      <p className="mt-3 text-muted">
+        Kept in the project, in <span className="font-mono text-xs">.texo/ai/memory.md</span>, and sent to your AI provider with each run and chat. When it
+        gets full, the oldest notes are dropped to make room for new ones.
+      </p>
+    </>
   );
 }

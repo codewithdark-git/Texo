@@ -1,4 +1,4 @@
-// A row of mutually exclusive choices (Code / Split / PDF) with a pill that
+// A row of mutually exclusive choices (Code / Split / PDF) where a fill
 // slides to the chosen one. It is a radio group: arrow keys, Home and End
 // move the choice, and Tab leaves the row.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
@@ -46,12 +46,12 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={`relative flex rounded-lg border border-border bg-surface-2/50 p-0.5 ${className}`}
+      className={`relative flex rounded-sm border border-border-strong ${className}`}
     >
       <span
         aria-hidden="true"
         style={indicator}
-        className="texo-indicator pointer-events-none absolute inset-y-0.5 left-0 rounded-md bg-surface shadow-sm"
+        className="texo-indicator pointer-events-none absolute inset-y-0 left-0 rounded-[1px] bg-selected"
       />
       {options.map((o, i) => {
         const checked = i === selected;
@@ -66,8 +66,8 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
             tabIndex={checked || (selected < 0 && i === 0) ? 0 : -1}
             data-selected={checked ? "" : undefined}
             onClick={() => onChange(o.value)}
-            className={`relative z-10 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors ${
-              checked ? "text-text" : "text-muted hover:text-text"
+            className={`relative z-10 flex h-6 items-center gap-1.5 rounded-[1px] px-2.5 text-sm whitespace-nowrap ${
+              checked ? "text-selected-ink" : "text-muted hover:text-text"
             }`}
           >
             {o.icon && <span className="shrink-0">{o.icon}</span>}

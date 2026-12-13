@@ -1,5 +1,5 @@
 //! Tauri commands for agent profiles, the agents' defaults and the project
-//! memory (Settings ▸ AI ▸ Agents and Memory).
+//! memory (Settings > Chat and agents, and This project > Instructions).
 //!
 //! Profiles: `agent_profiles_list`, `agent_profiles_save`,
 //! `agent_profiles_delete`, `agent_profiles_reset`, `agent_defaults_save`.

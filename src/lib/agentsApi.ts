@@ -341,7 +341,7 @@ export interface RunSummary {
   awaiting: unknown;
   /** Phases, plan, the running tool, counters. Texo 1.3 always sends it; read it with `runProgress`. */
   progress?: RunProgress;
-  /** The step limit of the run's main loop (fixer 16, reviewer 40, others 24, or the profile's). */
+  /** The step limit of the run's main loop (fixer 16, reviewer 40, custom agents 120, others 24, or the profile's). */
   maxSteps?: number;
   /** When the run's time limit ends (seconds since 1970); null while it waits for you. */
   deadlineAt?: number | null;
@@ -430,6 +430,9 @@ export function isActive(status: RunStatus): boolean {
 }
 
 /** Plain words for a run card. */
+/** "1 file to review", "2 files to review". */
+export const filesToReview = (count: number) => (count === 1 ? "1 file to review" : `${count} files to review`);
+
 export function runStatusText(run: Pick<RunSummary, "status" | "pendingFiles" | "conflictFiles">): string {
   switch (run.status) {
     case "queued":
@@ -439,8 +442,8 @@ export function runStatusText(run: Pick<RunSummary, "status" | "pendingFiles" | 
     case "awaiting_input":
       return "Waiting for you";
     case "awaiting_review":
-      if (run.conflictFiles > 0) return `${run.conflictFiles} file(s) need a manual pick`;
-      return `${run.pendingFiles} file(s) to review`;
+      if (run.conflictFiles > 0) return run.conflictFiles === 1 ? "1 file needs a manual pick" : `${run.conflictFiles} files need a manual pick`;
+      return filesToReview(run.pendingFiles);
     case "done":
       return "Done";
     case "failed":

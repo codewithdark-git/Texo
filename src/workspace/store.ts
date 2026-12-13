@@ -10,11 +10,14 @@ import {
   type ProjectSummary,
   type Symbols,
 } from "../lib/api";
+import { mayCloseTab, type Unsaved } from "../closing/closeGuard";
 import { completionSource } from "../editor/completions";
 import { languageFor, monaco } from "../editor/monaco";
 import { baseName, isWithin, joinPath, parentDir, rebase } from "./paths";
 import { toast, trashName } from "../ui";
 import { getEditorPrefs } from "../lib/editorPrefs";
+import { replaceFile } from "../lib/taskApi";
+import { applyEdits, minimalEdit, type ReplaceOutcome, type TextEdit } from "./replaceCore";
 import { setTextMacros } from "../visual/view/macroText";
 
 const AUTOSAVE_MS = 800;
@@ -67,9 +70,20 @@ interface WorkspaceStore {
   teardown: () => Promise<void>;
   refreshFiles: () => Promise<void>;
   openFile: (path: string) => Promise<void>;
+  /** Saves a file and closes its tab. What can't be saved is asked about first, so the tab may stay. */
   closeTab: (path: string) => Promise<void>;
   save: (path: string) => Promise<void>;
   saveAll: () => Promise<void>;
+  /**
+   * Saves everything before closing; resolves, within `patience` ms, with the
+   * files that still aren't saved. `everyProject`: the window closes, so text
+   * kept from projects that closed by themselves counts too.
+   */
+  saveBeforeClose: (patience?: number, everyProject?: boolean) => Promise<Unsaved[]>;
+  /** The user gave up what couldn't be saved: the project closes without it. */
+  discardUnsaved: () => void;
+  /** Changes a file if it still holds `expected`: an open one in its editor, another one on disk. */
+  replaceText: (path: string, expected: string, edits: TextEdit[]) => Promise<ReplaceOutcome>;
   resolveConflict: (path: string, keep: "mine" | "disk") => Promise<void>;
   createFile: (dir: string, name: string) => Promise<void>;
   createFolder: (dir: string, name: string) => Promise<void>;
@@ -92,6 +106,31 @@ const models = new Map<string, monaco.editor.ITextModel>();
 const savedVersion = new Map<string, number>();
 const lastWritten = new Map<string, string>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** The project whose unsaved text is given up when it closes. */
+let discarding: string | null = null;
+/** The close now under way. Whoever else wants the project closed waits for it. */
+let closingNow: Promise<void> | null = null;
+/**
+ * Goes up when a project's files are let go. An answer from the backend that
+ * was asked for before that must not be used: file names repeat across
+ * projects, so it would end up in another project's file.
+ */
+let session = 0;
+/** Says whether the files open now are still open, whenever it is asked. */
+function thisSession(): () => boolean {
+  const mine = session;
+  return () => mine === session;
+}
+/** Why a file's last save failed. */
+const saveErrors = new Map<string, string>();
+/**
+ * Text that couldn't be saved when its project closed without anyone being
+ * asked (a part of the window crashed), per project folder. It comes back when
+ * the project opens again.
+ */
+const leftover = new Map<string, Map<string, { text: string; conflict: boolean }>>();
+/** How the message about a failed save starts. */
+const notSaved = (path: string) => `${path} couldn't be saved.`;
 let unlisten: UnlistenFn | null = null;
 let symbolsTimer: ReturnType<typeof setTimeout> | undefined;
 let filesTimer: ReturnType<typeof setTimeout> | undefined;
@@ -173,22 +212,40 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
   const fail = (err: unknown) => set({ error: errorText(err) });
 
-  /** Saves and releases the open project (shared by init and teardown). */
-  async function closeProject() {
-    if (!get().project) return;
-    clearTimeout(sessionTimer);
-    // Only a fully opened project has a session worth saving.
-    if (sessionReady) saveSession();
-    sessionReady = false;
-    await get().saveAll();
+  /** Saves and releases the open project (shared by init and teardown, which can both ask at once). */
+  function closeProject(): Promise<void> {
+    closingNow ??= releaseProject().finally(() => (closingNow = null));
+    return closingNow;
+  }
+
+  async function releaseProject() {
+    const { project } = get();
+    if (project) {
+      clearTimeout(sessionTimer);
+      // Only a fully opened project has a session worth saving.
+      if (sessionReady) saveSession();
+      sessionReady = false;
+      if (discarding !== project.path) {
+        await get().saveAll();
+        const unsaved = [...models].filter(([p]) => isDirty(p));
+        if (unsaved.length) {
+          const kept = unsaved.map(([p, m]) => [p, { text: m.getValue(), conflict: !!get().status[p]?.conflict }] as const);
+          leftover.set(project.path, new Map([...(leftover.get(project.path) ?? []), ...kept]));
+        }
+      }
+    }
+    discarding = null;
+    // Let go of the files before waiting again, so nothing typed now can get lost.
+    session++;
+    for (const path of [...models.keys()]) disposeModel(path);
+    if (!project) return;
     unlisten?.();
     unlisten = null;
-    await api.unwatchProject().catch(() => {});
-    for (const path of [...models.keys()]) disposeModel(path);
     completionSource.symbols = { labels: [], citations: [], commands: [] };
     setTextMacros([]);
     completionSource.files = [];
     set({ project: null, files: [], tabs: [], active: null, views: {}, status: {}, cursor: null, modes: {} });
+    await api.unwatchProject().catch(() => {});
   }
 
   function saveSession() {
@@ -250,27 +307,30 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     models.delete(path);
     savedVersion.delete(path);
     lastWritten.delete(path);
+    saveErrors.delete(path);
     disposeListeners.forEach((fn) => fn(path));
+  }
+
+  function editModel(model: monaco.editor.ITextModel, edits: TextEdit[]) {
+    const ops = edits.map(({ start, end, text }) => {
+      const from = model.getPositionAt(start);
+      const to = model.getPositionAt(end);
+      return { range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }, text };
+    });
+    model.pushEditOperations([], ops, () => null);
+  }
+
+  /** Replaces only the part that differs, so Visual mode and decorations stay put and an unchanged file makes no edit at all. */
+  function setModelText(model: monaco.editor.ITextModel, text: string) {
+    const edit = minimalEdit(model.getValue(), text);
+    if (edit) editModel(model, [edit]);
   }
 
   /** Replaces the editor text with the disk version, keeping undo history. */
   function applyDiskVersion(path: string, text: string) {
     const model = models.get(path);
     if (!model) return;
-    // Replace only the part that differs, so Visual mode and decorations stay
-    // put and an unchanged file makes no edit at all.
-    const old = model.getValue();
-    if (old !== text) {
-      const max = Math.min(old.length, text.length);
-      let start = 0;
-      while (start < max && old.charCodeAt(start) === text.charCodeAt(start)) start++;
-      let tail = 0;
-      while (tail < max - start && old.charCodeAt(old.length - 1 - tail) === text.charCodeAt(text.length - 1 - tail)) tail++;
-      const from = model.getPositionAt(start);
-      const to = model.getPositionAt(old.length - tail);
-      const range = { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column };
-      model.pushEditOperations([], [{ range, text: text.slice(start, text.length - tail) }], () => null);
-    }
+    setModelText(model, text);
     savedVersion.set(path, model.getAlternativeVersionId());
     // The editor now shows the disk text, not our last write: a later change
     // back to that write must still reload (DS-1).
@@ -283,14 +343,62 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     symbolsTimer = setTimeout(async () => {
       const path = projectPath();
       if (!path) return;
+      const here = thisSession();
       try {
         const symbols: Symbols = await api.projectSymbols(path);
+        if (!here()) return;
         completionSource.symbols = symbols;
         setTextMacros(symbols.textMacros ?? []);
       } catch {
         // Completions just stay as they were.
       }
     }, 400);
+  }
+
+  /** Brings back text that couldn't be saved when this project last closed by itself. */
+  async function restoreLeftover(project: string) {
+    const kept = leftover.get(project);
+    if (!kept) return;
+    const here = thisSession();
+    for (const [path, { text, conflict }] of [...kept]) {
+      await get().openFile(path);
+      // Closed again already: the rest waits for the next time.
+      if (!here()) return;
+      kept.delete(path);
+      if (kept.size === 0) leftover.delete(project);
+      const model = models.get(path);
+      if (model) setModelText(model, text);
+      else {
+        // The file is gone from the disk: what was typed is all there is.
+        createModel(path, text, true);
+        set((s) => ({ views: { ...s.views, [path]: { kind: "text" } } }));
+      }
+      if (conflict && isDirty(path)) {
+        clearTimeout(saveTimers.get(path));
+        setStatus(path, { conflict: true });
+      }
+    }
+  }
+
+  /** Saves the open files `which` picks, within `patience` ms; resolves with those that still aren't saved, and why. */
+  async function saveUntil(patience = 10_000, which: (path: string) => boolean = () => true): Promise<Unsaved[]> {
+    const until = Date.now() + patience;
+    const unsaved = () => [...models.keys()].filter((p) => which(p) && isDirty(p));
+    for (const path of unsaved()) saveErrors.delete(path);
+    // Again for what was typed while the first save ran.
+    for (let round = 0; round < 3; round++) {
+      const todo = unsaved().filter((p) => !get().status[p]?.conflict && !saveErrors.has(p));
+      if (todo.length === 0) break;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<true>((r) => (timer = setTimeout(() => r(true), until - Date.now())));
+      const tooLate = await Promise.race([Promise.all(todo.map((p) => get().save(p))), late]);
+      clearTimeout(timer);
+      if (tooLate === true) break;
+    }
+    return unsaved().map((path) => ({
+      path,
+      reason: get().status[path]?.conflict ? "It changed on disk while you had unsaved edits here." : (saveErrors.get(path) ?? "Saving it takes too long."),
+    }));
   }
 
   function dropTabs(remove: (path: string) => boolean) {
@@ -321,17 +429,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     filesTimer = setTimeout(() => void get().refreshFiles().catch(fail), 150);
     if (paths.some(isSymbolSource)) scheduleSymbols();
 
+    const project = projectPath();
     for (const path of paths) {
       const model = models.get(path);
       if (!model) continue;
       let disk: string;
       try {
-        const content = await api.readFile(projectPath(), path);
+        const content = await api.readFile(project, path);
         if (content.kind !== "text") continue;
         disk = content.content;
       } catch {
         continue; // Deleted; refreshFiles closes the tab if it's clean.
       }
+      // Closed meanwhile, or another project's file has the name now.
+      if (models.get(path) !== model) continue;
       if (force) lastWritten.delete(path);
       if (disk === model.getValue() || (!force && disk === lastWritten.get(path))) continue;
       if (isDirty(path)) {
@@ -378,9 +489,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       try {
         await get().refreshFiles();
         if (stale()) return;
-        unlisten = await listen<FsChanged>(FS_CHANGED_EVENT, (e) => {
+        const off = await listen<FsChanged>(FS_CHANGED_EVENT, (e) => {
           if (e.payload.project === get().project?.path) void onDiskChange(e.payload.paths);
         });
+        if (stale()) return off();
+        unlisten = off;
         await api.watchProject(project.path);
       } catch (err) {
         fail(err);
@@ -399,6 +512,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       const active = session?.active;
       if (active && reopen.includes(active)) await get().openFile(active);
+      if (stale()) return;
+      await restoreLeftover(project.path);
       if (!stale()) sessionReady = true;
     },
 
@@ -410,7 +525,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     refreshFiles: async () => {
       const path = projectPath();
       if (!path) return;
+      const here = thisSession();
       const files = await api.listProjectFiles(path);
+      if (!here()) return;
       const present = new Set(files.map((f) => f.path));
       completionSource.files = files.filter((f) => !f.isDir).map((f) => f.path);
       set({ files });
@@ -419,6 +536,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     },
 
     openFile: async (path) => {
+      const project = projectPath();
+      if (!project) return;
       // The saved PDF opens in the preview rather than as an editor tab.
       if (path === get().project?.outputPdf) {
         window.dispatchEvent(new Event(SHOW_PDF_EVENT));
@@ -429,8 +548,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       const existing = get().views[path];
       if (existing && existing.kind !== "error") return;
       set((s) => ({ views: { ...s.views, [path]: { kind: "loading" } } }));
+      const here = thisSession();
       try {
-        const content = await api.readFile(projectPath(), path);
+        const content = await api.readFile(project, path);
+        if (!here()) return;
         if (content.kind === "text") {
           if (!models.has(path)) createModel(path, content.content);
           set((s) => ({ views: { ...s.views, [path]: { kind: "text" } } }));
@@ -438,12 +559,22 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           set((s) => ({ views: { ...s.views, [path]: content } }));
         }
       } catch (err) {
+        if (!here()) return;
         set((s) => ({ views: { ...s.views, [path]: { kind: "error", message: errorText(err) } } }));
       }
     },
 
     closeTab: async (path) => {
-      if (isDirty(path) && !get().status[path]?.conflict) await get().save(path);
+      const here = thisSession();
+      const save = (patience?: number) => saveUntil(patience, (p) => p === path);
+      if (isDirty(path)) {
+        const unsaved = await save();
+        if (!here()) return;
+        if (unsaved.length && !(await mayCloseTab(unsaved, save))) return;
+        if (!here()) return;
+        // Given up, so a message about it would only confuse.
+        if (get().error?.startsWith(notSaved(path))) set({ error: null });
+      }
       dropTabs((p) => p === path);
     },
 
@@ -457,12 +588,19 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       try {
         lastWritten.set(path, text);
         await api.writeFile(projectPath(), path, text);
+        // Its tab or project closed meanwhile: what has the name now isn't what was saved.
+        if (models.get(path) !== model) return;
         savedVersion.set(path, version);
+        // The message about it, if still up, isn't true any more.
+        if (get().error?.startsWith(notSaved(path))) set({ error: null });
+        saveErrors.delete(path);
         setStatus(path, { dirty: isDirty(path), conflict: false });
         if (isSymbolSource(path)) scheduleSymbols();
         afterChange?.(path);
       } catch (err) {
-        fail(err);
+        if (models.get(path) !== model) return;
+        saveErrors.set(path, errorText(err));
+        set({ error: `${notSaved(path)} ${errorText(err)}` });
       } finally {
         set((s) => ({ saving: s.saving - 1 }));
       }
@@ -473,52 +611,99 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       await Promise.all(dirty.map((p) => get().save(p)));
     },
 
+    saveBeforeClose: async (patience, everyProject = false) => {
+      const unsaved = await saveUntil(patience);
+      if (everyProject)
+        for (const [project, files] of leftover)
+          for (const path of files.keys()) unsaved.push({ path, reason: `Kept from “${baseName(project.replace(/\\/g, "/"))}” when it stopped working. Open that project to get it back.` });
+      return unsaved;
+    },
+
+    discardUnsaved: () => {
+      if (!get().project) return;
+      discarding = projectPath();
+      // Nothing may be written any more on the way out.
+      for (const path of models.keys()) if (isDirty(path)) clearTimeout(saveTimers.get(path));
+    },
+
+    replaceText: async (path, expected, edits) => {
+      const model = models.get(path);
+      if (model) {
+        if (get().status[path]?.conflict) return { kind: "skipped", why: "conflict" };
+        if (model.getValue() !== expected) return { kind: "skipped", why: "changed" };
+        // One step for Ctrl+Z; saving follows as for typed text.
+        model.pushStackElement();
+        editModel(model, edits);
+        model.pushStackElement();
+        return { kind: "done", after: model.getValue() };
+      }
+      const after = applyEdits(expected, edits);
+      try {
+        const done = await replaceFile(projectPath(), path, expected, after);
+        if (done !== "written") return { kind: "skipped", why: done };
+      } catch (err) {
+        return { kind: "failed", message: errorText(err) };
+      }
+      if (isSymbolSource(path)) scheduleSymbols();
+      afterChange?.(path);
+      return { kind: "done", after };
+    },
+
     resolveConflict: async (path, keep) => {
       if (keep === "mine") {
         setStatus(path, { conflict: false });
         await get().save(path);
         return;
       }
+      const model = models.get(path);
+      const here = thisSession();
       try {
         const content = await api.readFile(projectPath(), path);
-        if (content.kind === "text") applyDiskVersion(path, content.content);
+        if (content.kind === "text" && models.get(path) === model) applyDiskVersion(path, content.content);
       } catch (err) {
-        fail(err);
+        if (here()) fail(err);
       }
     },
 
     createFile: async (dir, name) => {
       const path = joinPath(dir, name);
+      const here = thisSession();
       try {
         await api.createFile(projectPath(), path);
         await get().refreshFiles();
+        if (!here()) return;
         get().expandTo(path);
         await get().openFile(path);
       } catch (err) {
-        fail(err);
+        if (here()) fail(err);
       }
     },
 
     createFolder: async (dir, name) => {
       const path = joinPath(dir, name);
+      const here = thisSession();
       try {
         await api.createFolder(projectPath(), path);
         await get().refreshFiles();
-        get().expandTo(joinPath(path, "x"));
+        if (here()) get().expandTo(joinPath(path, "x"));
       } catch (err) {
-        fail(err);
+        if (here()) fail(err);
       }
     },
 
     renamePath: async (from, to) => {
       if (from === to) return;
       const affected = [...models.keys()].filter((p) => isWithin(p, from));
+      const project = projectPath();
+      const here = thisSession();
       try {
         await Promise.all(affected.map((p) => get().save(p)));
-        await api.renamePath(projectPath(), from, to);
+        await api.renamePath(project, from, to);
+        if (!here()) return;
         // Monaco models can't change their URI, so recreate them at the new path.
         for (const old of affected) {
-          const text = models.get(old)!.getValue();
+          const text = models.get(old)?.getValue();
+          if (text === undefined) continue; // Its tab closed meanwhile.
           const dirty = isDirty(old);
           disposeModel(old);
           createModel(rebase(old, from, to), text, dirty);
@@ -536,50 +721,67 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         }));
         const main = get().project?.mainDocument;
         if (main && isWithin(main, from)) {
-          set({ project: await api.setMainDocument(projectPath(), rebase(main, from, to)) });
+          const changed = await api.setMainDocument(project, rebase(main, from, to));
+          if (!here()) return;
+          set({ project: changed });
         }
         await get().refreshFiles();
+        if (!here()) return;
         get().expandTo(to);
         afterChange?.(to);
       } catch (err) {
+        if (!here()) return;
         fail(err);
         await get().refreshFiles().catch(() => {});
       }
     },
 
     deletePath: async (path) => {
+      const inside = [...models.keys()].filter((p) => isWithin(p, path));
+      const here = thisSession();
+      // An autosave now would put the file back.
+      for (const p of inside) clearTimeout(saveTimers.get(p));
       try {
-        dropTabs((p) => isWithin(p, path));
         await api.deletePath(projectPath(), path);
-        await get().refreshFiles();
         toast(`Moved “${baseName(path)}” to the ${trashName}`);
-        afterChange?.(path);
+        if (!here()) return;
+        dropTabs((p) => isWithin(p, path));
+        await get().refreshFiles();
+        if (here()) afterChange?.(path);
       } catch (err) {
+        if (!here()) return;
         fail(err);
+        // It is still there, with what was typed in it.
+        for (const p of inside) if (isDirty(p) && !get().status[p]?.conflict) scheduleSave(p);
       }
     },
 
     setMainDocument: async (path) => {
+      const here = thisSession();
       try {
-        set({ project: await api.setMainDocument(projectPath(), path) });
+        const project = await api.setMainDocument(projectPath(), path);
+        if (!here()) return;
+        set({ project });
         toast(`“${baseName(path)}” is now the main document`);
         afterChange?.(path);
       } catch (err) {
-        fail(err);
+        if (here()) fail(err);
       }
     },
 
     importFiles: async (dest, sources) => {
       if (sources.length === 0) return;
+      const here = thisSession();
       try {
         const added = await api.importFiles(projectPath(), dest, sources);
         await get().refreshFiles();
+        if (!here()) return;
         if (dest) get().expandTo(joinPath(dest, "x"));
         if (added.some(isSymbolSource)) scheduleSymbols();
         if (added.length) toast(added.length === 1 ? `Added “${baseName(added[0])}”` : `Added ${added.length} files`);
         added.forEach((p) => afterChange?.(p));
       } catch (err) {
-        fail(err);
+        if (here()) fail(err);
       }
     },
 

@@ -1,89 +1,172 @@
 @import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/albert-sans";
+@import "@fontsource-variable/source-code-pro";
 
-/* Colour tokens. Dark is the default. theme.ts sets data-theme on <html> from
-   the user's choice (or the system); the media query covers the moment
-   before it runs. */
+/* The icon fonts (see components/icons.tsx): outlines, and the filled drawing
+   for whatever is switched on. */
+@font-face {
+  font-family: "texo-icons";
+  font-display: block;
+  src: url("../node_modules/@phosphor-icons/web/src/regular/Phosphor.woff2") format("woff2");
+}
+@font-face {
+  font-family: "texo-icons-fill";
+  font-display: block;
+  src: url("../node_modules/@phosphor-icons/web/src/fill/Phosphor-Fill.woff2") format("woff2");
+}
+/* LaTeX's own typeface, for the Texo name. */
+@font-face {
+  font-family: "texo-roman";
+  font-display: block;
+  src: url("katex/dist/fonts/KaTeX_Main-Regular.woff2") format("woff2");
+}
+
+/* These are the defaults: Blackboard in the dark, as written in lib/looks.ts
+   (styles.contrast.test.ts compares the two). theme.ts sets the same names on
+   <html> before anything is drawn, for the look and theme that are chosen.
+   --bg is the sheet you write on, --surface the desk around it, --raised what
+   floats. --accent is for fills and focus; accent text uses --link. */
 :root {
-  --bg: #121318;
-  --surface: #1a1c23;
-  --surface-2: #22252e;
-  --border: #2c303b;
-  --text: #e8e9ee;
-  --muted: #9195a3;
-  --accent: #8b98ff;
-  --accent-strong: #6f7dff;
-  --accent-ink: #0f1130;
-  --danger: #ff7b7b;
-  --success: #5fd39a;
-  --warning: #f2b84b;
-  --info: #6cb6ff;
-  --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.35);
-  --shadow-panel: -8px 0 24px rgb(0 0 0 / 0.18);
+  --bg: #192c27;
+  --surface: #12211d;
+  --raised: #223a33;
+  --surface-2: #20372f;
+  --input: #0e1b18;
+  --border: #28423a;
+  --border-strong: #3b5a50;
+  --text: #dbe5dd;
+  --strong: #f8faf2;
+  --muted: #9ab0a6;
+  --accent: #f3d06b;
+  --accent-strong: #f5d780;
+  --accent-ink: #1d2416;
+  --link: #f3d06b;
+  --selected: #2b473e;
+  --selected-ink: #f8faf2;
+  --selection: #3d6355;
+  --danger: #ff9f93;
+  --success: #8fdcab;
+  --warning: #f2ab62;
+  --file-tex: #f3d06b;
+  --file-media: #f3adc4;
+  --top: #12211d;
+  --top-ink: #dbe5dd;
+  --top-dim: #9ab0a6;
+  --top-hover: #20372f;
+  --top-field: #0e1b18;
+  --top-accent: #f3d06b;
+  --top-accent-ink: #1d2416;
+  --pdf-bg: #0e1b18;
+  --line: #20362f;
+  --code-command: #8fcdec;
+  --code-structure: #f3d06b;
+  --code-reference: #f3adc4;
+  --code-math: #a9e2ba;
+  --code-comment: #8ba297;
+  --shadow-pop: 0 16px 48px #050c0acc;
+  --shadow-sheet: inset 0 0 0 1px #28423a;
+  --scroll: #3b5a50;
+  --scroll-hover: #9ab0a6;
+  --info: var(--link);
+  --shadow-panel: none;
+  --gap: 6px;
+  --sheet-radius: 10px;
+  --control: 7px;
+  --ui-font: "Atkinson Hyperlegible Next Variable";
+  --code-font: "Atkinson Hyperlegible Mono Variable";
   /* Motion durations. Reduced motion zeroes them below, so anything timed
      with them simply snaps into place. */
   --dur-1: 100ms;
-  --dur-2: 150ms;
-  --dur-3: 200ms;
-  --dur-4: 300ms;
+  --dur-2: 160ms;
+  --dur-3: 220ms;
+  --dur-4: 280ms;
   --dur-5: 400ms;
   --dur-fade: 150ms;
   color-scheme: dark;
 }
 
-:root[data-theme="light"] {
-  --bg: #f4f5f8;
-  --surface: #ffffff;
-  --surface-2: #eef0f5;
-  --border: #dde0e8;
-  --text: #1b1d24;
-  --muted: #646a7a;
-  --accent: #4f5fe8;
-  --accent-strong: #3b4ad6;
-  --accent-ink: #ffffff;
-  --danger: #c93030;
-  --success: #16a34a;
-  --warning: #b45309;
-  --info: #2563eb;
-  --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.12);
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) {
-    --bg: #f4f5f8;
-    --surface: #ffffff;
-    --surface-2: #eef0f5;
-    --border: #dde0e8;
-    --text: #1b1d24;
-    --muted: #646a7a;
-    --accent: #4f5fe8;
-    --accent-strong: #3b4ad6;
-    --accent-ink: #ffffff;
-    --danger: #c93030;
-    --success: #16a34a;
-    --warning: #b45309;
-    --info: #2563eb;
-    --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.12);
-    color-scheme: light;
-  }
-}
-
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-surface-2: var(--surface-2);
+  --color-top: var(--top);
+  --color-top-ink: var(--top-ink);
+  --color-top-dim: var(--top-dim);
+  --color-top-hover: var(--top-hover);
+  --color-top-field: var(--top-field);
+  --color-top-accent: var(--top-accent);
+  --color-top-accent-ink: var(--top-accent-ink);
+  --color-pdf-bg: var(--pdf-bg);
+  --color-input: var(--input);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
+  --color-strong: var(--strong);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-ink: var(--accent-ink);
+  --color-link: var(--link);
+  --color-selected: var(--selected);
+  --color-selected-ink: var(--selected-ink);
+  /* text-accent is the link colour; bg-accent and border-accent stay the fill. */
+  --text-color-accent: var(--link);
+  --text-color-accent-strong: var(--link);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Code", Consolas, monospace;
+  --color-file-tex: var(--file-tex);
+  --color-file-media: var(--file-media);
+  --font-sans: var(--ui-font), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--code-font), "Cascadia Code", Consolas, monospace;
+  /* Only things that float over the page cast a shadow. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: var(--shadow-pop);
+  --shadow-xl: var(--shadow-pop);
+  --shadow-2xl: var(--shadow-pop);
+}
+
+/* Corners follow the look: --control for buttons, fields and rows, a little
+   more for menus, and the sheet's own for the big panels and dialogs. */
+@theme inline {
+  --radius: var(--control);
+  --radius-xs: 2px;
+  --radius-sm: calc(var(--control) - 2px);
+  --radius-md: var(--control);
+  --radius-lg: calc(var(--control) + 3px);
+  --radius-xl: calc(var(--control) + 5px);
+  --radius-2xl: calc(var(--control) + 7px);
+  --radius-3xl: calc(var(--control) + 7px);
+}
+
+/* 13.5 px text in the interface, 12 px in dense places. */
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13.5px;
+  --text-sm--line-height: 19px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 22px;
+  --text-xl: 18px;
+  --text-xl--line-height: 24px;
+  --text-2xl: 22px;
+  --text-2xl--line-height: 28px;
+  --text-3xl: 26px;
+  --text-3xl--line-height: 32px;
+  --tracking-wide: 0em;
+  --tracking-wider: 0em;
+  --tracking-widest: 0em;
 }
 
 /* Easings, as Tailwind ease-* utilities too. */
@@ -101,11 +184,14 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
+  accent-color: var(--accent);
   user-select: none;
 }
 
@@ -114,6 +200,97 @@ textarea {
   user-select: text;
 }
 
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+/* Slim, round scrollbars that stay out of the way. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 99px;
+  background: var(--scroll) content-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: var(--scroll-hover) content-box;
+}
+
+/* Keyboard focus: a thin line just inside the element, so a scroll area can't
+   cut it off. On a filled button, where it would vanish, it sits outside. Kept
+   out of the layers, so no outline-none utility can hide it. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.bg-accent:focus-visible,
+.bg-top-accent:focus-visible,
+.bg-danger:focus-visible {
+  outline-offset: 1px;
+}
+.bg-selected:focus-visible {
+  outline-color: var(--link);
+}
+
+/* Grey text is too faint on the selected row. */
+.bg-selected .text-muted,
+.bg-selected.text-muted {
+  color: inherit;
+}
+
+/* The Visual page is always white paper (its other colours are in visual.css). */
+.v-page {
+  --link: #3f51d9;
+  --strong: #16171b;
+  --input: #ffffff;
+  --border-strong: #b9bec9;
+  --selection: #add6ff;
+  --scroll: rgb(100 100 100 / 0.4);
+  --scroll-hover: rgb(100 100 100 / 0.7);
+}
+
+/* Icons: one glyph in a square the size of the font (components/icons.tsx). */
+@layer components {
+  .texo-icon {
+    display: block;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    font-family: "texo-icons";
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: normal;
+    text-align: center;
+    text-indent: 0;
+    text-transform: none;
+    vertical-align: middle;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+.texo-icon[data-filled] {
+  font-family: "texo-icons-fill";
+}
+.texo-icon::before {
+  content: attr(data-glyph);
+}
+/* A plain inline box has no width and can't turn. */
+.texo-icon.inline {
+  display: inline-block;
+}
 /* Motion. Every animation here uses the tokens above, and every class that
    sets `animation` is listed again in the reduced-motion rules at the end of
    this section (styles.motion.test.ts checks that). */
@@ -192,22 +369,139 @@ textarea {
   min-height: 0;
   overflow: hidden;
 }
+/* Everything you can press changes colour softly, and gives a little under the pointer. */
+button,
+a,
+[role="tab"],
+[role="treeitem"],
+input,
+select,
+textarea {
+  transition:
+    background-color var(--dur-2) var(--ease-standard),
+    border-color var(--dur-2) var(--ease-standard),
+    color var(--dur-2) var(--ease-standard);
+}
+/* A sheet on the desk: the editor, the PDF, the panel. */
+.texo-sheet {
+  border-radius: var(--sheet-radius);
+  background: var(--bg);
+  box-shadow: var(--shadow-sheet);
+}
+/* Its edge again, over what fills it. */
+.texo-sheet::after {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  border-radius: inherit;
+  box-shadow: var(--shadow-sheet);
+  content: "";
+  pointer-events: none;
+}
+/* Parts of the window that open, close and change size. While a line is being
+   dragged they follow the pointer at once. */
+.texo-part {
+  transition:
+    width var(--dur-4) var(--ease-standard),
+    height var(--dur-4) var(--ease-standard),
+    margin var(--dur-4) var(--ease-standard),
+    opacity var(--dur-3) var(--ease-standard);
+}
+.texo-fold {
+  transition-property: width, height, visibility;
+}
+.texo-fold[data-closed] {
+  visibility: hidden;
+}
+[data-resizing] .texo-part {
+  transition: none;
+}
+/* Letters set the way TeX sets its own name: the e hangs a little low. */
+.texo-wordmark {
+  font-family: "texo-roman", Georgia, serif;
+}
+.texo-wordmark i {
+  display: inline-block;
+  margin: 0 -0.11em 0 -0.15em;
+  font-style: normal;
+  transform: translateY(0.2em);
+}
+/* The editor's live notes (editor/liveLens.ts): the formula you are in, and
+   what stopped the compile, under their lines. */
+.texo-live-math,
+.texo-line-error {
+  z-index: 1;
+  animation: texo-fade var(--dur-fade) var(--ease-standard) backwards;
+}
+.texo-live-math-again {
+  animation: none;
+}
+.texo-live-math {
+  width: 100%;
+  padding: 4px 24px 4px 0;
+  pointer-events: none;
+}
+.texo-live-math > div {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 45%;
+  padding: 2px 22px;
+  overflow: hidden;
+  border-radius: var(--control);
+  background: var(--line);
+  color: var(--strong);
+  font-size: 1.02rem;
+}
+.texo-live-math .katex-display {
+  margin: 0.7em 0;
+}
+.texo-live-math-error {
+  padding-block: 6px !important;
+  color: var(--muted) !important;
+  font: 12px/18px var(--ui-font);
+}
+.texo-line-error {
+  width: 100%;
+  padding: 3px 24px 5px 0;
+}
+.texo-line-error > div {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 14px;
+  padding: 5px 6px 5px 12px;
+  border-radius: var(--control);
+  background: color-mix(in srgb, var(--danger) 14%, var(--bg));
+  color: var(--danger);
+  font: 13px/19px var(--ui-font), "Segoe UI", sans-serif;
+  white-space: normal;
+}
+.texo-line-error button {
+  flex-shrink: 0;
+  padding: 1px 10px;
+  border-radius: calc(var(--control) - 2px);
+  background: var(--danger);
+  color: var(--bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+.texo-line-error button:hover {
+  background: var(--strong);
+}
 .texo-indicator {
   transition:
     transform var(--dur-2) var(--ease-standard),
     width var(--dur-2) var(--ease-standard),
     opacity var(--dur-2) var(--ease-standard);
 }
+/* Text that says work is going on: it dims and returns. */
 .texo-shimmer {
-  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 35%, var(--text) 50%, var(--muted) 65%, var(--muted) 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: texo-shimmer 1.6s linear infinite;
+  color: var(--muted);
+  animation: texo-breathe 1.8s ease-in-out infinite;
 }
 .texo-skeleton {
-  border-radius: 4px;
+  border-radius: 2px;
   background: var(--surface-2);
   animation: texo-skeleton 1.4s ease-in-out infinite;
 }
@@ -314,14 +608,6 @@ textarea {
     transform: scale(0.97);
   }
 }
-@keyframes texo-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
 @keyframes texo-skeleton {
   50% {
     opacity: 0.55;
@@ -351,14 +637,8 @@ textarea {
   }
 }
 @keyframes texo-pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 40%, transparent);
-  }
   50% {
-    opacity: 0.6;
-    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, transparent);
+    opacity: 0.4;
   }
 }
 @keyframes texo-flash {
@@ -403,11 +683,10 @@ textarea {
   :root:not([data-motion="full"]) .texo-menu-out {
     animation: texo-fade-out var(--dur-fade) linear forwards;
   }
-  :root:not([data-motion="full"]) .texo-shimmer {
-    animation: none;
-    background: none;
-    color: var(--muted);
-  }
+  :root:not([data-motion="full"]) .texo-live-math,
+  :root:not([data-motion="full"]) .texo-line-error,
+  :root:not([data-motion="full"]) .texo-live-math-again,
+  :root:not([data-motion="full"]) .texo-shimmer,
   :root:not([data-motion="full"]) .texo-skeleton,
   :root:not([data-motion="full"]) .texo-pulse-dot,
   :root:not([data-motion="full"]) .texo-check-draw {
@@ -452,11 +731,10 @@ textarea {
 :root[data-motion="reduce"] .texo-menu-out {
   animation: texo-fade-out var(--dur-fade) linear forwards;
 }
-:root[data-motion="reduce"] .texo-shimmer {
-  animation: none;
-  background: none;
-  color: var(--muted);
-}
+:root[data-motion="reduce"] .texo-live-math,
+:root[data-motion="reduce"] .texo-line-error,
+:root[data-motion="reduce"] .texo-live-math-again,
+:root[data-motion="reduce"] .texo-shimmer,
 :root[data-motion="reduce"] .texo-skeleton,
 :root[data-motion="reduce"] .texo-pulse-dot,
 :root[data-motion="reduce"] .texo-check-draw {
@@ -478,7 +756,7 @@ textarea {
 
 /* PDF viewer (pdf.js). */
 .texo-pdf .pdfViewer .page {
-  box-shadow: 0 1px 6px rgb(0 0 0 / 0.35);
+  outline: 1px solid var(--border);
   border: none;
   margin: 12px auto;
 }
@@ -489,9 +767,8 @@ textarea {
   position: absolute;
   z-index: 10;
   pointer-events: none;
-  background: rgb(139 152 255 / 0.28);
-  outline: 2px solid rgb(139 152 255 / 0.85);
-  border-radius: 2px;
+  background: rgb(0 120 212 / 0.22);
+  outline: 1px solid rgb(0 120 212 / 0.9);
   animation: texo-sync-fade 2.2s ease-out forwards;
 }
 @keyframes texo-sync-fade {
@@ -502,9 +779,4 @@ textarea {
   100% {
     opacity: 0;
   }
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }

@@ -15,7 +15,7 @@ export interface RunNewsMemory {
 /**
  * Lines for a screen reader about one run between two updates: phases that
  * started or finished, then how the run came out ("Review paper: done. 2
- * file(s) to review.") or that it was stopped. The first update only sets
+ * files to review.") or that it was stopped. The first update only sets
  * the memory.
  */
 export function runNews(before: RunNewsMemory, run: Pick<RunSummary, "id" | "title" | "kind" | "progress" | "status" | "pendingFiles">): { lines: string[]; memory: RunNewsMemory } {

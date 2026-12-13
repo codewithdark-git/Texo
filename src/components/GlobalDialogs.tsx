@@ -1,109 +1,39 @@
-import { useEffect, useState } from "react";
-import { getVersion } from "@tauri-apps/api/app";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { ExternalLink, Heart } from "lucide-react";
-import { useApp } from "../store";
-import { trashName, useUi } from "../ui";
+import { useEffect } from "react";
+import { matchesKey } from "../commands/keys";
+import { KEYS, shortcutGroups } from "../commands/shortcuts";
+import { AboutFacts, AboutLinks } from "../settings/AboutSettings";
+import { useUi } from "../ui";
 import { WordCountDialog } from "../workspace/WordCountDialog";
 import { Button, Modal } from "./Dialog";
+import { Heart } from "./icons";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { SupportDialog } from "./SupportDialog";
-import { Logo } from "./Sidebar";
-
-const REPO = "https://github.com/codewithdark-git/Texo";
-
-const SHORTCUTS: [string, [string, string][]][] = [
-  [
-    "Project",
-    [
-      ["Ctrl+P", "Quick Open: jump to a file"],
-      ["Ctrl+S", "Save (Texo also saves automatically)"],
-      ["Ctrl+Enter", "Compile"],
-      ["Ctrl+W", "Close the current tab"],
-      ["Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab"],
-      ["Ctrl+Shift+F", "Search in project"],
-      ["Ctrl+Shift+B", "Fold or unfold the sidebar (also Ctrl+B outside the editor)"],
-      ["Ctrl+,", "Settings"],
-      ["Ctrl+N", "New project (Dashboard)"],
-      ["Ctrl+O", "Open a folder (Dashboard)"],
-      ["Ctrl+Shift+O", "Import a .zip (Dashboard)"],
-    ],
-  ],
-  [
-    "Editor",
-    [
-      ["Ctrl+B / Ctrl+I", "Bold / italic (\\emph)"],
-      ["Ctrl+/", "Comment or uncomment lines"],
-      ["Ctrl+F / Ctrl+H", "Find / replace"],
-      ["Alt+Z", "Toggle word wrap"],
-      ["Ctrl+= / Ctrl+- / Ctrl+0", "Zoom in / out / reset"],
-      ["F1", "All editor commands"],
-    ],
-  ],
-  [
-    "Visual mode",
-    [
-      ["Ctrl+Shift+E", "Switch between Code and Visual"],
-      ["Ctrl+B / Ctrl+I / Ctrl+U", "Bold / italic / underline"],
-      ["Ctrl+Shift+M", "Inline formula"],
-      ["Ctrl+K", "Link"],
-      ["Ctrl+Alt+1..4 / Ctrl+Alt+0", "Heading level / normal text"],
-      ["Tab / Shift+Tab", "Indent / outdent list item"],
-      ['"# ", "- ", "1. ", "**text**", "$x$"', "Markdown-style shortcuts"],
-      ["/", "Insert menu"],
-      ["Ctrl+F / Ctrl+H", "Find / replace"],
-    ],
-  ],
-  [
-    "AI",
-    [
-      ["Ctrl+J", "Go to the AI Chat bar under the editor"],
-      ["Ctrl+Shift+J", "Ask AI: recent chats and background tasks"],
-      ["Ctrl+Shift+A", "Open the Chat tab"],
-      ["/ (in the AI Chat bar)", "Start an agent: /fix, /review, /respond, /task"],
-    ],
-  ],
-  [
-    "PDF",
-    [
-      ["Ctrl+Alt+J", "Show the cursor's position in the PDF"],
-      ["Double-click", "Jump from the PDF to the source"],
-      ["Ctrl+F", "Find in the PDF (when it has focus)"],
-      ["Ctrl+mouse wheel", "Zoom the PDF"],
-    ],
-  ],
-  [
-    "Files",
-    [
-      ["F2", "Rename the selected file"],
-      ["Delete", `Move the selected file to the ${trashName}`],
-      ["Ctrl+Shift+/", "This list"],
-    ],
-  ],
-];
+import { Kbd } from "./ui/Kbd";
 
 function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose} wide>
-      <div className="grid max-h-[65vh] gap-5 overflow-auto pr-1 sm:grid-cols-2">
-        {SHORTCUTS.map(([group, rows]) => (
-          <section key={group}>
-            <h3 className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">{group}</h3>
-            <dl className="space-y-1.5 text-sm">
-              {rows.map(([keys, what]) => (
-                <div key={keys} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-text/90">{what}</dt>
-                  <dd className="shrink-0">
-                    <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted">
-                      {keys}
-                    </kbd>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
+      {/* Focusable, so the arrow keys scroll it. */}
+      <div tabIndex={0} role="region" aria-label="Shortcuts" className="max-h-[65vh] overflow-y-auto pr-2">
+        {/* Columns in an element without a height limit: with one, they run off to the right. */}
+        <div className="gap-8 sm:columns-2">
+          {shortcutGroups().map(({ title, rows }) => (
+            <section key={title} className="mb-5 break-inside-avoid-column">
+              <h3 className="mb-1 text-sm font-semibold text-strong">{title}</h3>
+              <dl className="text-sm">
+                {rows.map((row) => (
+                  <div key={`${row.keys} ${row.title}`} className="flex items-baseline justify-between gap-4 border-b border-border py-1 last:border-b-0">
+                    <dt>{row.title}</dt>
+                    <dd className="max-w-[55%] shrink-0 text-right">
+                      <Kbd>{row.keys}</Kbd>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
       </div>
     </Modal>
   );
@@ -111,47 +41,17 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
 
 function AboutDialog({ onClose }: { onClose: () => void }) {
   const openDialog = useUi((s) => s.openDialog);
-  const [version, setVersion] = useState("");
-  const engine = useApp((s) => s.engine);
-  useEffect(() => {
-    getVersion().then(setVersion, () => {});
-  }, []);
-  const engineName = !engine
-    ? "…"
-    : engine.bundled
-      ? "Built-in engine (Tectonic)"
-      : engine.compiler === "tectonic"
-        ? "Tectonic"
-        : engine.distribution ?? "None found";
-
   return (
     <Modal title="About Texo" onClose={onClose}>
-      <div className="flex items-center gap-3">
-        <Logo size={44} />
-        <div>
-          <div className="text-base font-semibold">Texo</div>
-          <div className="text-sm text-muted">Version {version || "…"}</div>
-        </div>
-      </div>
-      <p className="mt-4 text-sm leading-relaxed text-muted">
+      <AboutFacts />
+      <p className="mt-3 text-sm leading-[1.45] text-muted">
         A desktop LaTeX editor with a live PDF preview. Your projects stay plain folders on your disk.
       </p>
-      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-muted">LaTeX engine</dt>
-        <dd>{engineName}</dd>
-        <dt className="text-muted">License</dt>
-        <dd>MIT</dd>
-      </dl>
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Button onClick={() => void openUrl(`${REPO}/releases`)}>
-          <ExternalLink size={14} /> Releases
-        </Button>
-        <Button onClick={() => void openUrl(`${REPO}/issues`)}>
-          <ExternalLink size={14} /> Report a problem
-        </Button>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <AboutLinks />
         {/* Swaps this dialog for the support one, since only one global dialog shows at a time. */}
         <Button onClick={() => openDialog("support")}>
-          <Heart size={14} className="fill-current text-accent" /> Support Texo
+          <Heart size={14} /> Support Texo
         </Button>
         <Button variant="primary" onClick={onClose}>
           Close
@@ -161,8 +61,7 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Dialogs any screen can open, plus their global shortcuts. (Quick Open
- * belongs to the workspace and is rendered there.) */
+/** Dialogs any screen can open, plus their global shortcuts. */
 export function GlobalDialogs() {
   const dialog = useUi((s) => s.dialog);
   const openDialog = useUi((s) => s.openDialog);
@@ -171,13 +70,13 @@ export function GlobalDialogs() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && (e.key === "?" || e.code === "Slash")) {
-        e.preventDefault();
-        openDialog("shortcuts");
-      } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === ",") {
-        e.preventDefault();
-        openDialog("settings");
-      }
+      if (e.defaultPrevented) return;
+      const asked = matchesKey(e, KEYS["app.shortcuts"]) ? "shortcuts" : matchesKey(e, KEYS["app.settings"]) ? "settings" : null;
+      if (!asked) return;
+      e.preventDefault();
+      // Another part's dialog, such as a form being filled in, stays in front.
+      if (!useUi.getState().dialog && document.querySelector('[aria-modal="true"]')) return;
+      openDialog(asked);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

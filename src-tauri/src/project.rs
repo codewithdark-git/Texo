@@ -42,6 +42,9 @@ pub struct ProjectMeta {
     /// The PDF Texo saves into the project after each successful compile.
     #[serde(default)]
     pub output_pdf: Option<String>,
+    /// When the project last compiled well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_compiled: Option<DateTime<Utc>>,
 }
 
 /// What the dashboard shows for one project.
@@ -55,6 +58,8 @@ pub struct ProjectSummary {
     pub engine: Engine,
     pub created_at: DateTime<Utc>,
     pub last_edited: DateTime<Utc>,
+    /// When the project last compiled well; None when it never has.
+    pub last_compiled: Option<DateTime<Utc>>,
     pub file_count: usize,
     /// True when the folder lives outside the projects folder.
     pub external: bool,
@@ -199,6 +204,7 @@ fn new_meta(name: String, main_document: Option<String>) -> ProjectMeta {
         created_at: Utc::now(),
         format_version: FORMAT_VERSION,
         output_pdf: None,
+        last_compiled: None,
     }
 }
 
@@ -498,6 +504,11 @@ pub fn summarize(dir: &Path, external: bool) -> Option<ProjectSummary> {
         engine: meta.engine,
         created_at: meta.created_at,
         last_edited,
+        // Compiled before Texo noted the time: its first page was saved then.
+        last_compiled: meta.last_compiled.or_else(|| {
+            let saved = fs::metadata(dir.join(META_DIR).join(THUMBNAIL_FILE)).and_then(|m| m.modified()).ok()?;
+            Some(DateTime::<Utc>::from(saved))
+        }),
         file_count,
         external,
         thumbnail: read_thumbnail(dir),
@@ -521,6 +532,7 @@ fn missing_summary(dir: &Path) -> ProjectSummary {
         engine: Engine::default(),
         created_at: epoch,
         last_edited: epoch,
+        last_compiled: None,
         file_count: 0,
         external: true,
         thumbnail: None,
@@ -1009,6 +1021,14 @@ pub fn set_main_document(dir: &Path, file: &str) -> AppResult<()> {
 pub fn set_engine(dir: &Path, engine: Engine) -> AppResult<()> {
     let mut meta = ensure_meta(dir)?;
     meta.engine = engine;
+    write_meta(dir, &meta)
+}
+
+/// Notes that the project compiled well just now, for the start page: a compile
+/// without an edit changes no other file's time.
+pub fn note_compiled(dir: &Path) -> AppResult<()> {
+    let mut meta = ensure_meta(dir)?;
+    meta.last_compiled = Some(Utc::now());
     write_meta(dir, &meta)
 }
 
@@ -1565,6 +1585,19 @@ mod tests {
         assert!(!dst.join(META_DIR).join("history.json").exists());
         assert!(!dst.join(META_DIR).join("history.broken-1").exists());
         assert!(!dst.join(META_DIR).join("build").exists());
+    }
+
+    #[test]
+    fn a_compile_is_noted_even_when_no_file_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("main.tex"), "\\documentclass{article}").unwrap();
+        let meta = ensure_meta(dir.path()).unwrap();
+        assert_eq!(meta.last_compiled, None);
+        note_compiled(dir.path()).unwrap();
+        let first = read_meta(dir.path()).unwrap().last_compiled.expect("noted");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        note_compiled(dir.path()).unwrap();
+        assert!(read_meta(dir.path()).unwrap().last_compiled.unwrap() > first);
     }
 
     #[test]

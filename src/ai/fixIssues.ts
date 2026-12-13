@@ -1,4 +1,4 @@
-// What the Issues panel's "Fix issues" button shows. Pure, so the whole truth
+// What the Problems panel's "Fix issues" button shows. Pure, so the whole truth
 // table is tested: AI off hides it, a fixer run at work turns it into a
 // progress chip, a compile in progress disables it, and errors (or a compile
 // that failed without any) make it ready. Only errors count: with warnings or

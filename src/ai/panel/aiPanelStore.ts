@@ -1,14 +1,13 @@
-// What is left of the old right-hand AI panel now that Chat, Agents and runs
-// open as editor tabs (src/ai/tabs): `show("chat" | "agents")` opens that
-// tab, how much each run card shows (Summary or Detailed, remembered), and a
-// badge for background agent runs that finished while neither the Agents tab
-// nor the run's own tab was in view. The badge clears when the Agents tab
-// comes forward; a run's own tab coming forward takes that run off it.
+// What the parts that follow background tasks and the chat share:
+// `show("chat" | "agents")` opens that editor tab, how much each task shows
+// (Summary or Detailed, remembered), and which tasks finished while you could
+// see neither the task list nor the task's own tab. Seeing the list (the side
+// bar's, or the tab) clears them all; a task's own tab clears that one.
 
 import { create } from "zustand";
-import type { RunStatus, RunSummary } from "../../lib/agentsApi";
-import { useLayout } from "../../workspace/layoutStore";
-import { runIdOf, runTabId, useAiTabs, type AiTabId } from "../tabs/aiTabsStore";
+import { filesToReview, type RunStatus, type RunSummary } from "../../lib/agentsApi";
+import { partOnScreen, useLayout } from "../../workspace/layoutStore";
+import { openChatTab, runIdOf, runTabId, useAiTabs, type AiTabId } from "../tabs/aiTabsStore";
 import { useRunFocus } from "../agents/focusStore";
 
 export type AiTab = "chat" | "agents";
@@ -46,7 +45,7 @@ export function finishText(run: Pick<RunSummary, "title" | "status" | "pendingFi
   const title = run.title.trim() || "The agent";
   switch (run.status) {
     case "awaiting_review":
-      return `${title}: done. ${run.pendingFiles} file(s) to review.`;
+      return `${title}: done. ${filesToReview(run.pendingFiles)}.`;
     case "awaiting_input":
       return `${title} is waiting for you.`;
     case "failed":
@@ -62,10 +61,16 @@ export function tabInView(tab: AiTabId): boolean {
   return useAiTabs.getState().active === tab && useLayout.getState().layout !== "pdf";
 }
 
+/** True while a list of tasks is on screen: the side bar's, or the tab. */
+export function tasksInView(): boolean {
+  const layout = useLayout.getState();
+  return tabInView("agents") || (layout.view === "tasks" && partOnScreen("sidebar", layout));
+}
+
 interface AiPanelStore {
   density: Density;
   setDensity: (density: Density) => void;
-  /** Background runs that finished since the Agents tab was last in view. */
+  /** Background runs that finished since a list of tasks was last in view. */
   badge: number;
   /** The runs counted in the badge, oldest first; opening one's tab takes it off. */
   unseen: string[];
@@ -73,10 +78,9 @@ interface AiPanelStore {
   seen: Record<string, RunStatus>;
   /** Opens the Chat or Agents editor tab, or brings it forward. */
   show: (tab: AiTab) => void;
-  /** Set when something asks for the Chat tab with its list of chats open; the Chat tab opens the list and clears it. */
+  /** Set when something asks for the list of chats; the chat on screen opens it and clears this. */
   chatListWanted: boolean;
-  /** Opens the Chat tab with its list of chats open. */
-  showChatList: () => void;
+  askForChatList: () => void;
   /** Feeds a run update; returns true when it counts as a background finish (badge raised). */
   noteRun: (run: Pick<RunSummary, "id" | "status">) => boolean;
   clearBadge: () => void;
@@ -112,18 +116,15 @@ export const useAiPanel = create<AiPanelStore>((set, get) => ({
       queueMicrotask(() => {
         if (tabInView("agents") && get().badge) get().clearBadge();
       });
-    } else useAiTabs.getState().open("chat");
+    } else openChatTab();
   },
   chatListWanted: false,
-  showChatList: () => {
-    set({ chatListWanted: true });
-    useAiTabs.getState().open("chat");
-  },
+  askForChatList: () => set({ chatListWanted: true }),
   noteRun: (run) => {
     const before = get().seen[run.id];
     const finished = justFinished(before, run.status);
-    // A finish isn't news while the Agents tab or the run's own tab is in front.
-    const raise = finished && !tabInView("agents") && !tabInView(runTabId(run.id));
+    // A finish isn't news while the list or the run's own tab is on screen.
+    const raise = finished && !tasksInView() && !tabInView(runTabId(run.id));
     set((s) => {
       const seen = { ...s.seen, [run.id]: run.status };
       // Finishing again (say, after a reply) counts the run once.
@@ -137,13 +138,16 @@ export const useAiPanel = create<AiPanelStore>((set, get) => ({
 
 // Bringing the Agents tab forward counts as seeing the finishes.
 useAiTabs.subscribe((s, prev) => {
-  // A chat list asked for but not shown (the Chat tab couldn't list chats) isn't wanted later.
-  if (s.active !== "chat" && useAiPanel.getState().chatListWanted) useAiPanel.setState({ chatListWanted: false });
   if (openingAgents) return;
   if (s.active === "agents" && prev.active !== "agents" && useAiPanel.getState().badge) useAiPanel.getState().clearBadge();
   // Bringing a finished run's own tab forward counts as seeing that run.
   const runId = s.active && s.active !== prev.active ? runIdOf(s.active) : null;
   if (runId) seeRun(runId);
+});
+
+// So does opening the side bar's list.
+useLayout.subscribe((s, prev) => {
+  if ((s.view !== prev.view || s.collapsed !== prev.collapsed) && useAiPanel.getState().badge && tasksInView()) useAiPanel.getState().clearBadge();
 });
 
 /** Takes one run off the badge (its tab came forward). */
@@ -157,11 +161,4 @@ export function seeRun(runId: string) {
 export function openRunTab(runId: string) {
   useRunFocus.getState().focus(runId);
   seeRun(runId);
-}
-
-/** What the AI button opens while the badge shows: the one finished run's tab, or the Agents tab for several. */
-export function showFinished() {
-  const { unseen, badge } = useAiPanel.getState();
-  if (badge === 1 && unseen.length === 1) openRunTab(unseen[0]);
-  else useAiPanel.getState().show("agents");
 }

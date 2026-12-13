@@ -4,10 +4,12 @@
 // it, then approve to start drafting (agent_respond).
 
 import { useEffect, useState } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2, TriangleAlert } from "../../components/icons";
 import { agentsApi, approvePlan, isRebuttalPlan, type RebuttalAction, type RebuttalConcern } from "../../lib/agentsApi";
 import { Button, ConfirmDialog, Modal } from "../../components/Dialog";
+import { inputClass, textareaClass } from "../../components/ui/Input";
 import { toast } from "../../ui";
+import { IconButton } from "../../workspace/views/ViewHeader";
 import { errorText } from "./actions";
 import { useRuns } from "./runsStore";
 
@@ -65,7 +67,6 @@ export function PlanDialog({ project, runId, onClose }: { project: string; runId
     }
   };
 
-  const field = "w-full rounded-md border border-border bg-bg px-2 py-1 text-[13px] text-text outline-none focus:border-accent";
   return (
     <Modal title="Plan for your response" onClose={onClose} extraWide>
       {!concerns ? (
@@ -74,20 +75,24 @@ export function PlanDialog({ project, runId, onClose }: { project: string; runId
         </p>
       ) : (
         <div className="space-y-3">
-          {message && <p className="text-sm leading-relaxed text-text/85">{message}</p>}
-          {!stillWaiting && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">This run isn't waiting for the plan any more.</p>}
+          {message && <p className="text-sm leading-[1.45]">{message}</p>}
+          {!stillWaiting && (
+            <p className="flex items-center gap-1.5 text-sm">
+              <TriangleAlert size={14} className="text-warning" /> This run isn't waiting for the plan any more.
+            </p>
+          )}
           {concerns.length === 0 && <p className="text-sm text-muted">The agent found no reviewer concerns to plan for.</p>}
-          <ol className="space-y-2">
+          <ol>
             {concerns.map((c, i) => (
-              <li key={`${c.id}-${i}`} className="rounded-lg border border-border bg-surface-2 p-2.5">
-                <div className="mb-1.5 flex items-center gap-2 text-xs">
-                  <span className="rounded bg-bg px-1.5 py-0.5 font-mono">{c.id}</span>
+              <li key={`${c.id}-${i}`} className="border-t border-border py-3">
+                <div className="mb-1.5 flex items-center gap-2 text-sm">
+                  <span className="font-semibold text-strong">{c.id}</span>
                   {c.reviewer && <span className="text-muted">{c.reviewer}</span>}
                   <select
                     aria-label={`What to do about ${c.id}`}
                     value={c.action}
                     onChange={(e) => patch(i, { action: e.target.value as RebuttalAction })}
-                    className="ml-auto h-7 rounded-md border border-border bg-bg px-1.5 text-xs outline-none focus:border-accent"
+                    className={`${inputClass} ml-auto w-auto!`}
                   >
                     {ACTIONS.map(([v, label]) => (
                       <option key={v} value={v}>
@@ -95,29 +100,26 @@ export function PlanDialog({ project, runId, onClose }: { project: string; runId
                       </option>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    aria-label={`Leave out ${c.id}`}
+                  <IconButton
+                    label={`Leave out ${c.id}`}
                     title="Leave this concern out"
+                    icon={<Trash2 />}
                     onClick={() => setConcerns((cs) => cs && cs.filter((_, k) => k !== i))}
-                    className="rounded p-1 text-muted hover:bg-surface hover:text-text"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  />
                 </div>
-                {c.quote && <blockquote className="mb-1.5 border-l-2 border-border pl-2 text-[12px] text-muted italic">{c.quote}</blockquote>}
-                <label className="block text-[11px] text-muted">
+                {c.quote && <blockquote className="mb-1.5 border-l-2 border-border-strong pl-2 text-sm text-muted">{c.quote}</blockquote>}
+                <label className="block text-xs text-muted">
                   The concern
-                  <input className={`${field} mt-0.5`} value={c.summary} onChange={(e) => patch(i, { summary: e.target.value })} />
+                  <input className={`${inputClass} mt-0.5`} value={c.summary} onChange={(e) => patch(i, { summary: e.target.value })} />
                 </label>
-                <label className="mt-1.5 block text-[11px] text-muted">
+                <label className="mt-1.5 block text-xs text-muted">
                   Plan
-                  <textarea rows={2} className={`${field} mt-0.5 resize-y`} value={c.plan} onChange={(e) => patch(i, { plan: e.target.value })} />
+                  <textarea rows={2} className={`${textareaClass} mt-0.5 resize-y`} value={c.plan} onChange={(e) => patch(i, { plan: e.target.value })} />
                 </label>
                 {c.action === "change" && (
-                  <label className="mt-1.5 block text-[11px] text-muted">
+                  <label className="mt-1.5 block text-xs text-muted">
                     File to change (optional)
-                    <input className={`${field} mt-0.5 font-mono`} value={c.file ?? ""} onChange={(e) => patch(i, { file: e.target.value || undefined })} />
+                    <input className={`${inputClass} mt-0.5 font-mono`} value={c.file ?? ""} onChange={(e) => patch(i, { file: e.target.value || undefined })} />
                   </label>
                 )}
               </li>
@@ -125,7 +127,7 @@ export function PlanDialog({ project, runId, onClose }: { project: string; runId
           </ol>
           <label className="block text-xs text-muted">
             A note for the drafting step (optional)
-            <textarea rows={2} className={`${field} mt-1 resize-y`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Keep the tone short and polite." />
+            <textarea rows={2} className={`${textareaClass} mt-1 resize-y`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Keep the tone short and polite." />
           </label>
           <p className="text-xs text-muted">Experiments you haven't run are left as [TBD: …] in the letter; the agent never invents results.</p>
           <div className="flex justify-end gap-2">

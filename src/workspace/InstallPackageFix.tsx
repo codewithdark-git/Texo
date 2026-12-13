@@ -4,7 +4,7 @@
 // output while it runs, and compiles again when the install worked.
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { CheckCircle2, Download, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Download, Loader2, XCircle } from "../components/icons";
 import { Button, ConfirmDialog } from "../components/Dialog";
 import { installTexPackage, isValidPackageName, TEX_PACKAGE_OUTPUT_EVENT, type TexPackageOutput } from "../lib/texpkgApi";
 import { toast } from "../ui";

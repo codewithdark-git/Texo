@@ -72,7 +72,7 @@ pub fn remember(dir: &Path, note: &str) -> AppResult<String> {
     while text.len() > MAX_BYTES {
         // The oldest note, never the new one (the last line).
         let Some(i) = lines[..lines.len() - 1].iter().position(|l| is_note(l)) else {
-            return Err(AppError::msg("The project memory is full (8 KB). Remove some of it in Settings ▸ AI ▸ Memory first."));
+            return Err(AppError::msg("The project memory is full (8 KB). Remove some of it in Settings > This project > Instructions first."));
         };
         lines.remove(i);
         if !lines.iter().any(|l| l == TRIMMED.trim()) {
@@ -89,7 +89,7 @@ pub fn remember(dir: &Path, note: &str) -> AppResult<String> {
     Ok(format!("Saved to the project memory: {note}"))
 }
 
-/// Replaces the whole memory (the Settings ▸ AI ▸ Memory editor). Refused
+/// Replaces the whole memory (the Settings > This project > Instructions editor). Refused
 /// over 8 KB, so nothing the user wrote is cut silently. Blank text clears it.
 pub fn set(dir: &Path, text: &str) -> AppResult<()> {
     let text = text.replace("\r\n", "\n");

@@ -1,10 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
 import type { FileEntry } from "../lib/api";
 import type { HistoryStatus } from "../lib/historyApi";
 import type { LibraryStatus } from "../lib/libraryApi";
-import dialogSource from "./ProjectSettingsDialog.tsx?raw";
 import {
   bibNames,
   bibScanSummary,
@@ -15,11 +12,9 @@ import {
   mainDocCandidates,
   mainDocOptions,
   normalizeRel,
-  PROJECT_SECTIONS,
   sizeText,
   texFilesToScan,
 } from "./projectSettingsLogic";
-import { ProjectSettingsSection, ProjectSettingsView, type ProjectSettingsModel } from "./ProjectSettingsDialog";
 
 const file = (path: string, size = 100): FileEntry => ({ path, isDir: false, size });
 const dir = (path: string): FileEntry => ({ path, isDir: true, size: 0 });
@@ -142,115 +137,5 @@ describe("summaries", () => {
       "The paper library is unavailable: The file is locked. Your .bib files still work as usual.",
     );
     expect(libraryState("error")).toEqual({ ready: false, note: "The paper library is unavailable. Your .bib files still work as usual." });
-  });
-});
-
-describe("ProjectSettingsView markup", () => {
-  // Modal reads the focused element on its first render.
-  beforeEach(() => vi.stubGlobal("document", { activeElement: null }));
-  afterEach(() => vi.unstubAllGlobals());
-
-  const model = (patch: Partial<ProjectSettingsModel> = {}): ProjectSettingsModel => ({
-    name: "Thesis",
-    path: "C:/Projects/Thesis",
-    external: false,
-    mainDocument: "main.tex",
-    mainCandidates: ["main.tex", "draft.tex"],
-    setMainDocument: () => {},
-    engine: "xelatex",
-    setEngine: () => {},
-    history: {
-      enabled: true,
-      active: true,
-      readOnly: false,
-      error: null,
-      notice: null,
-      sizeBytes: 4096,
-      count: 3,
-      offerGitExclude: true,
-    },
-    historyError: null,
-    setHistoryEnabled: () => {},
-    keepHistoryOutOfGit: () => {},
-    bibFiles: ["refs.bib"],
-    library: { available: true, warning: null, papers: 2, saved: 1, cacheEntries: 0, cacheBytes: 0, fileBytes: 0 },
-    rescanning: false,
-    lastScan: null,
-    rescan: () => {},
-    aiEnabled: true,
-    memorySize: "1 KB of 8 KB",
-    projectProfiles: 2,
-    openSettings: () => {},
-    ...patch,
-  });
-
-  const section = (s: (typeof PROJECT_SECTIONS)[number][0], m = model()) =>
-    renderToStaticMarkup(createElement(ProjectSettingsSection, { section: s, model: m }));
-
-  it("renders a modal dialog with a nav listing all five sections", () => {
-    const html = renderToStaticMarkup(createElement(ProjectSettingsView, { model: model(), onClose: () => {} }));
-    expect(html).toContain('role="dialog"');
-    expect(html).toContain('aria-modal="true"');
-    expect(html).toContain('aria-label="Project settings"');
-    for (const [, label] of PROJECT_SECTIONS) expect(html).toContain(`> ${label}</button>`);
-    expect(PROJECT_SECTIONS.map(([id]) => id)).toEqual(["general", "compile", "history", "references", "ai"]);
-    expect(html.split('aria-current="page"').length - 1).toBe(1);
-    // The dialog is the shared Modal, which traps Tab and closes on Escape.
-    expect(dialogSource).toMatch(/<Modal title="Project settings"/);
-  });
-
-  it("renders every section", () => {
-    const general = section("general");
-    expect(general).toContain("Main document");
-    expect(general).toContain('<option value="draft.tex">draft.tex</option>');
-    expect(general).toContain("C:/Projects/Thesis");
-
-    const compile = section("compile");
-    expect(compile).toContain('aria-label="Engine"');
-    expect(compile).toMatch(/aria-checked="true"[^>]*>XeLaTeX/);
-    expect(compile).toContain("Compile settings");
-
-    const history = section("history");
-    expect(history).toContain('role="switch"');
-    expect(history).toContain('aria-checked="true"');
-    expect(history).toContain("3 versions saved");
-    expect(history).toContain("Keep history out of git");
-
-    const refs = section("references");
-    expect(refs).toContain("refs.bib");
-    expect(refs).toMatch(/<button[^>]*>.*Re-scan<\/button>/);
-    expect(refs).not.toMatch(/<button[^>]*disabled=""[^>]*>.*Re-scan/);
-
-    const ai = section("ai");
-    expect(ai).toContain("Project memory");
-    expect(ai).toContain("1 KB of 8 KB used.");
-    expect(ai).toContain("2 profiles just for this project.");
-  });
-
-  it("degrades gracefully when the library is unavailable", () => {
-    const html = section("references", model({ library: { available: false, warning: "Couldn't open library.db.", papers: 0, saved: 0, cacheEntries: 0, cacheBytes: 0, fileBytes: 0 } }));
-    expect(html).toContain("refs.bib");
-    expect(html).toContain("The paper library is unavailable: Couldn&#x27;t open library.db. Your .bib files still work as usual.");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Re-scan/);
-  });
-
-  it("shows loading and empty states, hides the git offer when not offered, and points to Settings when AI is off", () => {
-    expect(section("general", model({ mainCandidates: null }))).toContain("Looking…");
-    expect(section("general", model({ mainCandidates: [], mainDocument: null }))).toContain("None found");
-    expect(section("references", model({ bibFiles: [] }))).toContain("No .bib files in this project yet.");
-    expect(section("history", model({ history: null }))).toContain("Checking history…");
-    const failed = section("history", model({ history: null, historyError: "History is locked by another program." }));
-    expect(failed).toContain("History is locked by another program.");
-    expect(failed).not.toContain("Checking history…");
-    expect(section("history", model({ history: { ...model().history!, offerGitExclude: false } }))).not.toContain("Keep history out of git");
-    const ai = section("ai", model({ aiEnabled: false }));
-    expect(ai).toContain("The AI helper is off.");
-    expect(ai).not.toContain("Project memory");
-  });
-
-  it("loads the store-backed part only when opened", () => {
-    expect(dialogSource).toMatch(/lazy\(\(\) => import\("\.\/ProjectSettingsConnected"\)\)/);
-    expect(dialogSource).not.toMatch(/from "\.\.\/workspace\//);
-    expect(dialogSource).not.toMatch(/from "\.\.\/history\/historyStore"/);
   });
 });

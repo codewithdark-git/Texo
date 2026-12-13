@@ -1,7 +1,7 @@
 // The head of the "In this project" scope: how the project's .bib entries
 // stand against the published records, "Check all citations" (with a k of n
 // bar, the key being checked, and Cancel), and a re-scan of the .bib files.
-import { RefreshCw, ShieldCheck, X } from "lucide-react";
+import { RefreshCw, X } from "../components/icons";
 import { ProgressBar } from "../components/ui/ProgressBar";
 import { StatusDot, type StatusTone } from "../components/ui/StatusDot";
 import type { LibraryPaper, VerifyReport, VerifyStatus } from "../lib/libraryApi";
@@ -55,9 +55,9 @@ export function ProjectRefs({ papers }: { papers: LibraryPaper[] }) {
   const running = !!verify;
 
   return (
-    <div className="border-b border-border px-3 py-2.5">
+    <div className="border-b border-border px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p className="text-[12px] text-text">
+        <p>
           {counts.cited ? `${counts.cited} cited ${counts.cited === 1 ? "paper" : "papers"} found in your library` : "No cited papers linked yet"}
         </p>
         <span className="flex-1" />
@@ -66,23 +66,23 @@ export function ProjectRefs({ papers }: { papers: LibraryPaper[] }) {
           disabled={running || !!unavailable}
           onClick={() => void lib().rescanBib()}
           title="Read the project's .bib files again"
-          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
+          className="inline-flex h-[30px] items-center gap-1 rounded-sm px-2 text-sm text-muted enabled:hover:bg-surface-2 enabled:hover:text-text disabled:opacity-50"
         >
-          <RefreshCw size={13} /> Re-scan
+          <RefreshCw size={14} /> Re-scan
         </button>
         {!running && (
           <button
             type="button"
             onClick={() => void lib().verifyAll()}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface-2/60 px-2.5 text-[12px] text-text hover:bg-surface-2"
+            className="inline-flex h-[30px] items-center gap-1.5 rounded-sm border border-border-strong px-3 text-sm hover:bg-surface-2"
           >
-            <ShieldCheck size={13} className="text-accent" /> Check all citations
+            Check all citations
           </button>
         )}
       </div>
 
       {counts.cited > 0 && !running && (
-        <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted" aria-label="Citation checks">
+        <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-label="Citation checks">
           {LEGEND.filter((l) => counts[l.status] > 0).map((l) => (
             <li key={l.status} className="inline-flex items-center gap-1.5">
               <StatusDot tone={l.tone} /> {counts[l.status]} {l.label}
@@ -92,10 +92,10 @@ export function ProjectRefs({ papers }: { papers: LibraryPaper[] }) {
       )}
 
       {running && (
-        <div className="texo-fade-in mt-2 flex items-center gap-2">
+        <div className="mt-2 flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <ProgressBar value={verify.total ? verify.done : undefined} max={verify.total || 1} label="Checking citations" />
-            <p className="mt-1 truncate text-[11.5px] text-muted">
+            <p className="mt-1 truncate text-xs text-muted">
               {verify.total ? `${verify.done} of ${verify.total}` : "Starting…"}
               {verify.current && <span className="font-mono"> · {verify.current}</span>}
             </p>
@@ -103,15 +103,15 @@ export function ProjectRefs({ papers }: { papers: LibraryPaper[] }) {
           <button
             type="button"
             onClick={() => lib().cancelVerify()}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] text-muted hover:bg-surface-2 hover:text-text"
+            className="inline-flex h-[30px] shrink-0 items-center gap-1 rounded-sm px-2 text-sm text-muted hover:bg-surface-2 hover:text-text"
           >
-            <X size={13} /> Cancel
+            <X size={14} /> Cancel
           </button>
         </div>
       )}
 
       {/* Phase changes only: started and finished, never each key. */}
-      <p aria-live="polite" className="mt-1 text-[11.5px] text-muted empty:hidden">
+      <p aria-live="polite" className="mt-1 text-xs text-muted empty:hidden">
         {running ? <span className="sr-only">Checking citations.</span> : last ? reportSummary(last) : null}
         {!running && last && last.missing.length > 0 && ` Not in any .bib file: ${last.missing.join(", ")}.`}
       </p>

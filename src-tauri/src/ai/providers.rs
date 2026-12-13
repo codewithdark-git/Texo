@@ -87,7 +87,7 @@ pub struct Provider {
     pub preferred_models: &'static [&'static str],
     /// Used without a model list (Claude's current default model).
     pub default_model: Option<&'static str>,
-    /// One or two plain sentences shown in Settings > AI.
+    /// One or two plain sentences shown in Settings > Models and keys.
     pub how_to: &'static str,
 }
 

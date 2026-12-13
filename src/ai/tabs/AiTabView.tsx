@@ -1,15 +1,16 @@
-// The AI tabs' parts for the editor (Chat, Agents, Papers, the run tabs): what each tab shows in the tab strip
-// (icon, name, badge), the content that takes the editor area while an AI
-// tab is in front, and the hook that keeps the tabs in step with the project
+// The parts of the tabs that aren't files (Chat, Agents, Papers, Settings, the
+// run tabs): what each shows in the tab strip (icon, name, badge), the content
+// that takes the editor area while one is in front, and the hook that keeps the tabs in step with the project
 // (restore on open, a file shown puts the file in front, a deleted run's tab
 // closes).
 
 import { useEffect } from "react";
-import { BookOpen, Bot, MessagesSquare } from "lucide-react";
+import { BookOpen, ListTodo, MessagesSquare, Settings } from "../../components/icons";
 import { isActive, type RunSummary } from "../../lib/agentsApi";
 import { ProgressRing } from "../../components/ui/ProgressRing";
 import { StatusDot } from "../../components/ui/StatusDot";
 import { LibraryPanel } from "../../library/LibraryPanel";
+import { SettingsPage } from "../../settings/SettingsPage";
 import { onOpenFile, useWorkspace } from "../../workspace/store";
 import { AgentsTab } from "../agents/AgentsTab";
 import { health, runFraction } from "../agents/progress/progressModel";
@@ -24,30 +25,31 @@ import { runIdOf, runsListed, runTabKeeper, showFileInFront, useAiTabs, type AiT
 export const aiTabDomId = (id: AiTabId) => `editor-tab-ai-${id.replace(/[^\w-]/g, "_")}`;
 export const AI_TAB_PANEL_ID = "editor-ai-panel";
 
-/** A tab's name: Chat, Agents, Papers, or the run's title. */
+/** A tab's name, or the run's title. */
 export function aiTabLabel(id: AiTabId, run?: Pick<RunSummary, "title" | "kind">): string {
   if (id === "chat") return "Chat";
-  if (id === "agents") return "Agents";
+  if (id === "agents") return "Background tasks";
   if (id === "papers") return "Papers";
+  if (id === "settings") return "Settings";
   return run ? run.title.trim() || kindLabel(run.kind) : "Task";
 }
 
 /** A run tab's icon: a ring while it works, else a dot for how it stands. */
 function RunTabIcon({ run }: { run: RunSummary | undefined }) {
-  if (!run) return <Bot size={13} className="shrink-0 text-muted" aria-hidden="true" />;
+  if (!run) return <ListTodo size={16} className="shrink-0 text-muted" />;
   if (isActive(run.status) && run.status !== "awaiting_input") {
     const f = runFraction(run);
-    return <ProgressRing size={13} stroke={2} value={f ?? undefined} tone={run.status === "queued" ? "text-muted" : "text-accent"} className="shrink-0" />;
+    return <ProgressRing size={14} stroke={2} value={f ?? undefined} tone={run.status === "queued" ? "text-muted" : "text-accent"} className="shrink-0" />;
   }
   const h = health(run);
   return (
-    <span className="grid size-[13px] shrink-0 place-items-center" aria-hidden="true">
+    <span className="grid size-4 shrink-0 place-items-center" aria-hidden="true">
       <StatusDot tone={h.tone} />
     </span>
   );
 }
 
-/** The icon, name and badge of an AI tab in the strip. */
+/** The icon, name and badge of such a tab in the strip. */
 export function AiTabLabel({ id }: { id: AiTabId }) {
   const runId = runIdOf(id);
   const run = useRuns((s) => (runId ? s.runs[runId] : undefined));
@@ -57,18 +59,20 @@ export function AiTabLabel({ id }: { id: AiTabId }) {
   return (
     <>
       {id === "chat" ? (
-        <MessagesSquare size={13} className="shrink-0 text-accent" aria-hidden="true" />
+        <MessagesSquare size={16} className="shrink-0 text-muted" />
       ) : id === "agents" ? (
-        <Bot size={13} className="shrink-0 text-accent" aria-hidden="true" />
+        <ListTodo size={16} className="shrink-0 text-muted" />
       ) : id === "papers" ? (
-        <BookOpen size={13} className="shrink-0 text-accent" aria-hidden="true" />
+        <BookOpen size={16} className="shrink-0 text-muted" />
+      ) : id === "settings" ? (
+        <Settings size={16} className="shrink-0 text-muted" />
       ) : (
         <RunTabIcon run={run} />
       )}
       <span className="truncate">{label}</span>
       {answering && <StatusDot tone="accent" pulse label="Answering" />}
       {badge > 0 && (
-        <span className="texo-pop rounded-full bg-accent px-1.5 text-[10px] leading-4 font-semibold text-accent-ink" aria-label={`${badge} finished`}>
+        <span className="rounded-full bg-accent px-1.5 text-[10px] leading-4 font-semibold text-accent-ink" aria-label={`${badge} finished`}>
           {badge > 9 ? "9+" : badge}
         </span>
       )}
@@ -76,7 +80,7 @@ export function AiTabLabel({ id }: { id: AiTabId }) {
   );
 }
 
-/** The editor area while an AI tab is in front. */
+/** The editor area while one of these tabs is in front. */
 export function AiTabView({ project, tab }: { project: string; tab: AiTabId }) {
   const runId = runIdOf(tab);
   return (
@@ -93,6 +97,8 @@ export function AiTabView({ project, tab }: { project: string; tab: AiTabId }) {
         <AgentsTab project={project} />
       ) : tab === "papers" ? (
         <PapersTab project={project} />
+      ) : tab === "settings" ? (
+        <SettingsPage project={project} />
       ) : (
         runId && <RunView project={project} runId={runId} />
       )}

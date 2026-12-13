@@ -1,7 +1,7 @@
-// The "Use BibTeX backend" fix offered in the Issues panel: biblatex uses
+// The "Use BibTeX backend" fix offered in the Problems panel: biblatex uses
 // Biber by default, and when Biber isn't available the bibliography never
 // gets built, so every \cite comes out undefined. BibTeX ships with every TeX
-// install. Pure text helpers; CompilePanel applies the edit to the model.
+// install. Pure text helpers; compileNotices.tsx applies the edit to the model.
 
 /**
  * A compile hint split into an optional fix id (`[fix:id] ...`), the fix's

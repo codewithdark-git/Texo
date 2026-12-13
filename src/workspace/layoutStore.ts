@@ -1,189 +1,350 @@
-// The editor window's layout: which panes show (code / split / pdf), the left
-// sidebar's width and whether it is folded to an icon rail, its tab (Files,
-// Outline or Search), the right panel's tab (PDF, Issues, Log or
-// History), and the editor/preview split. Remembered across sessions in
-// localStorage under the same key 1.2 used, so old saved layouts carry over.
+// The workspace's layout: which view the side bar shows and how wide it is,
+// the editor/PDF split, the bottom panel, and the chat side bar. Remembered
+// across sessions under `texo.layout.v2`; a layout saved by 1.2 or 1.3 under
+// the old key is read once as the starting point and never written.
 
 import { create } from "zustand";
 
 export type Layout = "split" | "code" | "pdf";
 
-export const SIDEBAR_TABS = ["files", "outline", "search"] as const;
-export type SidebarTab = (typeof SIDEBAR_TABS)[number];
+/** The activity bar's views, in order. */
+export const VIEWS = ["explorer", "search", "history", "papers", "tasks", "extensions"] as const;
+export type View = (typeof VIEWS)[number];
 
-export const RIGHT_TABS = ["pdf", "issues", "log", "history"] as const;
-export type RightTab = (typeof RIGHT_TABS)[number];
+/** The views on offer; Extensions arrives with stage 4. */
+export const VISIBLE_VIEWS: readonly View[] = VIEWS.filter((v) => v !== "extensions");
 
-/** Tabs that show compile output; the compile may switch between these on its own. */
-export const COMPILE_TABS: readonly RightTab[] = ["pdf", "issues", "log"];
+export const PANEL_TABS = ["problems", "output"] as const;
+export type PanelTab = (typeof PANEL_TABS)[number];
 
+export const LAYOUT_V2_KEY = "texo.layout.v2";
+/** Where 1.2 and 1.3 kept the layout. Read only. */
 export const LAYOUT_KEY = "texo.layout";
-export const SIDEBAR_MIN = 180;
-export const SIDEBAR_MAX = 480;
-export const SIDEBAR_DEFAULT = 240;
-/** The folded sidebar: tab icons at the top, footer icons at the bottom. */
-export const RAIL_WIDTH = 44;
-/** Below this width the sidebar tabs show icons only, with the label in a tooltip. */
-export const SIDEBAR_LABELS_MIN = 230;
-/** From this width the sidebar tabs show their icons next to the labels. */
-export const SIDEBAR_ICON_LABELS_MIN = 330;
+
+export const ACTIVITY_BAR_WIDTH = 52;
+export const TITLE_BAR_HEIGHT = 46;
+export const STATUS_BAR_HEIGHT = 28;
+
+export const SIDEBAR_MIN = 200;
+export const SIDEBAR_MAX = 520;
+export const SIDEBAR_DEFAULT = 272;
+export const CHAT_MIN = 260;
+export const CHAT_MAX = 640;
+export const CHAT_DEFAULT = 320;
+export const PANEL_MIN = 100;
+export const PANEL_MAX = 600;
+export const PANEL_DEFAULT = 172;
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.8;
+export const SPLIT_DEFAULT = 0.55;
+
+/** The narrowest the editor and the PDF get before something else gives way. */
+export const EDITOR_MIN = 320;
+export const PDF_MIN = 280;
+/** The editor rows that stay visible above the bottom panel. */
+export const EDITOR_MIN_HEIGHT = 120;
 
 export interface LayoutPrefs {
   layout: Layout;
+  view: View;
   sidebar: number;
+  /** The side bar is hidden; the activity bar always shows. */
   collapsed: boolean;
-  sidebarTab: SidebarTab;
-  rightTab: RightTab;
   split: number;
+  panelOpen: boolean;
+  panelHeight: number;
+  panelTab: PanelTab;
+  /** The chat is beside the editor instead of in its tab. */
+  chatOpen: boolean;
+  chatWidth: number;
 }
 
 export const DEFAULT_LAYOUT: LayoutPrefs = {
   layout: "split",
+  view: "explorer",
   sidebar: SIDEBAR_DEFAULT,
   collapsed: false,
-  sidebarTab: "files",
-  rightTab: "pdf",
-  split: 0.55,
+  split: SPLIT_DEFAULT,
+  panelOpen: false,
+  panelHeight: PANEL_DEFAULT,
+  panelTab: "problems",
+  chatOpen: false,
+  chatWidth: CHAT_DEFAULT,
 };
 
-export function clampSidebar(width: number): number {
-  if (!Number.isFinite(width)) return SIDEBAR_DEFAULT;
-  return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width)));
+function clampPx(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.round(Math.min(max, Math.max(min, value)));
 }
 
+export const clampSidebar = (width: number) => clampPx(width, SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_DEFAULT);
+export const clampChat = (width: number) => clampPx(width, CHAT_MIN, CHAT_MAX, CHAT_DEFAULT);
+export const clampPanel = (height: number) => clampPx(height, PANEL_MIN, PANEL_MAX, PANEL_DEFAULT);
+
 export function clampSplit(ratio: number): number {
-  if (!Number.isFinite(ratio)) return DEFAULT_LAYOUT.split;
+  if (!Number.isFinite(ratio)) return SPLIT_DEFAULT;
   return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, ratio));
 }
 
-/** The width the sidebar takes on screen: the rail when folded, otherwise its width. */
-export function sidebarColumn(p: Pick<LayoutPrefs, "sidebar" | "collapsed">): number {
-  return p.collapsed ? RAIL_WIDTH : clampSidebar(p.sidebar);
+// ---- What fits --------------------------------------------------------------
+
+/** A part that can be open in the prefs and still not fit on screen. */
+export type SidePart = "sidebar" | "chat";
+
+/** Each column's width in pixels; 0 means it isn't shown. They add up to the window. */
+export interface Columns {
+  activity: number;
+  sidebar: number;
+  editor: number;
+  pdf: number;
+  chat: number;
 }
 
-/**
- * How the sidebar's four tabs fit at `width`: icon and label when there is
- * room, the label alone in the middle, and only the icon (label in a tooltip)
- * when narrow.
- */
-export function sidebarTabStyle(width: number): "full" | "labels" | "icons" {
-  if (width >= SIDEBAR_ICON_LABELS_MIN) return "full";
-  return width >= SIDEBAR_LABELS_MIN ? "labels" : "icons";
-}
-
-const isLayout = (v: unknown): v is Layout => v === "split" || v === "code" || v === "pdf";
-const isSidebarTab = (v: unknown): v is SidebarTab => (SIDEBAR_TABS as readonly unknown[]).includes(v);
-const isRightTab = (v: unknown): v is RightTab => (RIGHT_TABS as readonly unknown[]).includes(v);
+export type FitState = Pick<LayoutPrefs, "layout" | "sidebar" | "collapsed" | "split" | "chatOpen" | "chatWidth"> & {
+  /** The part the user opened when there was no room for it: it gives way last. */
+  asked?: SidePart | null;
+};
 
 /**
- * Saved prefs, with anything unexpected replaced by defaults. Reads both the
- * 1.2 shape (`{layout, sidebar, split}`) and the current one. Papers used to
- * be a right-panel tab (1.2), then a sidebar tab; it is now an editor tab, so
- * a saved Papers tab falls back to the PDF on the right and Files in the
- * sidebar.
+ * What fits in a window this wide. Too narrow for everything: the chat and then
+ * the side bar shrink to their smallest, and after that parts go, the chat
+ * first, then the side bar, then the PDF. The activity bar and the document
+ * (the editor, or the PDF when only it shows) always stay. Splitters are drawn
+ * over the column edges, so they take no width here.
  */
-export function parseLayout(raw: string | null): LayoutPrefs {
-  let o: Record<string, unknown>;
-  try {
-    const parsed: unknown = JSON.parse(raw ?? "{}");
-    o = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    o = {};
+export function fitColumns(windowWidth: number, state: FitState): Columns {
+  const room = Math.max(0, windowWidth - ACTIVITY_BAR_WIDTH);
+  const main = state.layout === "pdf" ? "pdf" : "editor";
+  const min = { editor: EDITOR_MIN, pdf: PDF_MIN, sidebar: SIDEBAR_MIN, chat: CHAT_MIN };
+  const show = {
+    editor: state.layout !== "pdf",
+    pdf: state.layout !== "code",
+    sidebar: !state.collapsed,
+    chat: state.chatOpen,
+  };
+  const needed = () => (Object.keys(min) as (keyof typeof min)[]).reduce((sum, k) => sum + (show[k] ? min[k] : 0), 0);
+
+  const givesWay: ("chat" | "sidebar" | "pdf")[] = ["chat", "sidebar", "pdf"];
+  if (state.asked) givesWay.push(...givesWay.splice(givesWay.indexOf(state.asked), 1));
+  for (const part of givesWay) {
+    if (needed() <= room) break;
+    if (part !== main) show[part] = false;
   }
+
+  let sidebar = show.sidebar ? clampSidebar(state.sidebar) : 0;
+  let chat = show.chat ? clampChat(state.chatWidth) : 0;
+  const mainMin = (show.editor ? EDITOR_MIN : 0) + (show.pdf ? PDF_MIN : 0);
+  let over = sidebar + chat + mainMin - room;
+  if (over > 0 && show.chat) {
+    const cut = Math.min(over, chat - CHAT_MIN);
+    chat -= cut;
+    over -= cut;
+  }
+  if (over > 0 && show.sidebar) sidebar -= Math.min(over, sidebar - SIDEBAR_MIN);
+
+  const rest = room - sidebar - chat;
+  let editor = show.editor ? rest : 0;
+  if (show.editor && show.pdf) {
+    editor = Math.min(rest - PDF_MIN, Math.max(EDITOR_MIN, Math.round(rest * clampSplit(state.split))));
+  }
+  return { activity: ACTIVITY_BAR_WIDTH, sidebar, editor, pdf: show.pdf ? rest - editor : 0, chat };
+}
+
+/** The bottom panel's height in a window this tall, with some of the editor left above it. */
+export function fitPanel(windowHeight: number, panelHeight: number): number {
+  const room = windowHeight - TITLE_BAR_HEIGHT - STATUS_BAR_HEIGHT - EDITOR_MIN_HEIGHT;
+  return Math.max(PANEL_MIN, Math.min(clampPanel(panelHeight), room));
+}
+
+// ---- Saved layouts ----------------------------------------------------------
+
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
+const isLayout = (v: unknown): v is Layout => oneOf(["split", "code", "pdf"], v);
+
+/** The saved JSON's object, or null when there is none or it can't be read. */
+function readObject(raw: string | null): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(raw ?? "null");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The fields every version has saved, with anything unexpected replaced by defaults. */
+function readShared(o: Record<string, unknown>) {
   return {
     layout: isLayout(o.layout) ? o.layout : DEFAULT_LAYOUT.layout,
     sidebar: typeof o.sidebar === "number" ? clampSidebar(o.sidebar) : DEFAULT_LAYOUT.sidebar,
     collapsed: typeof o.collapsed === "boolean" ? o.collapsed : DEFAULT_LAYOUT.collapsed,
-    sidebarTab: isSidebarTab(o.sidebarTab) ? o.sidebarTab : DEFAULT_LAYOUT.sidebarTab,
-    // History used to be a sidebar tab; it now lives in the right panel.
-    rightTab: isRightTab(o.rightTab) ? o.rightTab : o.sidebarTab === "history" ? "history" : DEFAULT_LAYOUT.rightTab,
     split: typeof o.split === "number" ? clampSplit(o.split) : DEFAULT_LAYOUT.split,
   };
 }
 
-/** What a finished compile asks the right panel to show. */
-export type CompileOutcome = "failed" | "success" | "other";
+/** Where a tab of the 1.3 right panel lives now. The PDF is always in its own group. */
+function fromRightTab(tab: unknown): Partial<Pick<LayoutPrefs, "view" | "panelOpen" | "panelTab">> {
+  if (tab === "history") return { view: "history" };
+  if (tab === "issues") return { panelOpen: true, panelTab: "problems" };
+  if (tab === "log") return { panelOpen: true, panelTab: "output" };
+  return {};
+}
 
 /**
- * The right panel's tab after a compile: a failed one shows the issues and a
- * successful one brings the PDF back from the issues. Only the compile tabs
- * change; someone reading History is never pulled away, and a
- * success leaves the Log alone so saving (which auto-compiles) doesn't keep
- * yanking it away.
+ * A layout saved by 1.2 (`{layout, sidebar, split}`) or 1.3 (with `collapsed`,
+ * `sidebarTab` and `rightTab`), as today's. A tab that became an editor tab
+ * (Papers) falls back to the Explorer and the PDF.
  */
-export function autoTabAfterCompile(current: RightTab, outcome: CompileOutcome): RightTab {
-  if (!COMPILE_TABS.includes(current)) return current;
-  if (outcome === "failed") return "issues";
-  if (outcome === "success" && current === "issues") return "pdf";
-  return current;
+export function migrateLayout(raw: string | null): LayoutPrefs {
+  const o = readObject(raw) ?? {};
+  // History was a sidebar tab before it moved to the right panel.
+  const wasHistory = o.sidebarTab === "history" && !["pdf", "issues", "log"].includes(o.rightTab as string);
+  return {
+    ...DEFAULT_LAYOUT,
+    ...readShared(o),
+    view: o.sidebarTab === "search" ? "search" : "explorer",
+    ...fromRightTab(wasHistory ? "history" : o.rightTab),
+  };
 }
 
-/** The prefs after `openRightTab(tab)`: that tab, with the right panel shown. */
-export function withRightTab(p: LayoutPrefs, tab: RightTab): LayoutPrefs {
-  return { ...p, rightTab: tab, layout: p.layout === "code" ? "split" : p.layout };
-}
-
-interface LayoutStore extends LayoutPrefs {
-  setLayout: (layout: Layout) => void;
-  /** Live while dragging (`persist` false), then saved on release. */
-  setSidebarWidth: (width: number, persist?: boolean) => void;
-  setCollapsed: (collapsed: boolean) => void;
-  toggleSidebar: () => void;
-  setSidebarTab: (tab: SidebarTab) => void;
-  /** Shows a sidebar tab, unfolding the rail if needed. */
-  showSidebarTab: (tab: SidebarTab) => void;
-  setRightTab: (tab: RightTab) => void;
-  /** Shows a right-panel tab, switching the code-only layout to split so it is visible. */
-  openRightTab: (tab: RightTab) => void;
-  setSplit: (ratio: number, persist?: boolean) => void;
-  /** Applies the compile's tab rule (see `autoTabAfterCompile`). */
-  afterCompile: (outcome: CompileOutcome) => void;
+/** The layout to start with: the one saved under the new key, else the old one carried over. */
+export function parseLayout(raw: string | null, oldRaw: string | null = null): LayoutPrefs {
+  const o = readObject(raw);
+  if (!o) return migrateLayout(oldRaw);
+  return {
+    ...readShared(o),
+    view: oneOf(VISIBLE_VIEWS, o.view) ? o.view : DEFAULT_LAYOUT.view,
+    panelOpen: typeof o.panelOpen === "boolean" ? o.panelOpen : DEFAULT_LAYOUT.panelOpen,
+    panelTab: oneOf(PANEL_TABS, o.panelTab) ? o.panelTab : DEFAULT_LAYOUT.panelTab,
+    panelHeight: typeof o.panelHeight === "number" ? clampPanel(o.panelHeight) : DEFAULT_LAYOUT.panelHeight,
+    // Saved as `chatSide`: the chat opens in a tab now, so the column `chatOpen` left open is let go.
+    chatOpen: typeof o.chatSide === "boolean" ? o.chatSide : DEFAULT_LAYOUT.chatOpen,
+    chatWidth: typeof o.chatWidth === "number" ? clampChat(o.chatWidth) : DEFAULT_LAYOUT.chatWidth,
+  };
 }
 
 function load(): LayoutPrefs {
   try {
-    return parseLayout(localStorage.getItem(LAYOUT_KEY));
+    return parseLayout(localStorage.getItem(LAYOUT_V2_KEY), localStorage.getItem(LAYOUT_KEY));
   } catch {
     return { ...DEFAULT_LAYOUT };
   }
 }
 
-function save(p: LayoutPrefs) {
+function save(s: LayoutState) {
+  const { layout, view, sidebar, collapsed, split, panelOpen, panelHeight, panelTab, chatOpen, chatWidth } = s;
+  // A panel that only a failed compile opened isn't the user's choice, so it isn't remembered.
+  const prefs = { layout, view, sidebar, collapsed, split, panelOpen: panelOpen && !s.openedByFailure, panelHeight, panelTab, chatSide: chatOpen, chatWidth };
   try {
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(p));
+    localStorage.setItem(LAYOUT_V2_KEY, JSON.stringify(prefs));
   } catch {
     // Remembered for this session only.
   }
 }
 
+// ---- Compile ----------------------------------------------------------------
+
+/** What a finished compile asks the layout to show. */
+export type CompileOutcome = "failed" | "success" | "other";
+
+type PanelState = Pick<LayoutState, "panelOpen" | "panelTab" | "failing" | "openedByFailure">;
+
+/**
+ * The panel after a compile. The first failure in a row shows Problems; later
+ * ones leave the panel as the user put it, since saving compiles again and
+ * again. A success closes the panel only if a failure opened it.
+ */
+export function panelAfterCompile(p: PanelState, outcome: CompileOutcome): PanelState {
+  if (outcome === "failed" && !p.failing) {
+    return { panelOpen: true, panelTab: "problems", failing: true, openedByFailure: !p.panelOpen };
+  }
+  if (outcome === "success") {
+    return { panelOpen: p.panelOpen && !p.openedByFailure, panelTab: p.panelTab, failing: false, openedByFailure: false };
+  }
+  return { panelOpen: p.panelOpen, panelTab: p.panelTab, failing: p.failing, openedByFailure: p.openedByFailure };
+}
+
+/** The prefs plus what only matters while the app runs. */
+export interface LayoutState extends LayoutPrefs {
+  /** See `FitState.asked`. */
+  asked: SidePart | null;
+  /** The last compile failed. */
+  failing: boolean;
+  /** The panel is open only because a compile failed. */
+  openedByFailure: boolean;
+}
+
+interface LayoutStore extends LayoutState {
+  setLayout: (layout: Layout) => void;
+  /** Live while dragging (`persist` false), then saved on release. */
+  setSidebarWidth: (width: number, persist?: boolean) => void;
+  toggleSidebar: () => void;
+  /** Shows a view, opening the side bar if needed. */
+  showView: (view: View) => void;
+  /** An activity bar click: the view already on screen hides the side bar, as in VS Code. */
+  clickView: (view: View) => void;
+  setSplit: (ratio: number, persist?: boolean) => void;
+  togglePanel: () => void;
+  openPanel: (tab: PanelTab) => void;
+  setPanelHeight: (height: number, persist?: boolean) => void;
+  toggleChat: () => void;
+  setChatOpen: (open: boolean) => void;
+  setChatWidth: (width: number, persist?: boolean) => void;
+  /** Applies the compile's panel rule (see `panelAfterCompile`). Never moves focus. */
+  afterCompile: (outcome: CompileOutcome) => void;
+  /** Another project opened: its first failure counts as the first again. */
+  resetCompileStreak: () => void;
+}
+
+const windowWidth = () => (typeof window === "undefined" ? Infinity : window.innerWidth || Infinity);
+
+/** Whether a part is really on screen: open in the prefs, and the window has room for it. */
+export function partOnScreen(part: SidePart, state: FitState, width = windowWidth()): boolean {
+  return fitColumns(width, state)[part] > 0;
+}
+
 export const useLayout = create<LayoutStore>((set, get) => {
-  const prefs = (): LayoutPrefs => {
-    const { layout, sidebar, collapsed, sidebarTab, rightTab, split } = get();
-    return { layout, sidebar, collapsed, sidebarTab, rightTab, split };
-  };
-  const update = (patch: Partial<LayoutPrefs>, persist = true) => {
+  const update = (patch: Partial<LayoutState>, persist = true) => {
     set(patch);
-    if (persist) save(prefs());
+    if (persist) save(get());
   };
+  /** Opens a part, and makes room for it if the window is too narrow for it as well. */
+  const open = (part: SidePart, patch: Partial<LayoutState>) => {
+    const fits = partOnScreen(part, { ...get(), ...patch, asked: null });
+    update({ ...patch, asked: fits ? null : part });
+  };
+  const close = (part: SidePart, patch: Partial<LayoutState>) =>
+    update({ ...patch, asked: get().asked === part ? null : get().asked });
+
   return {
     ...load(),
-    setLayout: (layout) => update({ layout }),
+    asked: null,
+    failing: false,
+    openedByFailure: false,
+
+    setLayout: (layout) => update({ layout, asked: null }),
     setSidebarWidth: (width, persist = true) => update({ sidebar: clampSidebar(width), collapsed: false }, persist),
-    setCollapsed: (collapsed) => update({ collapsed }),
-    toggleSidebar: () => update({ collapsed: !get().collapsed }),
-    setSidebarTab: (sidebarTab) => update({ sidebarTab }),
-    showSidebarTab: (sidebarTab) => update({ sidebarTab, collapsed: false }),
-    setRightTab: (rightTab) => update({ rightTab }),
-    openRightTab: (tab) => {
-      const next = withRightTab(prefs(), tab);
-      update({ rightTab: next.rightTab, layout: next.layout });
+    toggleSidebar: () => {
+      if (partOnScreen("sidebar", get())) close("sidebar", { collapsed: true });
+      else open("sidebar", { collapsed: false });
+    },
+    showView: (view) => {
+      if (VISIBLE_VIEWS.includes(view)) open("sidebar", { view, collapsed: false });
+    },
+    clickView: (view) => {
+      if (get().view === view && partOnScreen("sidebar", get())) close("sidebar", { collapsed: true });
+      else get().showView(view);
     },
     setSplit: (ratio, persist = true) => update({ split: clampSplit(ratio) }, persist),
-    afterCompile: (outcome) => {
-      const next = autoTabAfterCompile(get().rightTab, outcome);
-      if (next !== get().rightTab) update({ rightTab: next });
+    togglePanel: () => update({ panelOpen: !get().panelOpen, openedByFailure: false }),
+    openPanel: (panelTab) => update({ panelOpen: true, panelTab, openedByFailure: false }),
+    setPanelHeight: (height, persist = true) => update({ panelHeight: clampPanel(height) }, persist),
+    toggleChat: () => get().setChatOpen(!partOnScreen("chat", get())),
+    setChatOpen: (chatOpen) => (chatOpen ? open("chat", { chatOpen }) : close("chat", { chatOpen })),
+    setChatWidth: (width, persist = true) => update({ chatWidth: clampChat(width) }, persist),
+    afterCompile: (outcome) => update(panelAfterCompile(get(), outcome), false),
+    resetCompileStreak: () => {
+      const { panelOpen, openedByFailure } = get();
+      update({ failing: false, openedByFailure: false, panelOpen: panelOpen && !openedByFailure }, false);
     },
   };
 });

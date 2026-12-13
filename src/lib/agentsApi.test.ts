@@ -23,8 +23,10 @@ describe("agentsApi helpers", () => {
   });
 
   it("describes run states in plain words", () => {
-    expect(runStatusText({ status: "awaiting_review", pendingFiles: 2, conflictFiles: 0 })).toBe("2 file(s) to review");
-    expect(runStatusText({ status: "awaiting_review", pendingFiles: 0, conflictFiles: 1 })).toContain("manual pick");
+    expect(runStatusText({ status: "awaiting_review", pendingFiles: 2, conflictFiles: 0 })).toBe("2 files to review");
+    expect(runStatusText({ status: "awaiting_review", pendingFiles: 1, conflictFiles: 0 })).toBe("1 file to review");
+    expect(runStatusText({ status: "awaiting_review", pendingFiles: 0, conflictFiles: 1 })).toBe("1 file needs a manual pick");
+    expect(runStatusText({ status: "awaiting_review", pendingFiles: 0, conflictFiles: 3 })).toBe("3 files need a manual pick");
     expect(runStatusText({ status: "interrupted", pendingFiles: 0, conflictFiles: 0 })).toContain("Texo closed");
   });
 

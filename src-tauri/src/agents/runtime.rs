@@ -52,7 +52,7 @@ pub trait EnvSource: Send + Sync {
 struct Inner {
     live: Mutex<HashMap<String, Arc<RunShared>>>,
     sem: Arc<Semaphore>,
-    /// The current number of slots (Settings > AI > Agents, 1-5).
+    /// The current number of slots (Settings > Chat and agents, 1-5).
     limit: Mutex<usize>,
     events: Arc<dyn Events>,
     env: Arc<dyn EnvSource>,
@@ -213,6 +213,34 @@ impl AgentRuntime {
                 true
             }
             None => false,
+        }
+    }
+
+    /// The runs that are queued, working or waiting for the user now, in
+    /// every project, oldest first.
+    pub fn active(&self) -> Vec<RunSummary> {
+        let live: Vec<_> = lock(&self.inner.live).values().cloned().collect();
+        let mut runs: Vec<_> = live.iter().map(|sh| sh.snapshot().summary()).filter(|r| r.status.is_active()).collect();
+        runs.sort_by(|a, b| a.started_at.cmp(&b.started_at).then_with(|| a.id.cmp(&b.id)));
+        runs
+    }
+
+    /// Stops every run (of one project, or all) and waits until each has
+    /// written down how it ended, at most `patience`. Returns how many
+    /// hadn't by then; those show as interrupted the next time they are listed.
+    pub async fn stop_all(&self, root: Option<&Path>, patience: Duration) -> usize {
+        let ours = |sh: &RunShared| root.is_none_or(|r| project::same_path(r, &sh.root));
+        let live: Vec<_> = lock(&self.inner.live).values().filter(|sh| ours(sh)).cloned().collect();
+        for sh in &live {
+            sh.cancel.cancel();
+        }
+        let until = std::time::Instant::now() + patience;
+        loop {
+            let left = live.iter().filter(|sh| self.live(&sh.id).is_some()).count();
+            if left == 0 || std::time::Instant::now() >= until {
+                return left;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
         }
     }
 
@@ -391,7 +419,7 @@ fn system_extra(root: &Path, req: &StartRequest) -> String {
         s.push_str(" Your file changes are shown to the user for review before anything is saved.");
     }
     if let Some(i) = req.options.instructions.as_deref().map(str::trim).filter(|i| !i.is_empty()) {
-        s.push_str(&format!("\n\nInstructions from the user's profile:\n{}", super::types::cap(i, 4000)));
+        s.push_str(&format!("\n\nInstructions from the user's profile:\n{}", super::types::cap(i, super::profiles::MAX_INSTRUCTIONS_CHARS)));
     }
     let mem = memory::read(root);
     if !mem.trim().is_empty() {
@@ -443,6 +471,8 @@ async fn finish(sh: &Arc<RunShared>, kind: &dyn AgentKind, result: AiResult<Outc
     let run = sh.snapshot();
     let auto = run.options.auto_apply
         && run.status == RunStatus::AwaitingReview
+        // Half a job is never saved without the user seeing it.
+        && run.error.is_none()
         && run.changeset.iter().all(|c| c.attention.is_empty() && c.state == FileState::Pending)
         && !sh.deleted.load(Ordering::SeqCst);
     if !auto {

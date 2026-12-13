@@ -5,15 +5,15 @@
    around the page (toolbar, popovers) keeps the app's theme. */
 
 .visual-pane {
-  --v-chip-bg: color-mix(in srgb, var(--accent) 14%, transparent);
-  --v-chip-border: color-mix(in srgb, var(--accent) 35%, transparent);
+  --v-chip-bg: var(--surface-2);
+  --v-chip-border: var(--border-strong);
   --v-warn: #d99a1e;
   --v-code-bg: var(--surface-2);
   background: var(--bg);
 }
 
 .visual-pane .v-canvas {
-  background: color-mix(in srgb, var(--surface-2) 72%, #7f7f86);
+  background: var(--pdf-bg);
   padding: 24px 0 96px;
 }
 
@@ -25,11 +25,12 @@
   --border: #d6d9e0;
   --text: #16171b;
   --muted: #6a6f7c;
-  --accent: #3f51d9;
-  --accent-strong: #2f3fc4;
+  --accent: #005fb8;
+  --accent-strong: #0258a8;
+  --link: #005fb8;
   --danger: #c93030;
-  --v-chip-bg: color-mix(in srgb, #3f51d9 10%, transparent);
-  --v-chip-border: color-mix(in srgb, #3f51d9 30%, transparent);
+  --v-chip-bg: #f3f3f3;
+  --v-chip-border: #d0d0d0;
   --v-code-bg: #f1f2f5;
   color-scheme: light;
   position: relative;
@@ -132,8 +133,6 @@
   font-family: system-ui, sans-serif;
   font-size: 0.72em;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
   color: var(--muted);
   margin-bottom: 0.3em;
   user-select: none;
@@ -270,7 +269,6 @@
   padding: 1.1em 1em;
   border: 1px dashed var(--border);
   border-radius: 4px;
-  background: repeating-linear-gradient(135deg, transparent 0 8px, rgb(0 0 0 / 0.025) 8px 16px);
   user-select: none;
 }
 .visual-doc .v-snapshot-slot { text-align: center; }

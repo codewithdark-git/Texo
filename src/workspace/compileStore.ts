@@ -44,10 +44,13 @@ interface CompileStore {
   compiler: Compiler;
   auto: boolean;
   error: string | null;
+  /** Someone asked for the current or last compile; it didn't just follow a save. */
+  asked: boolean;
 
   init: () => Promise<void>;
   reset: () => void;
-  compile: () => Promise<void>;
+  /** `byItself`: nobody asked for it (after a save, on opening). */
+  compile: (byItself?: boolean) => Promise<void>;
   abort: () => Promise<void>;
   setAuto: (auto: boolean) => void;
   setCompiler: (compiler: Compiler) => Promise<void>;
@@ -72,7 +75,7 @@ function markersFor(issues: Issue[], path: string, model: monaco.editor.ITextMod
     if (i.file !== path || !i.line) continue;
     const line = Math.min(i.line, model.getLineCount());
     // A short span on the line (the cite key, the bad command), never the
-    // whole wrapped paragraph; layout boxes get none and stay in the Issues panel.
+    // whole wrapped paragraph; layout boxes get none and stay in the Problems panel.
     const span = markerSpan(i, model.getLineContent(line));
     if (!span) continue;
     markers.push({
@@ -114,6 +117,7 @@ export const useCompile = create<CompileStore>((set, get) => {
     compiler: "auto",
     auto: loadAuto(),
     error: null,
+    asked: false,
 
     init: async () => {
       get().reset();
@@ -133,7 +137,7 @@ export const useCompile = create<CompileStore>((set, get) => {
       onProjectChanged((path) => {
         if (!get().auto || (path && !COMPILE_INPUT.test(path))) return;
         clearTimeout(autoTimer);
-        autoTimer = setTimeout(() => void get().compile(), AUTO_DELAY_MS);
+        autoTimer = setTimeout(() => void get().compile(true), AUTO_DELAY_MS);
       });
       try {
         const settings = await api.getSettings();
@@ -142,7 +146,7 @@ export const useCompile = create<CompileStore>((set, get) => {
         // Keep the default.
       }
       await get().refreshToolchains();
-      if (get().auto) void get().compile();
+      if (get().auto) void get().compile(true);
     },
 
     reset: () => {
@@ -154,20 +158,20 @@ export const useCompile = create<CompileStore>((set, get) => {
       modelListener = null;
       onProjectChanged(null);
       applyMarkers([]);
-      set({ compiling: false, queued: false, result: null, finishedAt: null, output: [], error: null });
+      set({ compiling: false, queued: false, result: null, finishedAt: null, output: [], error: null, asked: false });
     },
 
-    compile: async () => {
+    compile: async (byItself = false) => {
       const path = projectPath();
       if (!path) return;
       if (get().compiling) {
         // Compile again once the current run ends, with the newest files.
-        set({ queued: true });
+        set({ queued: true, asked: get().asked || !byItself });
         return;
       }
       clearTimeout(autoTimer);
       const run = ++currentRun;
-      set({ compiling: true, queued: false, output: [], error: null });
+      set({ compiling: true, queued: false, output: [], error: null, asked: !byItself });
       await useWorkspace.getState().saveAll();
       // Saving just now reported each file as changed, which armed the
       // auto-compile timer; this run already has those edits, so drop it
@@ -190,7 +194,7 @@ export const useCompile = create<CompileStore>((set, get) => {
         toast(`PDF saved in your project as “${result.savedPdf}”. It updates after each successful compile.`, "info");
       }
       if (result) applyMarkers(result.issues);
-      if (get().queued) void get().compile();
+      if (get().queued) void get().compile(!get().asked);
     },
 
     abort: async () => {
@@ -223,6 +227,7 @@ export const useCompile = create<CompileStore>((set, get) => {
       if (!path) return;
       try {
         const project = await api.setEngine(path, engine);
+        if (projectPath() !== path) return;
         useWorkspace.setState({ project });
         void get().compile();
       } catch (err) {

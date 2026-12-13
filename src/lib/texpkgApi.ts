@@ -1,5 +1,5 @@
 // Bindings for installing a missing TeX package or font (src-tauri/src/texpkg.rs).
-// The Issues panel offers this from a `[fix:install-package:<name>]` hint and
+// The Problems panel offers this from a `[fix:install-package:<name>]` hint and
 // asks the user to confirm before calling it.
 import { invoke } from "@tauri-apps/api/core";
 

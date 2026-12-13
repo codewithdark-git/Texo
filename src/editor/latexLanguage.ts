@@ -62,7 +62,7 @@ export const latexTokens: languages.IMonarchLanguage = {
       [/\\\[/, { token: "delimiter.math", next: "@displayMathBracket" }],
       [/\\\(/, { token: "delimiter.math", next: "@inlineMathParen" }],
       [/\$/, { token: "delimiter.math", next: "@inlineMath" }],
-      [/(\\(?:label|ref|eqref|pageref|autoref|cref|Cref|cite[a-zA-Z]*))(\s*)(\{)([^}]*)(\})/, ["keyword", "", "delimiter.curly", "string.reference", "delimiter.curly"]],
+      [/(\\(?:label|ref|eqref|pageref|autoref|cref|Cref|cite[a-zA-Z]*))(\s*)(\{)([^}]*)(\})/, ["keyword.reference", "", "delimiter.curly", "string.reference", "delimiter.curly"]],
       [
         /\\([a-zA-Z@]+)(\*?)/,
         {

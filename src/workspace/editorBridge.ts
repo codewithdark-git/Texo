@@ -8,7 +8,8 @@ import { toast } from "../ui";
 import { getModel, modeFor, useWorkspace, visualSupported, type EditorMode } from "./store";
 
 export interface ActiveEditor {
-  revealLine(line: number): void;
+  /** Visual mode goes to the line and leaves the column be. */
+  revealLine(line: number, column?: number): void;
   getLine(): number | null;
   focus(): void;
   zoom(step: 1 | -1 | 0): void;
@@ -16,7 +17,11 @@ export interface ActiveEditor {
   readonly path?: string | null;
   /** The cursor as an offset in the file's text (Visual mode reports it on switching back). */
   sourceOffset?(): number | null;
+  /** The Edit menu's actions, done the way this editor's own keys do them. */
+  edit?(action: EditAction): void;
 }
+
+export type EditAction = "undo" | "redo" | "find" | "replace";
 
 /** Visual mode handles files up to this size. */
 export const VISUAL_MAX_BYTES = 2 * 1024 * 1024;

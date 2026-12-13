@@ -579,7 +579,7 @@ pub async fn web_search(ctx: &NetCtx, query: &str, limit: usize) -> AiResult<Web
     let Some(backend) = &ctx.search else {
         return Err(AiError::new(
             Kind::NoKey,
-            "Web search isn't set up. Add a Tavily or Brave key, or a SearXNG address, in Settings > AI > Web.",
+            "Web search isn't set up. Add a Tavily or Brave key, or a SearXNG address, in Settings > Papers and web.",
         ));
     };
     let limit = limit.clamp(1, 10);

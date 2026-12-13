@@ -4,7 +4,6 @@ import { newProfile, type AgentDefaults, type AgentProfile } from "../../lib/age
 import {
   addFallback,
   checkedTools,
-  defaultScope,
   defaultSteps,
   kindLabel,
   memorySizeText,
@@ -13,6 +12,7 @@ import {
   moveUp,
   profileChanged,
   profileProblems,
+  removalOf,
   removeAt,
   roleOf,
   searxngProblem,
@@ -43,7 +43,7 @@ describe("tools", () => {
     expect(kindLabel("mine")).toBe("mine");
     expect(defaultSteps("reviewer")).toBe(40);
     expect(defaultSteps("fixer")).toBe(16);
-    expect(defaultSteps("task")).toBe(24);
+    expect(defaultSteps("task")).toBe(120);
   });
 });
 
@@ -94,10 +94,19 @@ describe("profiles", () => {
     expect(profileChanged(p, { ...p, autoApply: true })).toBe(true);
     expect(profileChanged(p, { ...p, tools: ["read_file"] })).toBe(true);
   });
-  it("picks the save scope and the badge", () => {
-    expect(defaultScope({ ...p, source: "project" }, true)).toBe("project");
-    expect(defaultScope({ ...p, source: "project" }, false)).toBe("global");
-    expect(defaultScope({ ...p, source: "builtin" }, true)).toBe("global");
+  it("says how a profile can be taken back on each page", () => {
+    // Settings for all projects: the user's own are deleted, a changed built-in is reset.
+    expect(removalOf({ ...p, source: "global" }, false)).toBe("delete");
+    expect(removalOf({ ...p, source: "global", overridesBuiltin: true }, false)).toBe("reset");
+    expect(removalOf({ ...p, source: "builtin" }, false)).toBeNull();
+    // A project's page only touches the project's own.
+    expect(removalOf({ ...p, source: "project" }, true)).toBe("delete");
+    expect(removalOf({ ...p, source: "project", overridesBuiltin: true }, true)).toBe("restore");
+    expect(removalOf({ ...p, source: "global" }, true)).toBeNull();
+    expect(removalOf({ ...p, source: "global", overridesBuiltin: true }, true)).toBeNull();
+    expect(removalOf({ ...p, source: "builtin" }, true)).toBeNull();
+  });
+  it("names where a profile comes from", () => {
     expect(sourceLabel({ ...p, source: "builtin" })).toBe("Built-in");
     expect(sourceLabel({ ...p, source: "global", overridesBuiltin: true })).toBe("Built-in, changed");
     expect(sourceLabel({ ...p, source: "project" })).toBe("This project");

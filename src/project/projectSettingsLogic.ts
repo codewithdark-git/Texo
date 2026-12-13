@@ -1,20 +1,10 @@
-// The pure parts of the Project settings dialog: its sections, which files
-// can be the main document, which .bib files the project uses, and the short
-// summaries the sections show. No stores and no Tauri calls, so it runs in tests.
+// The pure parts of a project's settings (src/settings/ProjectSections.tsx):
+// which files can be the main document, which .bib files the project uses, and
+// the short summaries shown. No stores and no Tauri calls, so it runs in tests.
 import type { Engine, FileEntry } from "../lib/api";
 import type { HistoryStatus } from "../lib/historyApi";
 import type { BibSyncReport, LibraryStatus } from "../lib/libraryApi";
 import { blankComments } from "../lib/texScan";
-
-export type ProjectSection = "general" | "compile" | "history" | "references" | "ai";
-
-export const PROJECT_SECTIONS: [ProjectSection, string][] = [
-  ["general", "General"],
-  ["compile", "Compile"],
-  ["history", "History"],
-  ["references", "References"],
-  ["ai", "AI"],
-];
 
 export const ENGINES: [Engine, string][] = [
   ["pdflatex", "pdfLaTeX"],
@@ -157,7 +147,7 @@ export function sizeText(bytes: number): string {
   return `${n < 10 ? n.toFixed(1).replace(/\.0$/, "") : Math.round(n)} ${units[u]}`;
 }
 
-/** The History section's status line. `error` is why the status couldn't be read, if it failed. */
+/** The history setting's status line. `error` is why the status couldn't be read, if it failed. */
 export function historyLine(s: HistoryStatus | null, error: string | null = null): { text: string; tone: "muted" | "warning" } {
   if (!s) return error ? { text: error, tone: "warning" } : { text: "Checking history…", tone: "muted" };
   if (!s.enabled) return { text: "History is off. Versions saved earlier are kept.", tone: "muted" };
@@ -166,7 +156,7 @@ export function historyLine(s: HistoryStatus | null, error: string | null = null
   return { text: `${plural(s.count, "version")} saved · ${sizeText(s.sizeBytes)}`, tone: "muted" };
 }
 
-/** What the References section can do with the paper library. */
+/** What the bibliography setting can do with the paper library. */
 export function libraryState(status: LibraryStatus | null | "error"): { ready: boolean; note: string | null } {
   if (status === null) return { ready: false, note: null };
   if (status === "error" || !status.available) {
@@ -188,10 +178,3 @@ export function bibScanSummary(r: BibSyncReport): string {
   if (r.removed) parts.push(`${r.removed} no longer cited`);
   return `Read ${plural(r.files.length, "file")}: ${parts.join(", ")}.`;
 }
-
-/**
- * Settings > AI remembers its last page under this key (see
- * `AiSettingsSection.tsx`); the AI section's links set it before opening Settings.
- */
-export const AI_SETTINGS_PAGE_KEY = "texo.aiSettingsPage";
-export type AiSettingsPage = "provider" | "agents" | "web" | "memory";

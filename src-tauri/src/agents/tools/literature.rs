@@ -417,7 +417,7 @@ pub async fn search_papers_opts(ctx: &NetCtx, query: &str, opts: &SearchOpts) ->
         }
     }
     if asked == 0 {
-        return Err(AiError::invalid("All paper sources are turned off. Turn one on in Settings > AI > Web."));
+        return Err(AiError::invalid("All paper sources are turned off. Turn one on in Settings > Papers and web."));
     }
     if lists.is_empty() {
         let mut err = errors.into_iter().next().unwrap_or_else(|| AiError::new(Kind::Network, "The paper search failed."));
@@ -438,7 +438,7 @@ fn source_note(ctx: &NetCtx, source: Source, e: &AiError) -> String {
     };
     match e.kind {
         Kind::RateLimited => format!("{} was busy, so its results are missing.", source.label()),
-        Kind::BadKey if has_key => format!("{} didn't accept the key in Settings > AI > Web, so its results are missing.", source.label()),
+        Kind::BadKey if has_key => format!("{} didn't accept the key in Settings > Papers and web, so its results are missing.", source.label()),
         Kind::BadKey => format!("{} refused the request, so its results are missing.", source.label()),
         _ => format!("{} couldn't be reached, so its results are missing.", source.label()),
     }
@@ -825,7 +825,7 @@ fn doi_ids(doi: Option<&str>) -> (Option<String>, Option<String>) {
 
 /// A header carrying a key, marked sensitive so it is never printed.
 fn secret_header(value: String) -> AiResult<HeaderValue> {
-    let mut v = HeaderValue::from_str(&value).map_err(|_| AiError::new(Kind::BadKey, "The saved key can't be used. Replace it in Settings > AI > Web."))?;
+    let mut v = HeaderValue::from_str(&value).map_err(|_| AiError::new(Kind::BadKey, "The saved key can't be used. Replace it in Settings > Papers and web."))?;
     v.set_sensitive(true);
     Ok(v)
 }
@@ -2242,7 +2242,7 @@ mod tests {
             c.sources = only(&[]);
             let err = search_papers(&c, "nothing on", 3).await.unwrap_err();
             assert_eq!(err.kind, Kind::InvalidInput);
-            assert!(err.message.contains("Settings > AI > Web"));
+            assert!(err.message.contains("Settings > Papers and web"));
         });
     }
 

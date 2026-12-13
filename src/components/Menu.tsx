@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 export interface MenuItem {
@@ -63,6 +63,28 @@ export function scrollMovesTrigger(target: EventTarget | null, trigger: Node | n
 }
 
 const ITEMS = '[role="menuitem"]:not([disabled])';
+
+/** The keys of an open menu's list. `close` also puts focus back on what opened it. */
+export function onMenuKey(e: ReactKeyboardEvent<HTMLDivElement>, close: () => void) {
+  if (e.key === "Tab") {
+    // Back on the opener before the browser moves focus, so Tab goes on from there.
+    close();
+    return;
+  }
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(ITEMS)];
+  const next = menuKeyTarget(e.key, rows.indexOf(document.activeElement as HTMLElement), rows.length);
+  if (next === null) {
+    // Plain keys belong to the menu: they would otherwise reach panel
+    // shortcuts behind it (such as "/" in Papers). Shortcuts with a modifier
+    // still go through.
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation();
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  rows[next]?.focus();
+}
+
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -94,26 +116,6 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
   const close = (refocus: boolean) => {
     setOpen(false);
     if (refocus) root.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-  };
-
-  const onListKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Tab") {
-      // Back on the trigger before the browser moves focus, so Tab goes on from there.
-      close(true);
-      return;
-    }
-    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(ITEMS)];
-    const next = menuKeyTarget(e.key, rows.indexOf(document.activeElement as HTMLElement), rows.length);
-    if (next === null) {
-      // Plain keys belong to the menu: through the portal they would otherwise
-      // reach panel shortcuts behind it (such as "/" in Papers). Shortcuts with
-      // a modifier still go through.
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation();
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    rows[next]?.focus();
   };
 
   useEffect(() => {
@@ -156,9 +158,9 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
       data-side={place?.side ?? "bottom"}
       data-align={align === "right" ? "end" : "start"}
       onClick={(e) => e.stopPropagation()}
-      onKeyDown={onListKey}
+      onKeyDown={(e) => onMenuKey(e, () => close(true))}
       style={{ ...(place?.style ?? { top: 0, left: 0 }), visibility: place ? undefined : "hidden" }}
-      className="texo-menu fixed z-50 rounded-lg border border-border bg-surface p-1 shadow-xl"
+      className="texo-menu fixed z-50 rounded-md border border-border-strong bg-raised p-1 shadow-[var(--shadow-pop)]"
     >
       {items.map((item, i) =>
         item === "divider" ? (
@@ -173,14 +175,14 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
               close(true);
               item.onSelect();
             }}
-            className={`flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm outline-none hover:bg-surface-2 focus-visible:bg-surface-2 ${
+            className={`group flex w-full items-start gap-2 rounded-sm px-2 py-1 text-left text-sm outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
               item.danger ? "text-danger" : "text-text"
             }`}
           >
-            <span className="mt-0.5 shrink-0 text-muted">{item.icon}</span>
+            <span className="mt-px shrink-0 text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.icon}</span>
             <span>
               <span className="block">{item.label}</span>
-              {item.hint && <span className="block text-xs text-muted">{item.hint}</span>}
+              {item.hint && <span className="block text-xs text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.hint}</span>}
             </span>
           </button>
         ),
@@ -196,7 +198,10 @@ export function Menu({ trigger, items, align = "right" }: MenuProps) {
   );
 }
 
-/** A menu opened at the mouse position, for right-click actions. */
+/**
+ * A menu opened at the mouse position, or beside the focused row with the Menu
+ * key. It takes focus and gives it back as Menu does.
+ */
 export function ContextMenu({
   x,
   y,
@@ -210,6 +215,15 @@ export function ContextMenu({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
+  // Read during the first render, before the menu takes focus.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+
+  useEffect(() => root.current?.querySelector<HTMLElement>(ITEMS)?.focus({ preventScroll: true }), [x, y]);
+
+  const close = useCallback(() => {
+    onClose();
+    if (opener?.isConnected) opener.focus();
+  }, [onClose, opener]);
 
   useEffect(() => {
     // Keep the menu on screen near the right and bottom edges.
@@ -224,16 +238,22 @@ export function ContextMenu({
     const onDown = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) onClose();
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Heard first, so Esc closes only the menu.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    };
     window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", onClose);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("blur", close);
     return () => {
       window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", onClose);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", close);
     };
-  }, [x, y, onClose]);
+  }, [x, y, onClose, close]);
 
   return (
     <div
@@ -241,8 +261,9 @@ export function ContextMenu({
       role="menu"
       data-side="bottom"
       data-align="start"
+      onKeyDown={(e) => onMenuKey(e, close)}
       style={{ left: pos.x, top: pos.y }}
-      className="texo-menu fixed z-50 min-w-52 rounded-lg border border-border bg-surface p-1 shadow-xl"
+      className="texo-menu fixed z-50 min-w-52 rounded-md border border-border-strong bg-raised p-1 shadow-[var(--shadow-pop)]"
     >
       {items.map((item, i) =>
         item === "divider" ? (
@@ -252,17 +273,18 @@ export function ContextMenu({
             key={item.label}
             role="menuitem"
             type="button"
+            tabIndex={-1}
             onClick={() => {
-              onClose();
+              close();
               item.onSelect();
             }}
-            className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-surface-2 ${
+            className={`group flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-sm outline-none hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink ${
               item.danger ? "text-danger" : "text-text"
             }`}
           >
-            <span className="shrink-0 text-muted">{item.icon}</span>
+            <span className="shrink-0 text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.icon}</span>
             <span className="flex-1">{item.label}</span>
-            {item.hint && <span className="text-xs text-muted">{item.hint}</span>}
+            {item.hint && <span className="pl-4 text-xs text-muted group-hover:text-inherit group-focus-visible:text-inherit">{item.hint}</span>}
           </button>
         ),
       )}

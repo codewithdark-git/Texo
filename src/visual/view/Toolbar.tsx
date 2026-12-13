@@ -37,7 +37,7 @@ import {
   TextQuote,
   Underline,
   Undo2,
-} from "lucide-react";
+} from "../../components/icons";
 import { cssColor, schema, SIZE_SCALE, type Align, type MarkName } from "../core";
 import {
   alignAt,
@@ -161,7 +161,7 @@ export function Toolbar({ env, state, width }: { env: VisualEnv; state: EditorSt
   const color = colorAt(state);
   const swatch = (name: string | null) => (
     <span
-      className={`block size-3.5 rounded-sm border border-border ${name ? "" : "bg-[linear-gradient(135deg,transparent_45%,currentColor_45%,currentColor_55%,transparent_55%)]"}`}
+      className={`block size-3.5 rounded-sm border border-border-strong ${name ? "" : "bg-text"}`}
       style={name ? { background: cssColor(name) ?? undefined } : undefined}
     />
   );
@@ -280,7 +280,7 @@ export function Toolbar({ env, state, width }: { env: VisualEnv; state: EditorSt
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="sticky top-0 z-20 flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border bg-surface/95 px-2 backdrop-blur"
+      className="sticky top-0 z-20 flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border bg-surface px-2"
       onMouseDown={(e) => {
         // Keep the editor's selection while using the ribbon.
         e.preventDefault();
@@ -296,7 +296,7 @@ export function Toolbar({ env, state, width }: { env: VisualEnv; state: EditorSt
       </div>
       {foldedEntries.length > 0 && (
         <div className="border-l border-border pl-1">
-          <DropMenu title="More" ariaLabel="More tools" entries={foldedEntries} className="size-7 justify-center">
+          <DropMenu title="More" ariaLabel="More tools" entries={foldedEntries} className="size-[26px] justify-center">
             <Ellipsis size={15} />
           </DropMenu>
         </div>
@@ -322,8 +322,8 @@ function ToolButton({ tool }: { tool: Extract<Tool, { kind: "button" }> }) {
       aria-label={tool.label}
       aria-pressed={tool.active === undefined ? undefined : tool.active}
       onClick={tool.run}
-      className={`flex size-7 items-center justify-center rounded-md ${
-        tool.active ? "bg-accent/20 text-text" : "text-muted hover:bg-surface-2 hover:text-text"
+      className={`flex size-[26px] items-center justify-center rounded-sm ${
+        tool.active ? "bg-selected text-selected-ink" : "text-muted hover:bg-surface-2 hover:text-text"
       }`}
     >
       {tool.icon}
@@ -419,10 +419,10 @@ function DropMenu({
           byKey.current = e.detail === 0;
           setOpen((o) => !o);
         }}
-        className={`flex h-7 shrink-0 items-center rounded-md text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50 aria-expanded:bg-surface-2 aria-expanded:text-text ${className ?? ""}`}
+        className={`flex h-[30px] shrink-0 items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50 aria-expanded:bg-surface-2 aria-expanded:text-text ${className ?? ""}`}
       >
         <span className="flex min-w-0 flex-1 items-center">{children}</span>
-        {chevron && <ChevronDown size={12} className="shrink-0 opacity-70" />}
+        {chevron && <ChevronDown size={14} />}
       </button>
       {open &&
         pos &&
@@ -434,7 +434,7 @@ function DropMenu({
             style={{ left: pos.left, top: pos.top }}
             onMouseDown={(e) => e.preventDefault()}
             onKeyDown={onListKey}
-            className="fixed z-50 max-h-[70vh] min-w-52 overflow-y-auto rounded-lg border border-border bg-surface p-1 text-text shadow-xl"
+            className="fixed z-50 max-h-[70vh] min-w-52 overflow-y-auto rounded-md border border-border-strong bg-raised p-1 text-text shadow-[var(--shadow-pop)]"
           >
             <EntryList entries={entries} close={() => setOpen(false)} />
           </div>,
@@ -469,17 +469,17 @@ function EntryList({ entries, close, depth = 0 }: { entries: Entry[]; close: () 
                 if (sub && e.key === "ArrowRight") setExpanded(item.key);
                 if (sub && e.key === "ArrowLeft") setExpanded(null);
               }}
-              style={{ paddingLeft: 10 + depth * 14 }}
-              className={`flex w-full items-center gap-2.5 rounded-md py-1.5 pr-2.5 text-left text-sm hover:bg-surface-2 focus:bg-surface-2 focus:outline-none ${item.active ? "bg-accent/10" : ""}`}
+              style={{ paddingLeft: 8 + depth * 14 }}
+              className="group flex w-full items-center gap-2 rounded-sm py-1 pr-2 text-left text-sm hover:bg-selected hover:text-selected-ink focus-visible:bg-selected focus-visible:text-selected-ink"
             >
-              <span className="flex w-4 shrink-0 justify-center text-muted">{item.icon ?? (item.active ? <Check size={14} /> : null)}</span>
+              <span className="flex w-4 shrink-0 justify-center text-muted group-hover:text-inherit">{item.icon ?? (item.active ? <Check /> : null)}</span>
               <span className="min-w-0 flex-1">
                 <span className={`block truncate ${item.preview?.className ?? ""}`} style={item.preview?.style}>
                   {item.label}
                 </span>
-                {item.hint && <span className="block text-xs text-muted">{item.hint}</span>}
+                {item.hint && <span className="block text-xs text-muted group-hover:text-inherit">{item.hint}</span>}
               </span>
-              {sub ? <ChevronRight size={14} className={`shrink-0 text-muted transition-transform ${isOpen ? "rotate-90" : ""}`} /> : item.active && item.icon ? <Check size={14} className="shrink-0 text-muted" /> : null}
+              {sub ? <ChevronRight className={`text-muted group-hover:text-inherit ${isOpen ? "rotate-90" : ""}`} /> : item.active && item.icon ? <Check className="text-muted group-hover:text-inherit" /> : null}
             </button>
             {sub && isOpen && <EntryList entries={item.children!} close={close} depth={depth + 1} />}
           </div>
