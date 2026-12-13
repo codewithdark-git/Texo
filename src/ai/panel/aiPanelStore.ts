@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { filesToReview, type RunStatus, type RunSummary } from "../../lib/agentsApi";
 import { partOnScreen, useLayout } from "../../workspace/layoutStore";
-import { runIdOf, runTabId, useAiTabs, type AiTabId } from "../tabs/aiTabsStore";
+import { openChatTab, runIdOf, runTabId, useAiTabs, type AiTabId } from "../tabs/aiTabsStore";
 import { useRunFocus } from "../agents/focusStore";
 
 export type AiTab = "chat" | "agents";
@@ -116,7 +116,7 @@ export const useAiPanel = create<AiPanelStore>((set, get) => ({
       queueMicrotask(() => {
         if (tabInView("agents") && get().badge) get().clearBadge();
       });
-    } else useAiTabs.getState().open("chat");
+    } else openChatTab();
   },
   chatListWanted: false,
   askForChatList: () => set({ chatListWanted: true }),

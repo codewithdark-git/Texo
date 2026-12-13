@@ -16,6 +16,9 @@ import { useChat, type SendFailure } from "./chatStore";
 import { ChatHistory } from "./ChatHistory";
 import { MessageList } from "./Messages";
 import "./chat.css";
+import { useAiTabs } from "../tabs/aiTabsStore";
+import { useLayout } from "../../workspace/layoutStore";
+import { useWorkspace } from "../../workspace/store";
 import { useAccess } from "../aiAccess";
 import { ComposerBarFor, useSetupFocus } from "../composer/AiComposerBar";
 import { focusComposer, focusNotice, queueComposerText, takeNoticeRequest, useComposerRequest } from "../composer/composerFocus";
@@ -264,6 +267,15 @@ export function ChatBody({ project }: { project: string }) {
 }
 
 /** The Chat editor tab, with the box to write in: the side bar has none while this is in front. */
+/** Moves the chat next to the file it is about. */
+function showBeside() {
+  const ws = useWorkspace.getState();
+  const next = useAiTabs.getState().close("chat", ws.tabs);
+  if (next.kind === "file" && next.path !== ws.active) void ws.openFile(next.path);
+  useLayout.getState().setChatOpen(true);
+  focusComposer();
+}
+
 export function ChatTab({ project }: { project: string }) {
   const title = useChat((s) => s.current?.title);
   return (
@@ -291,6 +303,15 @@ export function ChatTab({ project }: { project: string }) {
               className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
             >
               <Glyph name="add" />
+            </button>
+            <button
+              type="button"
+              aria-label="Show beside the editor"
+              title="Show beside the editor"
+              onClick={showBeside}
+              className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
+            >
+              <Glyph name="layout-sidebar-left" className="-scale-x-100" />
             </button>
           </div>
         )}

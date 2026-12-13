@@ -232,6 +232,13 @@ export const useAiTabs = create<AiTabsStore>((set, get) => {
   };
 });
 
+/** Opens the chat in its editor tab, or brings that tab forward. It leaves its place beside the editor, so there is only ever one. */
+export function openChatTab() {
+  const layout = useLayout.getState();
+  if (layout.chatOpen) layout.setChatOpen(false);
+  useAiTabs.getState().open("chat");
+}
+
 /** Opens the paper library in its editor tab, or brings that tab forward. */
 export function openPapersTab() {
   useAiTabs.getState().open("papers");
