@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
+use crate::document;
 use crate::error::{AppError, AppResult};
 use crate::templates::Template;
 
@@ -39,7 +40,8 @@ pub struct ProjectMeta {
     pub engine: Engine,
     pub created_at: DateTime<Utc>,
     pub format_version: u32,
-    /// The PDF Texo saves into the project after each successful compile.
+    /// The PDF Texo saves into the project after each successful compile of
+    /// the main document (other documents': see [`crate::document`]).
     #[serde(default)]
     pub output_pdf: Option<String>,
     /// When the project last compiled well.
@@ -112,13 +114,13 @@ fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-/// `.texo/` (or a folder inside it) as a real folder in the project, created
+/// `.texo/` (or a folder inside it, such as `build/main-1f2e`) as a real folder in the project, created
 /// if needed. A project could ship these as links to somewhere else, which
 /// would make Texo's writes land outside the project, so links are refused.
 pub fn meta_subdir(dir: &Path, sub: Option<&str>) -> AppResult<PathBuf> {
     let mut path = dir.join(META_DIR);
-    for part in std::iter::once(None).chain(sub.map(Some)) {
-        if let Some(part) = part {
+    for part in std::iter::once("").chain(sub.into_iter().flat_map(|s| s.split('/'))) {
+        if !part.is_empty() {
             path = path.join(part);
         }
         if is_link(&path) {
@@ -134,7 +136,7 @@ pub fn meta_subdir(dir: &Path, sub: Option<&str>) -> AppResult<PathBuf> {
 
 /// Writes a file in `.texo/` through a temporary file and a rename, which
 /// replaces a link at that path instead of writing through it.
-fn write_meta_file(dir: &Path, name: &str, bytes: &[u8]) -> AppResult<()> {
+pub(crate) fn write_meta_file(dir: &Path, name: &str, bytes: &[u8]) -> AppResult<()> {
     let meta = meta_subdir(dir, None)?;
     let tmp = meta.join(format!(".{name}.tmp"));
     if is_link(&tmp) {
@@ -155,6 +157,9 @@ pub fn remove_links(dir: &Path) -> AppResult<()> {
             if fs::remove_file(&path).is_err() {
                 fs::remove_dir(&path)?;
             }
+        } else if path.is_dir() {
+            // `\include{chapters/one}` writes to `chapters/` in here.
+            remove_links(&path)?;
         }
     }
     Ok(())
@@ -423,10 +428,9 @@ pub(crate) fn is_cloud_placeholder(_meta: &fs::Metadata) -> bool {
     false
 }
 
-/// Reads every `.tex` file (up to the limits above) as a main candidate.
-pub fn scan_main_candidates(dir: &Path) -> MainScan {
-    let mut scan = MainScan::default();
-    for e in WalkDir::new(dir)
+/// The folder's `.tex` files, up to the limits above.
+fn walk_tex(dir: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
+    WalkDir::new(dir)
         .max_depth(MAX_SCAN_DEPTH)
         .into_iter()
         .filter_entry(|e| !skipped_dir(e))
@@ -434,7 +438,17 @@ pub fn scan_main_candidates(dir: &Path) -> MainScan {
         .take(MAX_RANK_ENTRIES)
         .filter(|e| e.file_type().is_file() && is_tex(e.path()))
         .take(MAX_RANKED_FILES)
-    {
+}
+
+/// Project-relative paths of the project's `.tex` files.
+pub fn tex_files(dir: &Path) -> Vec<String> {
+    walk_tex(dir).filter_map(|e| e.path().strip_prefix(dir).ok().map(to_slash)).collect()
+}
+
+/// Reads every `.tex` file (up to the limits above) as a main candidate.
+pub fn scan_main_candidates(dir: &Path) -> MainScan {
+    let mut scan = MainScan::default();
+    for e in walk_tex(dir) {
         let Ok(rel) = e.path().strip_prefix(dir) else { continue };
         let meta = e.metadata().ok();
         let small = meta.as_ref().is_some_and(|m| m.len() <= MAX_RANKED_TEX_BYTES);
@@ -496,6 +510,7 @@ pub fn summarize(dir: &Path, external: bool) -> Option<ProjectSummary> {
     } else {
         DateTime::<Utc>::from(newest)
     };
+    let output_pdf = meta.main_document.as_deref().and_then(|main| saved_pdf(dir, main));
     Some(ProjectSummary {
         id: meta.id,
         name: meta.name,
@@ -512,7 +527,7 @@ pub fn summarize(dir: &Path, external: bool) -> Option<ProjectSummary> {
         file_count,
         external,
         thumbnail: read_thumbnail(dir),
-        output_pdf: meta.output_pdf.clone(),
+        output_pdf,
         missing: false,
         needs_setup: false,
         notices: Vec::new(),
@@ -580,6 +595,10 @@ pub fn list(root: &Path, external: &[PathBuf]) -> Vec<ProjectSummary> {
 
 /// Marks an error the UI answers by offering an editable copy.
 pub const READ_ONLY_MARK: &str = "[read-only] ";
+
+/// Marks an error the UI answers by offering to copy a single `.tex` file
+/// into a project of its own (see [`crate::lonetex`]).
+pub const LONE_FILE_MARK: &str = "[lone-file] ";
 
 /// Windows' "cloud file" errors (OneDrive and similar not running, file not
 /// downloaded, provider busy…).
@@ -661,18 +680,33 @@ fn resolve_open_target_with(path: &Path, home: Option<&Path>, shell: &[(PathBuf,
     } else {
         (path.to_path_buf(), None)
     };
+    let lone = |place: &str| {
+        let name = file.as_deref().unwrap_or_default();
+        Err(AppError::msg(format!(
+            "{LONE_FILE_MARK}{name} is {place}, with files that have nothing to do with it. Texo can copy it, and the chapters, \
+             pictures and references it uses, into a new project. The original stays as it is."
+        )))
+    };
     if dir.parent().is_none() {
+        if file.is_some() {
+            return lone("at the top of a drive");
+        }
         return Err(AppError::msg("That's a whole drive. Pick the folder that holds your LaTeX files."));
     }
     if home.is_some_and(|h| same_path(h, &dir)) {
+        if file.is_some() {
+            return lone("in your home folder");
+        }
         return Err(AppError::msg("That's your home folder. Pick the folder that holds your LaTeX files."));
     }
     if let Some((_, name)) = shell.iter().find(|(d, _)| same_path(d, &dir)) {
         // A folder that already is a Texo project keeps working.
         if !meta_path(&dir).is_file() {
-            let what = if file.is_some() { "That file is right in" } else { "That's" };
+            if file.is_some() {
+                return lone(&format!("in your {name} folder"));
+            }
             return Err(AppError::msg(format!(
-                "{what} your {name} folder, which holds lots of other files. Texo would treat all of them as one project. \
+                "That's your {name} folder, which holds lots of other files. Texo would treat all of them as one project. \
                  Make a new folder for the paper, move the .tex file and its pictures and .bib into it, and open that folder."
             )));
         }
@@ -1032,23 +1066,35 @@ pub fn note_compiled(dir: &Path) -> AppResult<()> {
     write_meta(dir, &meta)
 }
 
-/// Copies the compiled PDF next to the main document (`paper/main.tex` →
+/// The names Texo saves a document's PDF under, best first.
+fn pdf_names(document: &str) -> [String; 2] {
+    let path = Path::new(document);
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let folder = path.parent().unwrap_or(Path::new(""));
+    [format!("{stem}.pdf"), format!("{stem} (compiled).pdf")].map(|name| to_slash(&folder.join(name)))
+}
+
+/// The PDF Texo saved for a document. `project.json` names the main
+/// document's, but keeps the old one's after the user picks another.
+pub fn saved_pdf(dir: &Path, document: &str) -> Option<String> {
+    let meta = read_meta(dir)?;
+    let main = meta.main_document.as_deref() == Some(document);
+    meta.output_pdf
+        .filter(|p| main && pdf_names(document).contains(p))
+        .or_else(|| document::read(dir).outputs.get(document).cloned())
+}
+
+/// Copies the compiled PDF next to its document (`paper/main.tex` →
 /// `paper/main.pdf`), so the project folder always holds the latest PDF.
 ///
 /// Texo only ever replaces a PDF it wrote itself: if the user already has a
 /// file with that name, the copy goes to `main (compiled).pdf` instead, and
 /// if that is taken too, nothing is saved. Returns the project-relative path.
-pub fn save_output_pdf(dir: &Path, main: &str, built: &Path) -> AppResult<Option<String>> {
+pub fn save_output_pdf(dir: &Path, document: &str, built: &Path) -> AppResult<Option<String>> {
     let mut meta = ensure_meta(dir)?;
-    let main_rel = Path::new(main);
-    let stem = main_rel.file_stem().unwrap_or_default().to_string_lossy();
-    let folder = main_rel.parent().unwrap_or(Path::new(""));
-    let candidates = [format!("{stem}.pdf"), format!("{stem} (compiled).pdf")]
-        .map(|name| to_slash(&folder.join(name)));
-    let Some(target) = candidates
-        .into_iter()
-        .find(|c| meta.output_pdf.as_deref() == Some(c.as_str()) || !dir.join(c).exists())
-    else {
+    let outputs = document::read(dir).outputs;
+    let ours = |c: &String| meta.output_pdf.as_ref() == Some(c) || outputs.values().any(|o| o == c);
+    let Some(target) = pdf_names(document).into_iter().find(|c| ours(c) || !dir.join(c).exists()) else {
         return Ok(None);
     };
 
@@ -1065,7 +1111,11 @@ pub fn save_output_pdf(dir: &Path, main: &str, built: &Path) -> AppResult<Option
         let _ = fs::remove_file(&tmp);
         return Err(e.into());
     }
-    if meta.output_pdf.as_deref() != Some(target.as_str()) {
+    document::update(dir, |d| {
+        d.outputs.insert(document.to_string(), target.clone());
+    })?;
+    // `project.json` is about the main document, also for Texo 2.0.
+    if meta.main_document.as_deref() == Some(document) && meta.output_pdf.as_deref() != Some(target.as_str()) {
         meta.output_pdf = Some(target.clone());
         write_meta(dir, &meta)?;
     }
@@ -1372,7 +1422,10 @@ mod tests {
         write(&downloads, "setup.exe", "");
         let shell = [(downloads.clone(), "Downloads")];
         let err = resolve_open_target_with(&downloads.join("paper.tex"), None, &shell).unwrap_err().to_string();
-        assert!(err.contains("right in your Downloads folder") && err.contains("new folder"), "{err}");
+        // A single file can be copied out of there instead.
+        assert!(err.starts_with(LONE_FILE_MARK) && err.contains("paper.tex is in your Downloads folder"), "{err}");
+        let err = resolve_open_target_with(&downloads.join("paper.tex"), Some(&downloads), &[]).unwrap_err().to_string();
+        assert!(err.starts_with(LONE_FILE_MARK) && err.contains("home folder"), "{err}");
         let err = resolve_open_target_with(&downloads, None, &shell).unwrap_err().to_string();
         assert!(err.starts_with("That's your Downloads folder"), "{err}");
         // A subfolder is fine.
@@ -1555,6 +1608,16 @@ mod tests {
             save_output_pdf(&dir, "report.tex", &built).unwrap().as_deref(),
             Some("report (compiled).pdf")
         );
+        // Each document's is remembered, and the main document's stays its own.
+        assert_eq!(save_output_pdf(&dir, "report.tex", &built).unwrap().as_deref(), Some("report (compiled).pdf"));
+        assert_eq!(read_meta(&dir).unwrap().output_pdf.as_deref(), Some("main.pdf"));
+        assert_eq!(saved_pdf(&dir, "main.tex").as_deref(), Some("main.pdf"));
+        assert_eq!(saved_pdf(&dir, "thesis/book.tex").as_deref(), Some("thesis/book.pdf"));
+        // Another main document doesn't inherit it.
+        fs::write(dir.join("report.tex"), "").unwrap();
+        set_main_document(&dir, "report.tex").unwrap();
+        assert_eq!(summarize(&dir, false).unwrap().output_pdf.as_deref(), Some("report (compiled).pdf"));
+        assert_eq!(saved_pdf(&dir, "other.tex"), None);
         assert_eq!(fs::read_to_string(dir.join("report.pdf")).unwrap(), "mine");
         // …and when both names belong to the user, nothing is saved.
         fs::write(dir.join("notes.pdf"), "mine").unwrap();
