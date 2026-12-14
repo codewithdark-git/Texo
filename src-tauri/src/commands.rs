@@ -8,6 +8,8 @@ use tauri::{AppHandle, Emitter, State};
 use crate::archive::{self, ArchivePreview};
 use crate::compile::{self, CompileResult, Compiler, Toolchains};
 use crate::engine::{self, EngineStatus};
+use crate::document;
+use crate::lonetex;
 use crate::error::{AppError, AppResult};
 use crate::fsops::{self, FileContent};
 use crate::project::{self, Engine, FileEntry, ProjectSummary};
@@ -33,7 +35,7 @@ fn lock<'a>(state: &'a Shared<'_>) -> std::sync::MutexGuard<'a, AppState> {
 /// disk right now (another Texo window may have changed it), never to this
 /// window's possibly outdated copy. `change` returns false when there was
 /// nothing to do.
-fn update_settings(s: &mut AppState, change: impl FnOnce(&mut Settings) -> bool) -> AppResult<()> {
+pub(crate) fn update_settings(s: &mut AppState, change: impl FnOnce(&mut Settings) -> bool) -> AppResult<()> {
     let notice = s.settings.notice.take();
     s.settings = s.settings_file.update(change)?;
     s.settings.notice = s.settings.notice.take().or(notice);
@@ -151,6 +153,20 @@ pub async fn copy_folder_to_projects(state: Shared<'_>, path: String) -> AppResu
         .map_err(|e| AppError::msg(e.to_string()))?
 }
 
+/// Copies a single `.tex` file and the files it uses into a new project.
+/// The UI asks first, when [`open_folder`] says the file sits among others.
+#[tauri::command]
+pub async fn copy_tex_to_projects(state: Shared<'_>, path: String) -> AppResult<ProjectSummary> {
+    let root = lock(&state).settings.projects_root.clone();
+    let file = PathBuf::from(path);
+    if !file.is_file() || !file.extension().is_some_and(|e| e.eq_ignore_ascii_case("tex")) {
+        return Err(AppError::msg("Texo can't find that .tex file. It may have been moved, renamed or deleted."));
+    }
+    tauri::async_runtime::spawn_blocking(move || lonetex::copy(&file, &root))
+        .await
+        .map_err(|e| AppError::msg(e.to_string()))?
+}
+
 #[tauri::command]
 pub async fn rename_project(
     state: Shared<'_>,
@@ -161,6 +177,7 @@ pub async fn rename_project(
     let (dir, external) = known_project(&s, &path)?;
     // External folders keep their folder name; only the display name changes.
     let new_dir = project::rename(&dir, &name, !external)?;
+    crate::skills::project_moved(&dir, &new_dir);
     project::summarize(&new_dir, external).ok_or_else(|| AppError::msg("Couldn't read that project."))
 }
 
@@ -271,7 +288,12 @@ pub async fn rename_path(
     to: String,
 ) -> AppResult<()> {
     let dir = known_project(&lock(&state), &path)?.0;
-    fsops::rename(&dir, &from, &to)
+    fsops::rename(&dir, &from, &to)?;
+    // The file is renamed already; losing the pin isn't worth an error.
+    if let Err(e) = document::renamed(&dir, &from, &to) {
+        eprintln!("The pinned document couldn't follow the rename: {e}");
+    }
+    Ok(())
 }
 
 /// Moves a file or folder inside the project to the Recycle Bin.
@@ -352,14 +374,36 @@ pub async fn set_engine(state: Shared<'_>, path: String, engine: Engine) -> AppR
     project::summarize(&dir, external).ok_or_else(|| AppError::msg("Couldn't read that project."))
 }
 
-/// Compiles the project's main document. Console output streams to the UI as
-/// `compile-output` events while it runs.
+/// The document `file` belongs to (see [`crate::document`]), for the Compile
+/// button and the PDF pane. Builds nothing.
+#[tauri::command]
+pub async fn resolve_document(state: Shared<'_>, path: String, file: Option<String>) -> AppResult<document::Target> {
+    let dir = known_project(&lock(&state), &path)?.0;
+    tauri::async_runtime::spawn_blocking(move || {
+        let meta = project::ensure_meta(&dir)?;
+        Ok(document::target(&dir, &meta, file.as_deref()))
+    })
+    .await
+    .map_err(|e| AppError::msg(e.to_string()))?
+}
+
+/// Always builds this document, whatever file is open; `None` stops that.
+#[tauri::command]
+pub async fn pin_document(state: Shared<'_>, path: String, file: Option<String>) -> AppResult<()> {
+    let dir = known_project(&lock(&state), &path)?.0;
+    document::pin(&dir, file.as_deref())
+}
+
+/// Compiles the document `file` belongs to, or the main document when no
+/// file is given. Console output streams to the UI as `compile-output`
+/// events while it runs.
 #[tauri::command]
 pub async fn compile_project(
     app: AppHandle,
     state: Shared<'_>,
     running: State<'_, compile::Running>,
     path: String,
+    file: Option<String>,
 ) -> AppResult<CompileResult> {
     let (dir, pref, tools_dir, trusted) = {
         let s = lock(&state);
@@ -369,6 +413,7 @@ pub async fn compile_project(
     };
     // The main document may have been renamed or deleted outside Texo.
     let (meta, main_note) = project::repair_main_document(&dir)?;
+    let main = meta.main_document.clone();
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut map = running.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -382,11 +427,15 @@ pub async fn compile_project(
     let worker_cancel = cancel.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let tools = compile::detect(&tools_dir);
-        let Some(main) = meta.main_document.clone() else {
-            return no_run(compile::Status::NoMainDocument, meta.engine);
+        let docs = document::read(&dir);
+        let Some(doc) = document::find(&dir, meta.main_document.as_deref(), &docs, file.as_deref()) else {
+            return no_run(compile::Status::NoMainDocument, None, meta.engine, None);
         };
-        let Some(compiler) = tools.choose(pref, meta.engine) else {
-            return no_run(compile::Status::NoEngine, meta.engine);
+        let is_main = meta.main_document.as_ref() == Some(&doc);
+        let plan = document::plan(&dir, &doc, meta.engine);
+        let compiler = match tools.choose_for(pref, &doc, plan) {
+            Ok(compiler) => compiler,
+            Err(missing) => return no_run(compile::Status::NoEngine, Some(doc), plan.engine, missing),
         };
         let emit = |lines: Vec<String>| {
             let _ = app.emit(
@@ -402,29 +451,35 @@ pub async fn compile_project(
         });
         let mut result = compile::compile(&compile::Job {
             root: &dir,
-            main: &main,
-            engine: meta.engine,
+            main: &doc,
+            engine: plan.engine,
             compiler,
             tools: &tools,
             cancel: worker_cancel,
             trusted,
             on_output: &emit,
         });
+        if let Err(e) = document::update(&dir, |d| d.last_built = Some(doc.clone())) {
+            eprintln!("The last built document couldn't be noted: {e}");
+        }
         // Keep the latest good PDF in the project folder; a failed compile
         // never replaces it.
         if result.status == compile::Status::Success {
-            if let Err(e) = project::note_compiled(&dir) {
-                eprintln!("The compile time couldn't be noted: {e}");
+            // The start page and History speak of the main document.
+            if is_main {
+                if let Err(e) = project::note_compiled(&dir) {
+                    eprintln!("The compile time couldn't be noted: {e}");
+                }
             }
             if let Some(built) = result.pdf_path.as_deref() {
-                match project::save_output_pdf(&dir, &main, Path::new(built)) {
+                match project::save_output_pdf(&dir, &doc, Path::new(built)) {
                     Ok(saved) => result.saved_pdf = saved,
                     Err(e) => result.hints.push(format!("The PDF couldn't be saved into the project folder: {e}")),
                 }
             }
         }
         let snap = snapshot.join().ok().flatten();
-        if result.status == compile::Status::Success {
+        if is_main && result.status == compile::Status::Success {
             crate::history::mark_compiled_ok_quietly(&dir, snap.as_deref());
         }
         result
@@ -433,7 +488,8 @@ pub async fn compile_project(
     .map_err(|e| AppError::msg(e.to_string()))?;
 
     let mut result = result;
-    if let Some(note) = main_note {
+    // Only news for someone who sees the main document being built.
+    if let Some(note) = main_note.filter(|_| result.document == main) {
         result.hints.insert(0, note);
     }
     let mut map = running.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -443,15 +499,16 @@ pub async fn compile_project(
     Ok(result)
 }
 
-fn no_run(status: compile::Status, engine: Engine) -> CompileResult {
+fn no_run(status: compile::Status, document: Option<String>, engine: Engine, hint: Option<String>) -> CompileResult {
     CompileResult {
         status,
+        document,
         compiler: None,
         engine,
         pdf_path: None,
         duration_ms: 0,
         issues: Vec::new(),
-        hints: Vec::new(),
+        hints: hint.into_iter().collect(),
         log: String::new(),
         output: String::new(),
         rc_ignored: false,
@@ -485,10 +542,8 @@ pub async fn abort_compile(running: State<'_, compile::Running>, path: String) -
 pub async fn read_pdf(state: Shared<'_>, path: String, pdf: String) -> AppResult<Response> {
     let dir = known_project(&lock(&state), &path)?.0;
     let pdf = PathBuf::from(pdf);
-    let in_build = pdf.parent().is_some_and(|p| project::same_path(p, &compile::build_dir(&dir)));
-    let is_pdf = pdf.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    if !in_build || !is_pdf {
-        return Err(AppError::msg("Only the project's compiled PDF can be opened."));
+    if !compile::is_built_pdf(&dir, &pdf) {
+        return Err(AppError::msg("Only the project's compiled PDFs can be opened."));
     }
     let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(pdf))
         .await
@@ -496,18 +551,14 @@ pub async fn read_pdf(state: Shared<'_>, path: String, pdf: String) -> AppResult
     Ok(Response::new(bytes))
 }
 
-/// The parsed SyncTeX data of the last build, reused until the file changes.
+/// The parsed SyncTeX data of one document's build, reused until the file changes.
 #[derive(Default)]
 pub struct SyncCache(Mutex<Option<(PathBuf, std::time::SystemTime, Arc<SyncTex>)>>);
 
-async fn synctex_for(state: &Shared<'_>, cache: &State<'_, SyncCache>, path: &str) -> AppResult<Option<Arc<SyncTex>>> {
+async fn synctex_for(state: &Shared<'_>, cache: &State<'_, SyncCache>, path: &str, document: &str) -> AppResult<Option<Arc<SyncTex>>> {
     let dir = known_project(&lock(state), path)?.0;
-    let meta = project::ensure_meta(&dir)?;
-    let Some(main) = meta.main_document else { return Ok(None) };
-    let main_path = dir.join(&main);
-    let main_dir = main_path.parent().unwrap_or(&dir).to_path_buf();
-    let stem = main_path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let file = compile::build_dir(&dir).join(format!("{stem}.synctex.gz"));
+    let main_dir = fsops::resolve(&dir, document)?.parent().unwrap_or(&dir).to_path_buf();
+    let file = compile::built_file(&dir, document, "synctex.gz");
     let Ok(modified) = std::fs::metadata(&file).and_then(|m| m.modified()) else { return Ok(None) };
 
     if let Some((cached, at, st)) = cache.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -526,29 +577,31 @@ async fn synctex_for(state: &Shared<'_>, cache: &State<'_, SyncCache>, path: &st
     Ok(Some(parsed))
 }
 
-/// Source line → position in the PDF.
+/// Source line → position in `document`'s PDF.
 #[tauri::command]
 pub async fn synctex_forward(
     state: Shared<'_>,
     cache: State<'_, SyncCache>,
     path: String,
+    document: String,
     file: String,
     line: u32,
 ) -> AppResult<Option<ForwardResult>> {
-    Ok(synctex_for(&state, &cache, &path).await?.and_then(|st| st.forward(&file, line)))
+    Ok(synctex_for(&state, &cache, &path, &document).await?.and_then(|st| st.forward(&file, line)))
 }
 
-/// Point in the PDF (points from the page's top-left) → source line.
+/// Point in `document`'s PDF (points from the page's top-left) → source line.
 #[tauri::command]
 pub async fn synctex_inverse(
     state: Shared<'_>,
     cache: State<'_, SyncCache>,
     path: String,
+    document: String,
     page: usize,
     x: f64,
     y: f64,
 ) -> AppResult<Option<InverseResult>> {
-    Ok(synctex_for(&state, &cache, &path).await?.and_then(|st| st.inverse(page, x, y)))
+    Ok(synctex_for(&state, &cache, &path, &document).await?.and_then(|st| st.inverse(page, x, y)))
 }
 
 /// Saves the dashboard thumbnail (a PNG the viewer rendered from page 1).
@@ -643,11 +696,11 @@ pub async fn export_project(
         .map_err(|e| AppError::msg(e.to_string()))?
 }
 
-/// Copies the project's latest PDF to `dest`.
+/// Copies `document`'s latest PDF (the main document's when not given) to `dest`.
 #[tauri::command]
-pub async fn save_pdf_as(state: Shared<'_>, path: String, dest: String) -> AppResult<()> {
+pub async fn save_pdf_as(state: Shared<'_>, path: String, document: Option<String>, dest: String) -> AppResult<()> {
     let dir = known_project(&lock(&state), &path)?.0;
-    tauri::async_runtime::spawn_blocking(move || archive::save_pdf_as(&dir, Path::new(&dest)))
+    tauri::async_runtime::spawn_blocking(move || archive::save_pdf_as(&dir, document.as_deref(), Path::new(&dest)))
         .await
         .map_err(|e| AppError::msg(e.to_string()))?
 }
