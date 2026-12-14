@@ -5,6 +5,7 @@ import { Loader2 } from "../../components/icons";
 import { toast } from "../../ui";
 import { ENGINE_NAMES } from "../CompileControls";
 import { useCompile } from "../compileStore";
+import { baseName } from "../paths";
 import { useWorkspace } from "../store";
 import { CompileBlockNote, CompileError } from "./compileNotices";
 import { compileSummary, useCompileBlock } from "./compileState";
@@ -14,7 +15,11 @@ export function OutputPanel() {
   const result = useCompile((s) => s.result);
   const output = useCompile((s) => s.output);
   const compiling = useCompile((s) => s.compiling);
-  const engine = useWorkspace((s) => s.project?.engine ?? "pdflatex");
+  const building = useCompile((s) => s.building);
+  // Another tab may have come to the front since, with another target.
+  const own = useCompile((s) => (s.building && s.building === s.target?.document ? s.target.engine : undefined));
+  const setting = useWorkspace((s) => s.project?.engine ?? "pdflatex");
+  const working = `Compiling ${building ? `${baseName(building)} ` : ""}with ${ENGINE_NAMES[own ?? setting]}…`;
   const block = useCompileBlock();
   const [fullLog, setFullLog] = useState(false);
   const box = useRef<HTMLPreElement>(null);
@@ -46,7 +51,7 @@ export function OutputPanel() {
           <div className="flex h-[30px] shrink-0 items-center gap-3 border-b border-border pr-2 pl-5 text-xs text-muted">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {compiling && <Loader2 size={14} className="shrink-0 animate-spin" />}
-              <span className="truncate">{compiling ? `Compiling with ${ENGINE_NAMES[engine]}…` : result ? compileSummary(result) : "Not compiled yet"}</span>
+              <span className="truncate">{compiling ? working : result ? compileSummary(result, result.document ? baseName(result.document) : undefined) : "Not compiled yet"}</span>
             </span>
             <label className="flex shrink-0 items-center gap-1.5" title="Show the full TeX log file instead of console output">
               <input type="checkbox" checked={fullLog} onChange={(e) => setFullLog(e.target.checked)} />

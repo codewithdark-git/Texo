@@ -9,7 +9,7 @@ import { useCompile } from "../compileStore";
 import { consequenceSummary, groupIssues } from "../diagnostics";
 import { revealSource } from "../EditorPane";
 import { baseName } from "../paths";
-import { CompileBlockNote, CompileError, CompileHints, TrustBanner } from "./compileNotices";
+import { CompileBlockNote, CompileError, CompileHints, OtherDocumentNote, TrustBanner } from "./compileNotices";
 import { problemsByFile, useCompileBlock } from "./compileState";
 import { noteClass, rowClass } from "./ViewHeader";
 
@@ -128,6 +128,7 @@ export function ProblemsPanel({ project }: { project: string }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <CompileError />
+      {result && <OtherDocumentNote />}
       {block ? (
         <CompileBlockNote block={block} />
       ) : (

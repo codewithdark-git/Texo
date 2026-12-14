@@ -7,10 +7,11 @@ import { Glyph } from "../../components/icons";
 import { Button } from "../../components/Dialog";
 import { bibtexBackendEdit, parseHint } from "../../editor/biblatexFix";
 import { toast } from "../../ui";
-import { useCompile } from "../compileStore";
+import { shownDocument, useCompile } from "../compileStore";
+import { documentName } from "../documents";
 import { InstallPackageFix } from "../InstallPackageFix";
 import { getModel, useWorkspace } from "../store";
-import { compileNews, type CompileBlock } from "./compileState";
+import { compileNews, pdfName, type CompileBlock } from "./compileState";
 
 function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
@@ -39,13 +40,42 @@ export function TrustBanner() {
 }
 
 /**
- * Switches the main document's biblatex to the BibTeX backend. The edit goes
+ * Says so when the PDF and problems on screen are another document's than the
+ * open file's, and leads to the right ones: those it already has, or a compile.
+ */
+export function OtherDocumentNote() {
+  const shown = useCompile(shownDocument);
+  const target = useCompile((s) => s.target);
+  const hasPdf = useCompile((s) => !!s.target?.document && (!!s.target.built || !!s.kept[s.target.document]?.result.pdfPath));
+  const compiling = useCompile((s) => s.compiling);
+  const files = useWorkspace((s) => s.files);
+  const wanted = target?.document;
+  if (!wanted || wanted === shown || compiling || (!shown && !hasPdf)) return null;
+  const name = documentName(wanted, files);
+  return (
+    <Note icon={<Glyph name="info" className="text-info" />}>
+      <p>{shown ? `This is from ${documentName(shown, files)}. ${target.pinned ? "Compile" : "The open file"} builds ${name}.` : `${name} has a PDF from before.`}</p>
+      {hasPdf ? (
+        <Button className="mt-1.5" onClick={() => useCompile.getState().showTarget()}>
+          Show {pdfName(name)}
+        </Button>
+      ) : (
+        <Button className="mt-1.5" onClick={() => void useCompile.getState().compile()}>
+          Compile {name}
+        </Button>
+      )}
+    </Note>
+  );
+}
+
+/**
+ * Switches the compiled document's biblatex to the BibTeX backend. The edit goes
  * through the file's editor model, so Ctrl+Z undoes it and saving and
  * auto-compile pick it up like a typed change.
  */
 async function switchToBibtexBackend() {
   const ws = useWorkspace.getState();
-  const main = ws.project?.mainDocument;
+  const main = useCompile.getState().result?.document ?? ws.project?.mainDocument;
   if (!main) return;
   if (!getModel(main)) await ws.openFile(main);
   if (useWorkspace.getState().project?.path !== ws.project?.path) return;
@@ -70,7 +100,7 @@ async function switchToBibtexBackend() {
   model.pushStackElement();
   // Save now rather than waiting for autosave; saving starts the auto-compile.
   await useWorkspace.getState().save(main);
-  if (!useCompile.getState().auto) void useCompile.getState().compile();
+  if (!useCompile.getState().auto) void useCompile.getState().compile(false, main);
   toast(`${main} now uses BibTeX for the bibliography.`);
 }
 
@@ -120,20 +150,32 @@ export function CompileError() {
 /** In place of the problems or the PDF when the project can't compile at all. */
 export function CompileBlockNote({ block }: { block: CompileBlock }) {
   const refresh = useCompile((s) => s.refreshToolchains);
+  // LaTeX is there, but not the engine this document needs.
+  const missing = useCompile((s) => (s.result?.status === "noEngine" ? s.result.hints[0] : undefined));
   if (!block) return null;
   if (block === "noMainDocument")
     return <p className="px-5 py-2 text-sm">There's no main document to compile. Right-click a .tex file in the Explorer and choose “Set as main document”.</p>;
   return (
     <div className="max-w-[60ch] px-5 py-2 text-sm">
-      <p className="font-semibold">No LaTeX installation found</p>
-      <p className="mt-1">
-        Texo's built-in engine is missing, and no MiKTeX or TeX Live was found. Reinstall Texo to restore the built-in engine, or install MiKTeX, then check again.
-      </p>
+      {missing ? (
+        <p>{missing}</p>
+      ) : (
+        <>
+          <p className="font-semibold">No LaTeX installation found</p>
+          <p className="mt-1">
+            Texo's built-in engine is missing, and no MiKTeX or TeX Live was found. Reinstall Texo to restore the built-in engine, or install MiKTeX, then check again.
+          </p>
+        </>
+      )}
       <div className="mt-2.5 flex flex-wrap gap-2">
         <Button variant="primary" onClick={() => void openUrl("https://miktex.org/download")}>
           Get MiKTeX
         </Button>
-        <Button onClick={() => void refresh()}>Check again</Button>
+        {missing ? (
+          <Button onClick={() => void useCompile.getState().compile()}>Compile again</Button>
+        ) : (
+          <Button onClick={() => void refresh()}>Check again</Button>
+        )}
       </div>
     </div>
   );

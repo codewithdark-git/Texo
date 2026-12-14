@@ -22,15 +22,17 @@ export const useCompileBlock = () => useCompile(compileBlock);
 
 const formatDuration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-/** How the last compile went, in a few words. */
-export function compileSummary(result: CompileResult): string {
+/** How a compile went, in a few words; `name` says of what. */
+export function compileSummary(result: CompileResult, name?: string): string {
   const errors = result.issues.filter((i) => i.severity === "error").length;
   const time = formatDuration(result.durationMs);
   switch (result.status) {
     case "success":
-      return `Compiled in ${time}`;
-    case "failed":
-      return errors ? `Failed with ${errors} ${errors === 1 ? "error" : "errors"} after ${time}` : `Failed with no PDF after ${time}`;
+      return `Compiled ${name ? `${name} ` : ""}in ${time}`;
+    case "failed": {
+      const failed = name ? `${name} failed` : "Failed";
+      return errors ? `${failed} with ${errors} ${errors === 1 ? "error" : "errors"} after ${time}` : `${failed} with no PDF after ${time}`;
+    }
     case "aborted":
       return "Stopped";
     case "timeout":
@@ -39,6 +41,9 @@ export function compileSummary(result: CompileResult): string {
       return "";
   }
 }
+
+/** The name of the PDF a document builds. */
+export const pdfName = (document: string) => document.replace(/\.[^./]+$/, "") + ".pdf";
 
 /** What a screen reader hears when a compile someone asked for ends. */
 export function compileNews(result: CompileResult): string {

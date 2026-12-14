@@ -13,6 +13,7 @@ import {
   type FileCount,
 } from "../lib/wordcount";
 import { toast } from "../ui";
+import { ownDocument } from "./documents";
 import { getModel, useWorkspace } from "./store";
 
 type Scope = "document" | "file";
@@ -82,7 +83,7 @@ function summary(report: Report, label: string): string {
 
 export function WordCountDialog({ onClose }: { onClose: () => void }) {
   const projectPath = useWorkspace((s) => s.project?.path);
-  const main = useWorkspace((s) => s.project?.mainDocument ?? null);
+  const main = useWorkspace((s) => ownDocument(s.active ?? ""));
   const active = useWorkspace((s) => s.active);
   const countable = (path: string | null) => !!path && (/\.tex$/i.test(path) || isMarkdown(path));
   const activeFile = countable(active) ? active : null;
