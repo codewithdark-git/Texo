@@ -30,6 +30,8 @@ pub struct Settings {
     pub compiler: Compiler,
     /// Projects allowed to run their own latexmk config (Perl code).
     pub trusted_projects: Vec<PathBuf>,
+    /// Projects whose AI agents may run programs (Python) on this computer.
+    pub code_projects: Vec<PathBuf>,
     /// Something the user should hear about the settings file itself (it was
     /// damaged and restored). Shown once; never written to disk.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -47,6 +49,7 @@ impl Settings {
             external_projects: Vec::new(),
             compiler: Compiler::default(),
             trusted_projects: Vec::new(),
+            code_projects: Vec::new(),
             notice: None,
             extra: Map::new(),
         }
@@ -81,8 +84,9 @@ impl Settings {
             .unwrap_or_default();
         let external_projects = paths(map.remove("externalProjects"));
         let trusted_projects = paths(map.remove("trustedProjects"));
+        let code_projects = paths(map.remove("codeProjects"));
         map.remove("notice");
-        Some(Settings { projects_root, external_projects, compiler, trusted_projects, notice: None, extra: map })
+        Some(Settings { projects_root, external_projects, compiler, trusted_projects, code_projects, notice: None, extra: map })
     }
 
     fn to_disk(&self) -> AppResult<String> {
@@ -101,6 +105,21 @@ impl Settings {
         let before = self.external_projects.len();
         self.external_projects.retain(|p| !same_path(p, dir));
         before != self.external_projects.len()
+    }
+
+    /// The agents of `dir` may run programs in its environment.
+    pub fn allows_code(&self, dir: &Path) -> bool {
+        self.code_projects.iter().any(|p| same_path(p, dir))
+    }
+
+    /// Allows or forbids it; false if nothing changed.
+    pub fn set_code(&mut self, dir: &Path, allowed: bool) -> bool {
+        if allowed {
+            return add_path(&mut self.code_projects, dir);
+        }
+        let before = self.code_projects.len();
+        self.code_projects.retain(|p| !same_path(p, dir));
+        before != self.code_projects.len()
     }
 
     /// Lets `dir` run its latexmk config; false if it already could.
