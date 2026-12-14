@@ -1,4 +1,4 @@
-//! Compiles a project's main document to PDF with whatever TeX toolchain is
+//! Compiles a document of a project to PDF with whatever TeX toolchain is
 //! available, streams the console output to the UI, and turns the logs into
 //! issues.
 //!
@@ -10,7 +10,10 @@
 //! - **Tectonic**: a self-contained XeTeX-based engine that fetches packages
 //!   on demand.
 //!
-//! Build output goes to `.texo/build/` so the project folder stays clean.
+//! Build output goes to `.texo/build/` so the project folder stays clean,
+//! in a folder per document: `a/main.tex` and `b/main.tex` would otherwise
+//! show each other's PDF. Texo 2.0 built straight into `.texo/build/` and
+//! could mix them up, so its files there are left alone and never read.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
@@ -29,9 +32,33 @@ use crate::texlog::{self, Issue};
 pub const OUTPUT_EVENT: &str = "compile-output";
 const BUILD_DIR: &str = "build";
 
-/// The folder build output goes to.
+/// The folder all build output goes to.
 pub fn build_dir(root: &Path) -> PathBuf {
     root.join(META_DIR).join(BUILD_DIR)
+}
+
+/// The name of a document's own folder in there: its file name, so a person
+/// can find it, and a hash of its path, which tells same-named files apart.
+/// The hash must never change between versions of Texo, hence FNV-1a.
+fn build_name(document: &str) -> String {
+    let key = crate::texuses::path_key(Path::new(document));
+    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let stem = Path::new(document).file_stem().unwrap_or_default().to_string_lossy();
+    let name: String = stem.chars().take(24).map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    format!("{name}-{hash:016x}")
+}
+
+/// Where a document's build writes its file with this ending (`pdf`, `log`, `synctex.gz`).
+pub fn built_file(root: &Path, document: &str, ending: &str) -> PathBuf {
+    let stem = Path::new(document).file_stem().unwrap_or_default().to_string_lossy();
+    build_dir(root).join(build_name(document)).join(format!("{stem}.{ending}"))
+}
+
+/// Whether `pdf` is a document's PDF in this project's build folder.
+pub fn is_built_pdf(root: &Path, pdf: &Path) -> bool {
+    let in_build = pdf.parent().and_then(Path::parent).is_some_and(|p| crate::project::same_path(p, &build_dir(root)));
+    let plain = pdf.components().all(|c| !matches!(c, Component::ParentDir));
+    in_build && plain && pdf.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 const TIMEOUT: Duration = Duration::from_secs(240);
 /// Tectonic downloads the packages a document needs the first time they're
@@ -242,6 +269,40 @@ impl Toolchains {
     }
 }
 
+/// What to tell the user when a document's engine isn't installed.
+fn engine_missing(document: &str, engine: Engine) -> String {
+    let (name, why) = match engine {
+        Engine::Pdflatex => ("pdfLaTeX", ""),
+        Engine::Xelatex => ("XeLaTeX", ""),
+        Engine::Lualatex => ("LuaLaTeX", " Texo's built-in engine can't run it."),
+    };
+    format!("{document} needs {name}, which isn't installed on this computer.{why} Install MiKTeX or TeX Live, which include it, and compile again.")
+}
+
+impl Toolchains {
+    /// [`choose`](Self::choose) for a document that may insist on its engine
+    /// (see [`crate::document::plan`]). An error says which engine is
+    /// missing, or is None when nothing at all is installed.
+    pub fn choose_for(&self, pref: Compiler, document: &str, plan: crate::document::Plan) -> Result<Compiler, Option<String>> {
+        if !plan.required {
+            return self.choose(pref, plan.engine).ok_or(None);
+        }
+        let missing = || Some(engine_missing(document, plan.engine));
+        let installed = self.engine(plan.engine).is_some();
+        // Tectonic is XeTeX inside: fine for fontspec, but it has no Lua.
+        let pref = match (pref, plan.engine) {
+            (Compiler::Tectonic, Engine::Lualatex) => Compiler::Auto,
+            (Compiler::Latexmk | Compiler::Direct, _) if !installed => Compiler::Auto,
+            _ => pref,
+        };
+        match self.choose(pref, plan.engine) {
+            Some(Compiler::Tectonic) if plan.engine == Engine::Lualatex => Err(missing()),
+            Some(compiler) => Ok(compiler),
+            None => Err(missing()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
@@ -258,6 +319,8 @@ pub enum Status {
 #[serde(rename_all = "camelCase")]
 pub struct CompileResult {
     pub status: Status,
+    /// The document that was built, project-relative.
+    pub document: Option<String>,
     pub compiler: Option<Compiler>,
     pub engine: Engine,
     /// Absolute path of the PDF, when this run produced one.
@@ -288,6 +351,7 @@ pub struct Running(pub Mutex<HashMap<String, Arc<AtomicBool>>>);
 
 pub struct Job<'a> {
     pub root: &'a Path,
+    /// The document to build, project-relative.
     pub main: &'a str,
     pub engine: Engine,
     pub compiler: Compiler,
@@ -749,6 +813,7 @@ pub fn compile(job: &Job) -> CompileResult {
     let mut output: Vec<String> = Vec::new();
     let mut result = CompileResult {
         status: Status::Failed,
+        document: Some(job.main.to_string()),
         compiler: Some(job.compiler),
         engine: job.engine,
         pdf_path: None,
@@ -774,7 +839,7 @@ pub fn compile(job: &Job) -> CompileResult {
         && PROJECT_RC_NAMES.iter().any(|n| main_dir.join(n).is_file());
     // A real folder inside the project, with no planted links for TeX to
     // write through.
-    let build = match crate::project::meta_subdir(job.root, Some(BUILD_DIR))
+    let build = match crate::project::meta_subdir(job.root, Some(&format!("{BUILD_DIR}/{}", build_name(job.main))))
         .and_then(|b| crate::project::remove_links(&b).map(|()| b))
     {
         Ok(b) => b,
@@ -1040,6 +1105,43 @@ mod tests {
     }
 
     #[test]
+    fn every_document_has_its_own_build_folder() {
+        let root = Path::new("C:/p");
+        let pdf = |d: &str| built_file(root, d, "pdf");
+        assert_ne!(pdf("a/main.tex"), pdf("b/main.tex"));
+        assert_ne!(pdf("main.tex"), pdf("a/main.tex"));
+        // Fixed, so a build is found again after an update.
+        assert_eq!(pdf("main.tex"), root.join(META_DIR).join("build").join("main-475d1de5e2d91fd7").join("main.pdf"));
+        assert!(build_name("notes/../../x y.tex").starts_with("x-y-"));
+        assert!(build_name("Übung sehr langer Name für ein Dokument.tex").is_ascii());
+        if cfg!(windows) {
+            assert_eq!(build_name("A/Main.tex").to_lowercase(), build_name("a/main.tex"));
+        }
+
+        assert!(is_built_pdf(root, &pdf("a/main.tex")));
+        for bad in ["C:/p/.texo/build/main.pdf", "C:/p/main.pdf", "C:/p/.texo/build/x/../../secret.pdf", "C:/q/.texo/build/x/main.pdf", "C:/p/.texo/build/x/main.log"] {
+            assert!(!is_built_pdf(root, Path::new(bad)), "{bad}");
+        }
+    }
+
+    #[test]
+    fn says_when_the_engine_a_document_needs_is_missing() {
+        use crate::document::Plan;
+        let needs = |engine| Plan { engine, required: true };
+        let bundled = Toolchains { tectonic: Some(PathBuf::from("tectonic")), ..Default::default() };
+        // Tectonic stands in for XeLaTeX but not for LuaLaTeX.
+        assert_eq!(bundled.choose_for(Compiler::Auto, "a.tex", needs(Engine::Xelatex)), Ok(Compiler::Tectonic));
+        assert_eq!(bundled.choose_for(Compiler::Direct, "a.tex", needs(Engine::Xelatex)), Ok(Compiler::Tectonic));
+        let said = bundled.choose_for(Compiler::Auto, "a.tex", needs(Engine::Lualatex)).unwrap_err().unwrap();
+        assert!(said.starts_with("a.tex needs LuaLaTeX, which isn't installed"), "{said}");
+        // A setting is no demand, so it behaves as it always has.
+        assert_eq!(bundled.choose_for(Compiler::Auto, "a.tex", Plan { engine: Engine::Lualatex, required: false }), Ok(Compiler::Tectonic));
+        assert_eq!(Toolchains::default().choose_for(Compiler::Auto, "a.tex", Plan { engine: Engine::Pdflatex, required: false }), Err(None));
+        let full = Toolchains { lualatex: Some(PathBuf::from("lualatex")), ..bundled };
+        assert_eq!(full.choose_for(Compiler::Tectonic, "a.tex", needs(Engine::Lualatex)), Ok(Compiler::Direct));
+    }
+
+    #[test]
     fn untrusted_projects_skip_their_latexmkrc() {
         let tools = Toolchains::default();
         let trusted = latexmk_args(Engine::Pdflatex, "B", "main.tex", true, None, &tools, BibMode::Run);
@@ -1254,7 +1356,7 @@ mod tests {
             let result = compile(&job);
             assert_eq!(result.status, Status::Success, "{compiler:?}: {:?}\n{}", result.issues, result.output);
             assert!(result.pdf_path.is_some());
-            assert!(dir.join(".texo/build/main.synctex.gz").is_file(), "{compiler:?}: no synctex");
+            assert!(built_file(&dir, "main.tex", "synctex.gz").is_file(), "{compiler:?}: no synctex");
             // The citation resolved, so BibTeX ran and the reruns happened.
             assert!(!result.issues.iter().any(|i| i.message.contains("undefined")), "{compiler:?}: {:?}", result.issues);
 
@@ -1262,7 +1364,7 @@ mod tests {
             // and clicking its box leads back to its line.
             let source = std::fs::read_to_string(dir.join("main.tex")).unwrap();
             let heading = source.lines().position(|l| l.starts_with("\\section{Method}")).unwrap() as u32 + 1;
-            let st = crate::synctex::SyncTex::load(&dir.join(".texo/build/main.synctex.gz"), |p| {
+            let st = crate::synctex::SyncTex::load(&built_file(&dir, "main.tex", "synctex.gz"), |p| {
                 project_relative(&dir, &dir, p)
             })
             .unwrap();
@@ -1398,7 +1500,7 @@ mod tests {
         let result = compile(&job);
         assert_eq!(result.status, Status::Success, "{:?}\n{}", result.issues, result.output);
         assert!(result.output.contains("--untrusted"), "untrusted projects run Tectonic in untrusted mode");
-        assert!(dir.join(".texo/build/main.synctex.gz").is_file());
+        assert!(built_file(&dir, "main.tex", "synctex.gz").is_file());
         assert!(!result.issues.iter().any(|i| i.message.contains("undefined")), "{:?}", result.issues);
 
         std::fs::write(
@@ -1410,5 +1512,69 @@ mod tests {
         assert_eq!(broken.status, Status::Failed);
         let err = broken.issues.iter().find(|i| i.severity == texlog::Severity::Error).expect("an error");
         assert_eq!((err.file.as_deref(), err.line), (Some("main.tex"), Some(3)), "{:?}", broken.issues);
+    }
+
+    /// Builds several documents of one project, two with the same file name,
+    /// and checks that each gets its own PDF and SyncTeX. Set
+    /// `TEXO_KEEP_PDFS` to a folder to look at the PDFs afterwards.
+    #[test]
+    #[ignore]
+    fn each_document_builds_its_own_pdf_with_tectonic() {
+        use crate::document::{self, Documents};
+        let triple = if cfg!(windows) { "x86_64-pc-windows-msvc.exe" } else { "x86_64-unknown-linux-gnu" };
+        let exe = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("binaries/tectonic-{triple}"));
+        if !exe.is_file() {
+            eprintln!("skipping: run `pnpm fetch-engine` first");
+            return;
+        }
+        let tools = Toolchains { tectonic: Some(exe), tectonic_bundled: true, ..Default::default() };
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let page = |body: &str| format!("\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n");
+        for (name, text) in [
+            ("main.tex", page("Heron at the river.\n\n\\include{chapters/one}")),
+            ("chapters/one.tex", "Kingfisher by the weir.\n".to_string()),
+            ("a/main.tex", page("Otter in the pond.\n\\newpage\nSecond page.")),
+            ("b/main.tex", page("\\input{part}\n\\newpage\nSecond page.\n\\newpage\nThird page.")),
+            ("b/part.tex", "Badger under the oak.\n".to_string()),
+        ] {
+            let path = dir.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        crate::project::adopt(dir, "Animals", Some("main.tex".into()), Engine::Pdflatex).unwrap();
+
+        // (the file in the editor, its document, its pages, a line that prints text)
+        let cases = [("a/main.tex", "a/main.tex", 2, 3), ("b/part.tex", "b/main.tex", 3, 1), ("chapters/one.tex", "main.tex", 2, 1)];
+        let mut built = Vec::new();
+        for (file, document, pages, line) in cases {
+            let doc = document::find(dir, Some("main.tex"), &Documents::default(), Some(file)).unwrap();
+            assert_eq!(doc, document);
+            let plan = document::plan(dir, &doc, Engine::Pdflatex);
+            let compiler = tools.choose_for(Compiler::Auto, &doc, plan).unwrap();
+            let job = Job { root: dir, main: &doc, engine: plan.engine, compiler, tools: &tools, cancel: Arc::new(AtomicBool::new(false)), trusted: false, on_output: &|_| {} };
+            let result = compile(&job);
+            assert_eq!(result.status, Status::Success, "{doc}: {:?}\n{}", result.issues, result.output);
+            assert_eq!(result.document.as_deref(), Some(document));
+            let pdf = PathBuf::from(result.pdf_path.unwrap());
+            assert!(is_built_pdf(dir, &pdf));
+            built.push((file, document, pages, line, pdf));
+        }
+        // Checked after every build, so a later one that overwrote an earlier one shows.
+        for (file, document, pages, line, pdf) in &built {
+            let bytes = std::fs::read(pdf).unwrap();
+            assert_eq!(crate::agents::review::pages::from_pdf(&bytes), Some(*pages), "{document}");
+            let main_dir = dir.join(document).parent().unwrap().to_path_buf();
+            let st = crate::synctex::SyncTex::load(&built_file(dir, document, "synctex.gz"), |p| project_relative(dir, &main_dir, p)).unwrap();
+            let there = st.forward(file, *line).unwrap_or_else(|| panic!("no place in the PDF for {file}"));
+            let r = &there.rects[0];
+            let back = st.inverse(there.page, r.x + 5.0, r.y + r.height / 2.0).expect("inverse search");
+            assert_eq!((back.file.as_str(), back.line), (*file, *line), "{document}");
+            eprintln!("{file} -> {document}: {pages} pages, page {} and back to {}:{}, {}", there.page, back.file, back.line, pdf.display());
+            if let Some(keep) = std::env::var_os("TEXO_KEEP_PDFS") {
+                std::fs::copy(pdf, Path::new(&keep).join(format!("{}.pdf", document.replace('/', "_")))).unwrap();
+            }
+        }
+        assert!(!build_dir(dir).join("main.pdf").exists(), "nothing goes where Texo 2.0 looks");
     }
 }
