@@ -170,7 +170,7 @@ export function FileTree({ dropTarget, open: shown = true, onToggle }: FileTreeP
           <FileIcon path={node.name} folder={node.isDir} open={open} />
           <span className="truncate pl-0.5">{node.name}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-xs text-muted">
-            {isMain && <span title="The main document: Compile builds this file">main</span>}
+            {isMain && <span title="The main document: built when the open file belongs to no other">main</span>}
             {isOutput && <span title="The compiled PDF. Texo updates it after each successful compile.">output</span>}
             {dirty && <span role="img" aria-label="Unsaved" className="size-2 rounded-full bg-current" />}
           </span>

@@ -5,25 +5,24 @@ import { useEffect, useState } from "react";
 import { FileIcon } from "../../components/icons";
 import { formatRelative } from "../../lib/projects";
 import { useCompile } from "../compileStore";
+import { documentName } from "../documents";
 import { baseName } from "../paths";
 import { PdfViewer } from "../PdfViewer";
 import { useWorkspace } from "../store";
-import { CompileBlockNote, CompileError, TrustBanner } from "./compileNotices";
-import { useCompileBlock } from "./compileState";
+import { CompileBlockNote, CompileError, OtherDocumentNote, TrustBanner } from "./compileNotices";
+import { pdfName, useCompileBlock } from "./compileState";
 import { IconButton } from "./ViewHeader";
 
 /** "main.tex, 2 min ago", or what to know about a PDF the last compile didn't make. */
-export function pdfAge(main: string | null, compile: { compiling: boolean; status?: string; finishedAt: number | null }): string {
-  if (compile.compiling) return "Compiling…";
+export function pdfAge(document: string | null, compile: { compiling: boolean; building?: string | null; status?: string; finishedAt: number | null }): string {
+  // Another document than the one on screen is named.
+  if (compile.compiling) return compile.building && compile.building !== document ? `Compiling ${baseName(compile.building)}…` : "Compiling…";
   if (!compile.status || !compile.finishedAt) return "";
   if (compile.status === "failed") return "The last compile failed";
   if (compile.status !== "success") return "The last compile didn't finish";
   const age = formatRelative(new Date(compile.finishedAt).toISOString());
-  return main ? `${baseName(main)}, ${age}` : age;
+  return document ? `${baseName(document)}, ${age}` : age;
 }
-
-/** The PDF's name: the main document's, with .pdf. */
-export const pdfName = (main: string | null) => (main ? baseName(main).replace(/\.[^.]+$/, "") + ".pdf" : "PDF");
 
 interface PdfGroupProps {
   /** The open project; the compile store follows it, so nothing here reads it. */
@@ -34,13 +33,25 @@ interface PdfGroupProps {
 
 export function PdfGroup({ onClose }: PdfGroupProps) {
   const main = useWorkspace((s) => s.project?.mainDocument ?? null);
+  const files = useWorkspace((s) => s.files);
   const result = useCompile((s) => s.result);
+  const earlier = useCompile((s) => s.earlier);
+  const target = useCompile((s) => s.target?.document ?? null);
+  const building = useCompile((s) => s.building);
   const compiling = useCompile((s) => s.compiling);
   const finishedAt = useCompile((s) => s.finishedAt);
   const block = useCompileBlock();
-  const name = pdfName(main);
-  const stale = !compiling && result?.status !== "success" && !!result?.pdfPath;
-  const status = result?.pdfPath ? pdfAge(main, { compiling, status: result.status, finishedAt }) : compiling ? "Compiling…" : "";
+  // The document on screen, or the one that will be.
+  const document = result?.document ?? earlier?.document ?? building ?? target ?? main;
+  const name = document ? pdfName(documentName(document, files)) : "PDF";
+  const stale = !compiling && !!result && result.status !== "success" && !!result.pdfPath;
+  const status = result?.pdfPath
+    ? pdfAge(document, { compiling, building, status: result.status, finishedAt })
+    : earlier
+      ? pdfAge(document, { compiling, building, status: "success", finishedAt: earlier.at })
+      : compiling
+        ? "Compiling…"
+        : "";
 
   // "2 min ago" moves on by itself.
   const [, tick] = useState(0);
@@ -71,6 +82,7 @@ export function PdfGroup({ onClose }: PdfGroupProps) {
         )}
       </div>
       <CompileError />
+      <OtherDocumentNote />
       {block ? <CompileBlockNote block={block} /> : <TrustBanner />}
       <div className={block ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         <PdfViewer />
