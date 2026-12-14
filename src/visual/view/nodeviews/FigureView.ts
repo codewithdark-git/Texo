@@ -4,6 +4,7 @@
 import type { Node as PMNode } from "prosemirror-model";
 import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view";
 import { serializeNode } from "../../core";
+import { ownDocument } from "../../../workspace/documents";
 import { useWorkspace } from "../../../workspace/store";
 import { parentDir } from "../../../workspace/paths";
 import { setAttrs, type GetEnv } from "../commands";
@@ -13,11 +14,11 @@ import { button, el, type ViewFactory } from "./common";
 import { editSource } from "./RawView";
 
 /**
- * How a figure should name a project image: relative to the main document's
+ * How a figure should name a project image: relative to its document's
  * folder for LaTeX (where pdflatex runs), relative to the file for Markdown.
  */
 export function figurePath(file: string, fromFile: string, dialect: "latex" | "markdown"): string {
-  const base = dialect === "latex" ? parentDir(useWorkspace.getState().project?.mainDocument ?? "") : parentDir(fromFile);
+  const base = dialect === "latex" ? parentDir(ownDocument(fromFile) ?? "") : parentDir(fromFile);
   if (!base) return file;
   if (file.startsWith(base + "/")) return file.slice(base.length + 1);
   const up = base.split("/").map(() => "..").join("/");

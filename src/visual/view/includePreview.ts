@@ -7,6 +7,7 @@
 import { EditorState } from "prosemirror-state";
 import { EditorView, type MarkViewConstructor, type NodeViewConstructor } from "prosemirror-view";
 import { api } from "../../lib/api";
+import { ownDocument } from "../../workspace/documents";
 import { getModel, useWorkspace } from "../../workspace/store";
 import { parentDir } from "../../workspace/paths";
 import { createSession, dialectFor, helpersFor, type DocContext } from "../core";
@@ -55,7 +56,7 @@ export function includedFile(target: string, fromFile: string): string | null {
   return resolveInclude(
     target,
     fromFile,
-    ws.project?.mainDocument,
+    ownDocument(fromFile),
     ws.files.filter((f) => !f.isDir).map((f) => f.path),
   );
 }

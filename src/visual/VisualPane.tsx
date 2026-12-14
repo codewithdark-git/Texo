@@ -44,7 +44,7 @@ import "./view/visual.css";
 
 const TIP_KEY = "texo.visualTip";
 
-/** The preamble a file's page follows: its own, else the main document's (for \input files). */
+/** The preamble a file's page follows: its own, else its document's (for \input files). */
 function usePagePreamble(path: string, doc: EditorState["doc"] | undefined): string | null {
   const first = doc?.firstChild;
   const own = first?.type === schema.nodes.preamble ? (first.attrs.src as string) : null;
@@ -52,22 +52,22 @@ function usePagePreamble(path: string, doc: EditorState["doc"] | undefined): str
   useEffect(() => {
     setMain(null);
     if (!/\.(tex|ltx)$/i.test(path)) return;
-    const ws = useWorkspace.getState();
-    const mainDoc = ws.project?.mainDocument;
-    if (!mainDoc || mainDoc === path || !ws.project) return;
+    const project = useWorkspace.getState().project?.path;
+    if (!project) return;
     let cancelled = false;
-    const text = getModel(mainDoc)?.getValue();
     const take = (t: string | undefined) => {
       if (cancelled || !t) return;
       const at = t.indexOf("\\begin{document}");
       setMain(at === -1 ? null : t.slice(0, at));
     };
-    if (text !== undefined) take(text);
-    else
-      void api
-        .readFile(ws.project.path, mainDoc)
-        .then((c) => take(c.kind === "text" ? c.content : undefined))
-        .catch(() => {});
+    void (async () => {
+      const { partOf } = await api.resolveDocument(project, path);
+      if (cancelled || !partOf || partOf === path) return;
+      const open = getModel(partOf)?.getValue();
+      if (open !== undefined) return take(open);
+      const c = await api.readFile(project, partOf);
+      take(c.kind === "text" ? c.content : undefined);
+    })().catch(() => {});
     return () => {
       cancelled = true;
     };
