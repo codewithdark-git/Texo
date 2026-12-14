@@ -6,6 +6,7 @@ import { startFixerRun } from "../ai/agents/actions";
 import { openAgentDialog } from "../ai/agents/dialogStore";
 import { useChat } from "../ai/chat/chatStore";
 import { focusComposer } from "../ai/composer/composerFocus";
+import { openPaperTab } from "../ai/paper/openPaper";
 import { tabInView, useAiPanel } from "../ai/panel/aiPanelStore";
 import { closeAiTab } from "../ai/tabs/AiTabView";
 import { cycleTab, openChatTab, openPapersTab, useAiTabs } from "../ai/tabs/aiTabsStore";
@@ -19,7 +20,7 @@ import { COMPILER_NAMES, ENGINE_NAMES } from "./CompileControls";
 import { useCompile } from "./compileStore";
 import { getActiveEditor, showsVisual, toggleMode, type EditAction } from "./editorBridge";
 import { editorBridge, zoomEditor } from "./EditorPane";
-import { partOnScreen, useLayout, VISIBLE_VIEWS, type Layout, type PanelTab, type View } from "./layoutStore";
+import { partOnScreen, useLayout, VIEWS, type Layout, type PanelTab, type View } from "./layoutStore";
 import { usePalette } from "./paletteStore";
 import { pdfBridge, syncToPdf } from "./PdfViewer";
 import { useWorkspace, visualSupported } from "./store";
@@ -230,7 +231,7 @@ export function workspaceCommands(shell: ShellActions): Command[] {
     { id: "edit.comment", category: "Edit", title: "Comment or uncomment lines", when: codeInFront, run: inCode("editor.action.commentLine") },
     { id: "edit.wordWrap", category: "Edit", title: "Word wrap", run: () => setEditorPrefs({ wordWrap: !getEditorPrefs().wordWrap }) },
 
-    ...VISIBLE_VIEWS.map((view) => ({
+    ...VIEWS.map((view) => ({
       id: `view.${view}`,
       category: "View",
       title: VIEW_TITLES[view],
@@ -323,9 +324,11 @@ export function workspaceCommands(shell: ShellActions): Command[] {
     },
     { id: "chat.list", category: "Chat", title: "Your chats in this project", run: showChats },
 
+    { id: "tasks.paper", category: "Task", title: "Write a paper…", run: openPaperTab },
     { id: "tasks.fix", category: "Task", title: "Fix compile errors", run: () => void startFixerRun() },
     { id: "tasks.review", category: "Task", title: "Review paper…", run: () => openAgentDialog({ type: "review" }) },
     { id: "tasks.respond", category: "Task", title: "Respond to reviewers…", run: () => openAgentDialog({ type: "new", kind: "rebuttal" }) },
+    { id: "tasks.polish", category: "Task", title: "Polish the writing…", run: () => openAgentDialog({ type: "new", kind: "polish" }) },
     { id: "tasks.custom", category: "Task", title: "Custom task…", run: () => openAgentDialog({ type: "new", kind: "task" }) },
     { id: "tasks.openTab", category: "Task", title: "Open all tasks as a tab", run: () => useAiPanel.getState().show("agents") },
     { id: "tasks.agents", category: "Task", title: "Manage agents", run: () => ui().openSettings("agents") },
@@ -408,7 +411,7 @@ export const MENUS: MenuDef[] = [
     entries: [
       "palette.commands",
       "divider",
-      ...VISIBLE_VIEWS.map((v) => `view.${v}`),
+      ...VIEWS.map((v) => `view.${v}`),
       "view.problems",
       "view.output",
       "divider",
@@ -439,6 +442,7 @@ export const MENUS: MenuDef[] = [
       "document.showInPdf",
       "document.wordCount",
       "divider",
+      "tasks.paper",
       "tasks.fix",
       "tasks.review",
       "tasks.respond",
