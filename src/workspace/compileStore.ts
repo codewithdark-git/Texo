@@ -6,6 +6,7 @@ import {
   errorText,
   type CompileResult,
   type Compiler,
+  type DocumentTarget,
   type Engine,
   type Issue,
   type OutputChunk,
@@ -13,6 +14,7 @@ import {
 } from "../lib/api";
 import { monaco } from "../editor/monaco";
 import { MARKER_OWNER, markerSpan } from "../editor/markers";
+import { forgetDocuments, noteDocument } from "./documents";
 import { onProjectChanged, useWorkspace } from "./store";
 import { toast } from "../ui";
 
@@ -32,10 +34,26 @@ function loadAuto(): boolean {
   }
 }
 
+/** A build that ended, kept so its document can be shown again. */
+interface Kept {
+  result: CompileResult;
+  finishedAt: number;
+  output: string[];
+}
+
 interface CompileStore {
   compiling: boolean;
   queued: boolean;
+  /** What Compile builds now: the document the open file belongs to. */
+  target: DocumentTarget | null;
+  /** The document being built, when known beforehand. */
+  building: string | null;
+  /** The build that Problems, Output and the PDF show: the last one, or one the user went back to. */
   result: CompileResult | null;
+  /** The last build of each document since the project opened. */
+  kept: Record<string, Kept>;
+  /** Instead of `result`: a PDF built before the project was opened, shown when asked for. */
+  earlier: { document: string; path: string; at: number } | null;
   /** When the last compile finished (ms since epoch). */
   finishedAt: number | null;
   /** Console output of the current or last compile. */
@@ -49,8 +67,17 @@ interface CompileStore {
 
   init: () => Promise<void>;
   reset: () => void;
-  /** `byItself`: nobody asked for it (after a save, on opening). */
-  compile: (byItself?: boolean) => Promise<void>;
+  /**
+   * Builds the document `file` belongs to, by default the open file.
+   * `byItself`: nobody asked for it (after a save, on opening).
+   */
+  compile: (byItself?: boolean, file?: string | null) => Promise<void>;
+  /** Works out `target` again. Never builds. */
+  locate: () => Promise<void>;
+  /** Shows the target's last PDF and problems without building. */
+  showTarget: () => void;
+  /** Always builds `file`, whatever is open; null stops that. */
+  pin: (file: string | null) => Promise<void>;
   abort: () => Promise<void>;
   setAuto: (auto: boolean) => void;
   setCompiler: (compiler: Compiler) => Promise<void>;
@@ -65,6 +92,26 @@ let unlisten: UnlistenFn | null = null;
 let currentRun = 0;
 let autoTimer: ReturnType<typeof setTimeout> | undefined;
 let modelListener: monaco.IDisposable | null = null;
+let stopFollowing: (() => void) | null = null;
+/** Files saved since the last compile started; the next automatic one picks its document from them. */
+const changed = new Set<string>();
+/** What the queued compile is for. */
+let next: { file: string | null; asked: boolean } | null = null;
+/** Bumped for every `locate`, so a slow answer about another file is ignored. */
+let located = 0;
+
+/**
+ * The file an automatic compile is about: the open one if it was saved, else
+ * the last one saved. A deleted file says nothing about where it belonged.
+ */
+export function savedFile(saved: string[], active: string | null, exists: (path: string) => boolean): string | null {
+  if (active && saved.includes(active)) return active;
+  return saved.filter(exists).pop() ?? active;
+}
+
+/** The document whose PDF is on screen. */
+export const shownDocument = (s: Pick<CompileStore, "result" | "earlier">): string | null =>
+  s.result ? s.result.document : (s.earlier?.document ?? null);
 
 const pathOfModel = (model: monaco.editor.ITextModel) =>
   model.uri.scheme === "texo" ? model.uri.path.replace(/^\//, "") : null;
@@ -106,11 +153,16 @@ function applyMarkers(issues: Issue[]) {
 
 export const useCompile = create<CompileStore>((set, get) => {
   const projectPath = () => useWorkspace.getState().project?.path ?? null;
+  const openFile = () => useWorkspace.getState().active ?? null;
 
   return {
     compiling: false,
     queued: false,
+    target: null,
+    building: null,
     result: null,
+    kept: {},
+    earlier: null,
     finishedAt: null,
     output: [],
     toolchains: null,
@@ -135,10 +187,21 @@ export const useCompile = create<CompileStore>((set, get) => {
         if (path && issues) monaco.editor.setModelMarkers(model, MARKER_OWNER, markersFor(issues, path, model));
       });
       onProjectChanged((path) => {
+        // A saved chapter or root comment can change which document is which.
+        void get().locate();
         if (!get().auto || (path && !COMPILE_INPUT.test(path))) return;
+        changed.add(path);
         clearTimeout(autoTimer);
-        autoTimer = setTimeout(() => void get().compile(true), AUTO_DELAY_MS);
+        autoTimer = setTimeout(() => {
+          const files = new Set(useWorkspace.getState().files.map((f) => f.path));
+          void get().compile(true, savedFile([...changed], openFile(), (p) => files.has(p)));
+        }, AUTO_DELAY_MS);
       });
+      // Another tab changes what Compile would build, and builds nothing.
+      stopFollowing = useWorkspace.subscribe((s, prev) => {
+        if (s.active !== prev.active || s.project !== prev.project) void get().locate();
+      });
+      void get().locate();
       try {
         const settings = await api.getSettings();
         set({ compiler: settings.compiler });
@@ -156,45 +219,99 @@ export const useCompile = create<CompileStore>((set, get) => {
       unlisten = null;
       modelListener?.dispose();
       modelListener = null;
+      stopFollowing?.();
+      stopFollowing = null;
       onProjectChanged(null);
+      changed.clear();
+      next = null;
+      located++;
+      forgetDocuments();
       applyMarkers([]);
-      set({ compiling: false, queued: false, result: null, finishedAt: null, output: [], error: null, asked: false });
+      set({ compiling: false, queued: false, target: null, building: null, result: null, kept: {}, earlier: null, finishedAt: null, output: [], error: null, asked: false });
     },
 
-    compile: async (byItself = false) => {
+    locate: async () => {
+      const path = projectPath();
+      const run = ++located;
+      if (!path) return;
+      const file = openFile();
+      try {
+        const target = await api.resolveDocument(path, file);
+        if (run !== located) return;
+        set({ target });
+        if (file) noteDocument(file, target.partOf);
+      } catch {
+        // Compile asks again and reports what is wrong.
+      }
+    },
+
+    showTarget: () => {
+      const { target, kept } = get();
+      if (!target?.document) return;
+      const last = kept[target.document];
+      if (last?.result.pdfPath) set({ ...last, earlier: null, error: null });
+      else if (target.built) set({ result: null, finishedAt: null, output: [], error: null, earlier: { document: target.document, ...target.built } });
+      applyMarkers(get().result?.issues ?? []);
+    },
+
+    pin: async (file) => {
+      const path = projectPath();
+      if (!path) return;
+      try {
+        await api.pinDocument(path, file);
+      } catch (err) {
+        toast(errorText(err), "error");
+      }
+      await get().locate();
+    },
+
+    compile: async (byItself = false, file = openFile()) => {
       const path = projectPath();
       if (!path) return;
       if (get().compiling) {
-        // Compile again once the current run ends, with the newest files.
+        // Compile again once the current run ends, with the newest files. A
+        // save doesn't take the place of a document somebody asked for.
+        if (!byItself || !next?.asked) next = { file, asked: !byItself };
         set({ queued: true, asked: get().asked || !byItself });
         return;
       }
       clearTimeout(autoTimer);
+      changed.clear();
+      next = null as typeof next;
       const run = ++currentRun;
-      set({ compiling: true, queued: false, output: [], error: null, asked: !byItself });
+      const { target } = get();
+      const building = target && (target.pinned || file === openFile()) ? target.document : null;
+      set({ compiling: true, queued: false, building, output: [], error: null, asked: !byItself });
       await useWorkspace.getState().saveAll();
       // Saving just now reported each file as changed, which armed the
       // auto-compile timer; this run already has those edits, so drop it
       // rather than queueing a second, identical compile.
       clearTimeout(autoTimer);
+      changed.clear();
       let result: CompileResult | null = null;
       let error: string | null = null;
       try {
-        result = await api.compileProject(path);
+        result = await api.compileProject(path, file);
       } catch (err) {
         error = errorText(err);
       }
       // The workspace was reset or closed while this ran; its result is stale.
       if (run !== currentRun) return;
-      set({ compiling: false, error, ...(result ? { result, finishedAt: Date.now() } : {}) });
-      // The saved PDF shows up in the file tree with its badge.
-      const project = useWorkspace.getState().project;
-      if (result?.savedPdf && project && project.outputPdf !== result.savedPdf) {
-        useWorkspace.setState({ project: { ...project, outputPdf: result.savedPdf } });
-        toast(`PDF saved in your project as “${result.savedPdf}”. It updates after each successful compile.`, "info");
-      }
+      const done = result && { result, finishedAt: Date.now(), output: get().output };
+      const kept = done?.result.document ? { ...get().kept, [done.result.document]: done } : get().kept;
+      set({ compiling: false, building: null, error, kept, ...(done ? { ...done, earlier: null } : {}) });
       if (result) applyMarkers(result.issues);
-      if (get().queued) void get().compile(!get().asked);
+      const { project, files } = useWorkspace.getState();
+      if (result?.savedPdf && project) {
+        const saved = result.savedPdf;
+        const isMain = result.document === project.mainDocument;
+        const isNew = isMain ? project.outputPdf !== saved : !files.some((f) => f.path === saved);
+        // The main document's shows up in the file tree with its badge.
+        if (isMain && isNew) useWorkspace.setState({ project: { ...project, outputPdf: saved } });
+        if (isNew) toast(`PDF saved in your project as “${saved}”. It updates after each successful compile.`, "info");
+      }
+      void get().locate();
+      if (get().queued) void get().compile(!get().asked, next?.file);
     },
 
     abort: async () => {
@@ -241,7 +358,7 @@ export const useCompile = create<CompileStore>((set, get) => {
       try {
         await api.trustProject(path);
         toast("Project trusted. Its latexmkrc will run from now on.");
-        void get().compile();
+        void get().compile(false, get().result?.document);
       } catch (err) {
         set({ error: errorText(err) });
       }

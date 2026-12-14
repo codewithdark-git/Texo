@@ -9,7 +9,7 @@ import {
   type Settings,
   type Template,
 } from "./lib/api";
-import { copyFolderToProjects, isMissing, needsMainChoice, readOnlyMessage } from "./lib/openProject";
+import { copyFolderToProjects, copyTexToProjects, isMissing, loneFileMessage, needsMainChoice, readOnlyMessage } from "./lib/openProject";
 import type { SortDir, SortKey } from "./lib/projects";
 import { toast, trashName } from "./ui";
 
@@ -39,6 +39,8 @@ export type ViewMode = "list" | "grid";
 export type OpenPrompt =
   /** Texo can't write its files there; offer an editable copy. */
   | { kind: "readOnly"; path: string; message: string }
+  /** A .tex file in Downloads or the like; offer to copy it and what it uses. */
+  | { kind: "loneFile"; path: string; message: string }
   /** Several files could be the main document; let the user pick in one click. */
   | { kind: "chooseMain"; project: ProjectSummary }
   /** A listed folder can't be found; offer to find it or remove it from the list. */
@@ -100,6 +102,8 @@ interface AppStore extends Prefs {
   openFolder: (path: string) => Promise<boolean>;
   /** Copies a read-only folder into the projects folder and opens the copy. */
   copyToProjects: (path: string) => Promise<void>;
+  /** Copies a .tex file and what it uses into a new project and opens it. */
+  copyTexFile: (path: string) => Promise<void>;
   /** Re-points a missing project at the folder the user found. */
   relocate: (missing: ProjectSummary, path: string) => Promise<void>;
   /** Imports a .zip or .tar.gz as a new project and opens it. */
@@ -224,7 +228,9 @@ export const useApp = create<AppStore>((set, get) => {
       } catch (err) {
         const text = errorText(err);
         const readOnly = readOnlyMessage(text);
+        const lone = loneFileMessage(text);
         if (readOnly) set({ openPrompt: { kind: "readOnly", path, message: readOnly } });
+        else if (lone) set({ openPrompt: { kind: "loneFile", path, message: lone } });
         else set({ error: text });
         return false;
       }
@@ -240,6 +246,14 @@ export const useApp = create<AppStore>((set, get) => {
       set({ openProject: copy });
       toast(`Made an editable copy, “${copy.name}”, in your projects folder`);
       if (needsMainChoice(copy)) set({ openPrompt: { kind: "chooseMain", project: copy } });
+    },
+    copyTexFile: async (path) => {
+      const made = await act(() => copyTexToProjects(path));
+      if (!made) return;
+      void compileOnceOpened(made.path);
+      set({ openProject: made });
+      toast(`Made the project “${made.name}” in your projects folder`);
+      for (const notice of made.notices ?? []) toast(notice, "info");
     },
     relocate: async (missing, path) => {
       if (!(await get().openFolder(path))) return;
