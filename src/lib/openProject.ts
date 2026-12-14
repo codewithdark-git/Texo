@@ -7,6 +7,17 @@ import type { ProjectSummary } from "./api";
 /** Prefix the backend puts on "can't write here" errors (`project::READ_ONLY_MARK`). */
 export const READ_ONLY_MARK = "[read-only] ";
 
+/** Prefix on the error for a .tex file among unrelated files (`project::LONE_FILE_MARK`). */
+export const LONE_FILE_MARK = "[lone-file] ";
+
+/** Copies a single .tex file and the files it uses into a new project. */
+export const copyTexToProjects = (path: string) => invoke<ProjectSummary>("copy_tex_to_projects", { path });
+
+/** The plain message of a lone-file error, or null for any other error. */
+export function loneFileMessage(error: string): string | null {
+  return error.startsWith(LONE_FILE_MARK) ? error.slice(LONE_FILE_MARK.length) : null;
+}
+
 /** Copies a folder Texo can't write to into the projects folder as a new project. */
 export const copyFolderToProjects = (path: string) =>
   invoke<ProjectSummary>("copy_folder_to_projects", { path });

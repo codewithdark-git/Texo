@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectSummary } from "./api";
-import { describeCandidate, isMissing, lastKnownPlace, needsMainChoice, readOnlyMessage } from "./openProject";
+import { describeCandidate, isMissing, lastKnownPlace, loneFileMessage, needsMainChoice, readOnlyMessage } from "./openProject";
 
 const project = (extra: Partial<ProjectSummary> = {}): ProjectSummary => ({
   id: "1",
@@ -21,6 +21,11 @@ describe("open flow helpers", () => {
   it("recognises read-only errors from the backend", () => {
     expect(readOnlyMessage("[read-only] Texo can't save its own files")).toBe("Texo can't save its own files");
     expect(readOnlyMessage("You don't have permission to open this folder.")).toBeNull();
+  });
+
+  it("recognises a single file among others, which gets copied instead", () => {
+    expect(loneFileMessage("[lone-file] a.tex is in your Downloads folder")).toBe("a.tex is in your Downloads folder");
+    expect(loneFileMessage("[read-only] no")).toBeNull();
   });
 
   it("asks for a main document only when there is a real choice", () => {

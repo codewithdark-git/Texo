@@ -1,5 +1,5 @@
 // The questions opening a project can raise: a read-only folder (make an
-// editable copy?), several possible main documents (which one is the paper?)
+// editable copy?), a single .tex file (make a project from it?), several possible main documents (which one is the paper?)
 // and a listed folder that has gone missing (find it, or remove it from the
 // list?). Rendered once at the app level, over the dashboard or workspace.
 import { useState } from "react";
@@ -18,6 +18,8 @@ export function OpenFlowDialogs() {
   switch (prompt.kind) {
     case "readOnly":
       return <ReadOnlyDialog prompt={prompt} onClose={close} />;
+    case "loneFile":
+      return <LoneFileDialog prompt={prompt} onClose={close} />;
     case "chooseMain":
       return <ChooseMainDialog prompt={prompt} onClose={close} />;
     case "missing":
@@ -50,6 +52,28 @@ function ReadOnlyDialog({
           }}
         >
           Make an editable copy
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+function LoneFileDialog({ prompt, onClose }: { prompt: Extract<OpenPrompt, { kind: "loneFile" }>; onClose: () => void }) {
+  const copyTexFile = useApp((s) => s.copyTexFile);
+  return (
+    <Modal title="Make a project from this file?" onClose={onClose}>
+      <p className="text-sm leading-[1.45] break-words">{prompt.message}</p>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button
+          autoFocus
+          variant="primary"
+          onClick={() => {
+            onClose();
+            void copyTexFile(prompt.path);
+          }}
+        >
+          Copy into a new project
         </Button>
       </div>
     </Modal>
