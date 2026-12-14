@@ -39,7 +39,7 @@ const LEFTOVER_SUFFIXES: &[&str] = &[".bbl", ".out"];
 #[derive(Debug, Default, Clone)]
 pub struct Excludes {
     /// Lower-cased, `/`-separated paths of the compiled PDF(s) Texo saves
-    /// next to the main document.
+    /// next to its documents.
     pdfs: Vec<String>,
     /// The project folder, to look for build leftovers beside `.bbl` and
     /// `.out` files. Without it they are always left out.
@@ -48,6 +48,14 @@ pub struct Excludes {
 
 impl Excludes {
     pub fn for_project(dir: &Path) -> Self {
+        let mut ex = Self::for_build(dir);
+        ex.pdfs.extend(crate::document::read(dir).outputs.values().map(|p| p.to_lowercase()));
+        ex
+    }
+
+    /// For a copy that gets built: the PDFs of other documents stay in, as
+    /// the main one may show them (a figure drawn in its own `.tex`).
+    pub fn for_build(dir: &Path) -> Self {
         let mut pdfs = Vec::new();
         if let Some(meta) = project::read_meta(dir) {
             if let Some(main) = meta.main_document.as_deref() {
