@@ -18,7 +18,7 @@ use std::time::Instant;
 use serde_json::{json, Value};
 
 use super::{AgentKind, Limits, Outcome};
-use crate::agents::run_loop::{LoopEnd, RunCx};
+use crate::agents::run_loop::{compile_failed, LoopEnd, RunCx};
 use crate::agents::tools::build;
 use crate::agents::tools::registry::*;
 use crate::agents::types::{cap, one_line, ChangeEntry, Phase, PhaseStatus, ProgressUpdate, Report, RunProgress, Step, StepKind};
@@ -241,6 +241,14 @@ pub fn next_step(s: &FixState) -> Next {
     }
 }
 
+/// Marks the step when the document didn't compile.
+fn checked(build: &build::BuildState, mut step: Step) -> Step {
+    if step.ok && build.last().is_some_and(|r| r.status != Status::Success) {
+        step.data = Some(compile_failed());
+    }
+    step
+}
+
 fn compile_step(text: &str, ok: bool, ms: u64) -> Step {
     Step {
         n: 0,
@@ -316,7 +324,7 @@ pub fn fix_report(last: Option<&CompileResult>, rounds: u32, can_compile: bool) 
                 if missing.len() == 1 { "it" } else { "them" },
             )
         } else {
-            format!("Texo couldn't fully fix the document after {rounds} compile round(s).")
+            format!("Texo couldn't fully fix the document after {}.", if rounds == 1 { "1 compile".to_string() } else { format!("{rounds} compiles") })
         };
         let errs: Vec<String> = last.map(|r| errors(r).into_iter().take(5).map(issue_text).collect()).unwrap_or_default();
         if !errs.is_empty() {
@@ -368,7 +376,7 @@ async fn drive(kind: &Fixer, cx: &RunCx) -> AiResult<Outcome> {
         };
         // Compiling doesn't work here (no main document …): don't insist on it.
         can_compile = ok;
-        cx.shared.record(compile_step(&text, ok, started.elapsed().as_millis() as u64), false);
+        cx.shared.record(checked(&tcx.build, compile_step(&text, ok, started.elapsed().as_millis() as u64)), false);
         cx.shared.update(|run| run.usage.tool_calls += 1);
         let last = tcx.build.last();
         if let Some(r) = &last {
@@ -438,6 +446,21 @@ async fn drive(kind: &Fixer, cx: &RunCx) -> AiResult<Outcome> {
     };
 
     let build = &cx.tool_cx.build;
+    // Files changed after the last compile: what it said is out of date, so
+    // Texo compiles once more itself before it reports.
+    if can_compile && edited_since_compile(&sh.snapshot().steps) {
+        let started = Instant::now();
+        let tcx = &cx.tool_cx;
+        let check = build::compile_check(tcx.build.clone(), tcx.root.clone(), tcx.overlay.clone(), cx.cancel()).await;
+        cx.cancel().check()?;
+        let (text, ok) = match check {
+            Ok(t) => (t, true),
+            Err(e) => (format!("Error: {e}"), false),
+        };
+        can_compile = ok;
+        sh.record(checked(&tcx.build, compile_step(&text, ok, started.elapsed().as_millis() as u64)), false);
+        sh.update(|run| run.usage.tool_calls += 1);
+    }
     let (report, summary) = fix_report(build.last().as_ref(), build.rounds(), can_compile);
     let fixed = build.last().is_some_and(|r| r.status == Status::Success);
     sh.update(|run| finish_phases(&mut run.progress, fixed, can_compile));
@@ -524,6 +547,7 @@ mod tests {
     fn result(status: Status, issues: Vec<crate::texlog::Issue>, hints: Vec<String>) -> CompileResult {
         CompileResult {
             status,
+            document: None,
             compiler: None,
             engine: Default::default(),
             pdf_path: None,
@@ -567,7 +591,7 @@ mod tests {
         assert_eq!(r.data["remaining"][0]["file"], "main.tex");
         assert_eq!(r.data["remaining"][0]["line"], 12);
         let s = summary.unwrap();
-        assert!(s.contains("couldn't fully fix") && s.contains("after 3 compile round(s)"), "{s}");
+        assert!(s.contains("couldn't fully fix") && s.contains("after 3 compiles"), "{s}");
         assert!(s.contains("main.tex:12 Missing } inserted.") && s.contains("A brace is missing."), "{s}");
 
         let mut pkg = error("main.tex", 2, "File `foo.sty' not found.");
