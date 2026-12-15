@@ -1,0 +1,32 @@
+{
+ "batchcomplete": true,
+ "continue": {
+  "sroffset": 2,
+  "continue": "-||"
+ },
+ "query": {
+  "searchinfo": {
+   "totalhits": 7315
+  },
+  "search": [
+   {
+    "ns": 0,
+    "title": "Diffusion model",
+    "pageid": 71912239,
+    "size": 86952,
+    "wordcount": 9589,
+    "snippet": "<span class=\"searchmatch\">diffusion</span> <span class=\"searchmatch\">models</span>, also known as <span class=\"searchmatch\">diffusion</span>-based generative <span class=\"searchmatch\">models</span> or score-based generative <span class=\"searchmatch\">models</span>, are a class of latent variable generative <span class=\"searchmatch\">models</span>.",
+    "timestamp": "2026-11-21T07:01:15Z"
+   },
+   {
+    "ns": 0,
+    "title": "Bass diffusion model",
+    "pageid": 6837693,
+    "size": 18227,
+    "wordcount": 2387,
+    "snippet": "The Bass <span class=\"searchmatch\">model</span> or Bass <span class=\"searchmatch\">diffusion</span> <span class=\"searchmatch\">model</span> was developed by Frank Bass. It consists of a simple differential equation that describes the process of how new",
+    "timestamp": "2026-09-07T15:08:55Z"
+   }
+  ]
+ }
+}

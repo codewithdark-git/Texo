@@ -1,0 +1,44 @@
+{
+ "items": [
+  {
+   "tags": [
+    "tables",
+    "beamer",
+    "siunitx",
+    "booktabs"
+   ],
+   "question_score": 0,
+   "is_accepted": false,
+   "has_accepted_answer": true,
+   "answer_count": 1,
+   "is_answered": true,
+   "question_id": 739497,
+   "item_type": "question",
+   "score": 0,
+   "last_activity_date": 1742726180,
+   "creation_date": 1742678680,
+   "excerpt": "im having some trouble trying to use overlays and the siunitx S <span class=\"highlight\">column</span> type with <span class=\"highlight\">booktabs</span>. The problem arises when both the <span class=\"highlight\">booktabs</span> and the S <span class=\"highlight\">column</span> needs the \\\\ break. how to fix this? &hellip; ={\\,},\n}\n\n%% <span class=\"highlight\">Booktabs</span>\n\\usepackage{<span class=\"hi",
+   "title": "Conflict between booktabs, siunitx column, tables and beamer overlays"
+  },
+  {
+   "tags": [
+    "tables"
+   ],
+   "question_score": 1,
+   "is_accepted": false,
+   "has_accepted_answer": true,
+   "answer_count": 2,
+   "is_answered": true,
+   "question_id": 484697,
+   "item_type": "question",
+   "score": 1,
+   "last_activity_date": 1555259959,
+   "creation_date": 1555182819,
+   "excerpt": "I am looking for a way to align my last <span class=\"highlight\">column</span> which is stretched. &hellip; Looked for an answer at: <span class=\"highlight\">booktabs</span> with custom <span class=\"highlight\">column</span> spacing\n\nI tried using the online table generator for LaTeX, and I had a table working. &hellip; ",
+   "title": "LaTeX booktabs table, column shifted"
+  }
+ ],
+ "has_more": true,
+ "quota_max": 300,
+ "quota_remaining": 298
+}
