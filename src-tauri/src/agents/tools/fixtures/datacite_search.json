@@ -1,0 +1,130 @@
+{
+ "data": [
+  {
+   "id": "10.34740/kaggle/dsv/7121545",
+   "type": "dois",
+   "attributes": {
+    "doi": "10.34740/kaggle/dsv/7121545",
+    "identifiers": [],
+    "creators": [
+     {
+      "name": "The world air quality index",
+      "affiliation": [],
+      "nameIdentifiers": []
+     }
+    ],
+    "titles": [
+     {
+      "title": "Air Quality Index May 2019 - April 2020 Pakistan"
+     }
+    ],
+    "publisher": "Kaggle",
+    "container": {},
+    "publicationYear": 2023,
+    "subjects": [],
+    "contributors": [],
+    "dates": [],
+    "language": null,
+    "types": {
+     "schemaOrg": "Dataset",
+     "resourceTypeGeneral": "Dataset",
+     "citeproc": "dataset",
+     "bibtex": "misc",
+     "ris": "DATA"
+    },
+    "relatedIdentifiers": [],
+    "relatedItems": [],
+    "sizes": [],
+    "formats": [],
+    "version": null,
+    "rightsList": [],
+    "descriptions": [],
+    "geoLocations": [],
+    "fundingReferences": [],
+    "url": "https://www.kaggle.com/dsv/7121545",
+    "contentUrl": null,
+    "metadataVersion": 0,
+    "schemaVersion": null,
+    "source": "api",
+    "isActive": true,
+    "state": "findable",
+    "reason": null,
+    "viewCount": 0,
+    "downloadCount": 0,
+    "referenceCount": 0,
+    "citationCount": 0,
+    "partCount": 0,
+    "partOfCount": 0,
+    "versionCount": 0,
+    "versionOfCount": 0,
+    "created": "2023-12-04T14:21:30Z",
+    "registered": "2023-12-04T14:21:30Z",
+    "published": null,
+    "updated": "2023-12-04T14:21:30Z"
+   }
+  },
+  {
+   "id": "10.34740/kaggle/dsv/6909048",
+   "type": "dois",
+   "attributes": {
+    "doi": "10.34740/kaggle/dsv/6909048",
+    "identifiers": [],
+    "creators": [
+     {
+      "name": "The world air quality index",
+      "affiliation": [],
+      "nameIdentifiers": []
+     }
+    ],
+    "titles": [
+     {
+      "title": "Air Quality Index May 2019 - April 2020 Pakistan"
+     }
+    ],
+    "publisher": "Kaggle",
+    "container": {},
+    "publicationYear": 2023,
+    "subjects": [],
+    "contributors": [],
+    "dates": [],
+    "language": null,
+    "types": {
+     "schemaOrg": "Dataset",
+     "resourceTypeGeneral": "Dataset",
+     "citeproc": "dataset",
+     "bibtex": "misc",
+     "ris": "DATA"
+    },
+    "relatedIdentifiers": [],
+    "relatedItems": [],
+    "sizes": [],
+    "formats": [],
+    "version": null,
+    "rightsList": [],
+    "descriptions": [],
+    "geoLocations": [],
+    "fundingReferences": [],
+    "url": "https://www.kaggle.com/dsv/6909048",
+    "contentUrl": null,
+    "metadataVersion": 0,
+    "schemaVersion": null,
+    "source": "api",
+    "isActive": true,
+    "state": "findable",
+    "reason": null,
+    "viewCount": 0,
+    "downloadCount": 0,
+    "referenceCount": 0,
+    "citationCount": 0,
+    "partCount": 0,
+    "partOfCount": 0,
+    "versionCount": 0,
+    "versionOfCount": 0,
+    "created": "2023-11-07T11:37:12Z",
+    "registered": "2023-11-07T11:37:13Z",
+    "published": null,
+    "updated": "2023-11-07T11:37:13Z"
+   }
+  }
+ ]
+}

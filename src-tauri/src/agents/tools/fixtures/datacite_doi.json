@@ -1,0 +1,102 @@
+{
+ "data": {
+  "id": "10.5281/zenodo.5251825",
+  "type": "dois",
+  "attributes": {
+   "doi": "10.5281/zenodo.5251825",
+   "prefix": "10.5281",
+   "suffix": "zenodo.5251825",
+   "identifiers": [],
+   "alternateIdentifiers": [],
+   "creators": [
+    {
+     "name": "Qifan Liu",
+     "affiliation": [
+      "Air Quality Processes Research Section, Environment and Climate Change Canada"
+     ],
+     "nameIdentifiers": []
+    },
+    {
+     "name": "Li, Li",
+     "nameType": "Personal",
+     "givenName": "Li",
+     "familyName": "Li",
+     "affiliation": [
+      "School of Public Health, University of Nevada Reno"
+     ],
+     "nameIdentifiers": []
+    }
+   ],
+   "titles": [
+    {
+     "title": "Uncovering global-scale risks from commercial chemicals in air"
+    }
+   ],
+   "publisher": "Zenodo",
+   "container": {},
+   "publicationYear": 2021,
+   "subjects": [],
+   "contributors": [],
+   "dates": [
+    {
+     "date": "2021-08-25",
+     "dateType": "Issued"
+    }
+   ],
+   "language": "en",
+   "types": {
+    "ris": "DATA",
+    "bibtex": "misc",
+    "citeproc": "dataset",
+    "schemaOrg": "Dataset",
+    "resourceTypeGeneral": "Dataset"
+   },
+   "relatedIdentifiers": [],
+   "relatedItems": [],
+   "sizes": [],
+   "formats": [],
+   "version": null,
+   "rightsList": [
+    {
+     "rights": "Creative Commons Attribution 4.0 International",
+     "rightsUri": "https://creativecommons.org/licenses/by/4.0/legalcode",
+     "schemeUri": "https://spdx.org/licenses/",
+     "rightsIdentifier": "cc-by-4.0",
+     "rightsIdentifierScheme": "SPDX"
+    },
+    {
+     "rights": "Open Access",
+     "rightsUri": "info:eu-repo/semantics/openAccess"
+    }
+   ],
+   "descriptions": [
+    {
+     "description": "Data presented in the manuscript \"Uncovering global-scale risks from commercial chemicals in air\" by Liu et al. (2021).",
+     "descriptionType": "Abstract"
+    }
+   ],
+   "geoLocations": [],
+   "fundingReferences": [],
+   "url": "https://zenodo.org/record/5251825",
+   "contentUrl": null,
+   "metadataVersion": 0,
+   "schemaVersion": "http://datacite.org/schema/kernel-4",
+   "source": "mds",
+   "isActive": true,
+   "state": "findable",
+   "reason": null,
+   "viewCount": 0,
+   "downloadCount": 0,
+   "referenceCount": 0,
+   "citationCount": 0,
+   "partCount": 0,
+   "partOfCount": 0,
+   "versionCount": 0,
+   "versionOfCount": 0,
+   "created": "2021-08-25T02:13:39.000Z",
+   "registered": "2021-08-25T02:13:40.000Z",
+   "published": "2021",
+   "updated": "2021-08-25T02:13:40.000Z"
+  }
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "id": "scikit-learn/iris",
+ "author": "scikit-learn",
+ "gated": false,
+ "tags": [
+  "license:cc0-1.0",
+  "size_categories:n<1K",
+  "format:csv",
+  "modality:tabular",
+  "modality:text",
+  "library:datasets",
+  "library:pandas",
+  "library:mlcroissant",
+  "library:polars",
+  "region:us"
+ ],
+ "description": "\n\t\n\t\t\n\t\n\t\n\t\tIris Species Dataset\n\t\n\nThe Iris dataset was used in R.A. Fisher's classic 1936 paper, The Use of Multiple Measurements in Taxonomic Problems, and can also be found on the UCI Machine Learning Repository.\nIt includes three iris species with 50 samples each as well as some properties about each flower. One flower species is linearly separable from the other two, but the other two are no",
+ "downloads": 21001,
+ "cardData": {
+  "license": "cc0-1.0"
+ },
+ "createdAt": "2022-06-20T14:10:10.000Z",
+ "lastModified": "2022-06-20T14:17:01.000Z"
+}

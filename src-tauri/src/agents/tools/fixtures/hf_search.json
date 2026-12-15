@@ -1,0 +1,96 @@
+[
+ {
+  "id": "Hebrish/Irish-English-Sentences",
+  "author": "Hebrish",
+  "cardData": {
+   "license": "cc-by-4.0",
+   "language": [
+    "en"
+   ],
+   "task_categories": [
+    "automatic-speech-recognition"
+   ],
+   "pretty_name": "Irish English Sentences",
+   "tags": [
+    "speech",
+    "asr",
+    "fine-tuning",
+    "single-speaker",
+    "irish-english",
+    "english"
+   ],
+   "size_categories": [
+    "n<1K"
+   ],
+   "configs": [
+    {
+     "config_name": "takes",
+     "default": true,
+     "data_files": [
+      {
+       "split": "train",
+       "path": "data/train-*.parquet"
+      }
+     ]
+    },
+    {
+     "config_name": "sentences",
+     "data_files": [
+      {
+       "split": "train",
+       "path": "sentences/train.parquet"
+      }
+     ]
+    }
+   ]
+  },
+  "gated": "auto",
+  "description": "\n\t\n\t\t\n\t\n\t\n\t\tIrish English Sentences\n\t\n\n\n  \nAudio dataset, split-out. Rows copied from the master, danielrosehill/Read-Aloud-Voice-Sentences, so one task can be browsed alone. Training reads the master, not this copy. Every audio dataset as one tree, with hours: the audio index. How every dataset fits together: the dataset index.\n\n\nEveryday sentences in Irish English read by one speaker born in Ire",
+  "downloads": 59528,
+  "tags": [
+   "task_categories:automatic-speech-recognition",
+   "language:en",
+   "license:cc-by-4.0",
+   "size_categories:n<1K",
+   "format:parquet",
+   "modality:audio",
+   "modality:text",
+   "library:datasets",
+   "library:dask",
+   "library:polars",
+   "library:mlcroissant",
+   "doi:10.57967/hf/11129",
+   "region:us",
+   "speech",
+   "asr",
+   "fine-tuning",
+   "single-speaker",
+   "irish-english",
+   "english"
+  ],
+  "createdAt": "2026-10-20T15:51:44.000Z"
+ },
+ {
+  "id": "scikit-learn/iris",
+  "author": "scikit-learn",
+  "cardData": {
+   "license": "cc0-1.0"
+  },
+  "gated": false,
+  "description": "\n\t\n\t\t\n\t\n\t\n\t\tIris Species Dataset\n\t\n\nThe Iris dataset was used in R.A. Fisher's classic 1936 paper, The Use of Multiple Measurements in Taxonomic Problems, and can also be found on the UCI Machine Learning Repository.\nIt includes three iris species with 50 samples each as well as some properties about each flower. One flower species is linearly separable from the other two, but the other two are no",
+  "downloads": 21001,
+  "tags": [
+   "license:cc0-1.0",
+   "size_categories:n<1K",
+   "format:csv",
+   "modality:tabular",
+   "modality:text",
+   "library:datasets",
+   "library:pandas",
+   "library:mlcroissant",
+   "library:polars",
+   "region:us"
+  ],
+  "createdAt": "2022-06-20T14:10:10.000Z"
+ }
+]

@@ -1,0 +1,161 @@
+{
+ "hits": {
+  "hits": [
+   {
+    "id": 5251825,
+    "doi": "10.5281/zenodo.5251825",
+    "conceptdoi": "10.5281/zenodo.5251824",
+    "title": "Uncovering global-scale risks from commercial chemicals in air",
+    "created": "2021-08-25T02:13:36.996002+00:00",
+    "metadata": {
+     "title": "Uncovering global-scale risks from commercial chemicals in air",
+     "doi": "10.5281/zenodo.5251825",
+     "publication_date": "2021-08-25",
+     "description": "<p>Data presented in the manuscript &quot;Uncovering global-scale risks from commercial chemicals in air&quot; by Liu et al. (2021).</p>",
+     "access_right": "open",
+     "creators": [
+      {
+       "name": "Qifan Liu",
+       "affiliation": "Air Quality Processes Research Section, Environment and Climate Change Canada"
+      },
+      {
+       "name": "Li Li",
+       "affiliation": "School of Public Health, University of Nevada Reno"
+      }
+     ],
+     "language": "eng",
+     "resource_type": {
+      "title": "Dataset",
+      "type": "dataset"
+     },
+     "license": {
+      "id": "cc-by-4.0"
+     }
+    },
+    "links": {
+     "self_html": "https://zenodo.org/records/5251825",
+     "doi": "https://doi.org/10.5281/zenodo.5251825"
+    },
+    "files": [
+     {
+      "id": "fcb28229-2a4b-4882-a056-d2c43c8f81ca",
+      "key": "Extended Data Figure 5.xlsx",
+      "size": 9497,
+      "checksum": "md5:83e7918792018ec528ae4243063fec17",
+      "links": {
+       "self": "https://zenodo.org/api/records/5251825/files/Extended%20Data%20Figure%205.xlsx/content"
+      }
+     },
+     {
+      "id": "c260d448-b071-4e71-b2d4-64c62c10fbf7",
+      "key": "Main_Figure 4.xlsx",
+      "size": 25367,
+      "checksum": "md5:ceebbdcd5e7701305a8a39b6e5ee8ecd",
+      "links": {
+       "self": "https://zenodo.org/api/records/5251825/files/Main_Figure%204.xlsx/content"
+      }
+     },
+     {
+      "id": "0bc788fa-69d8-44c1-aeeb-c31242fd13d2",
+      "key": "Main_Figure 3.xlsx",
+      "size": 13836,
+      "checksum": "md5:cfe51866c4cd2870ade3f95b69d03054",
+      "links": {
+       "self": "https://zenodo.org/api/records/5251825/files/Main_Figure%203.xlsx/content"
+      }
+     }
+    ],
+    "stats": {
+     "downloads": 1098,
+     "unique_downloads": 862,
+     "views": 914,
+     "unique_views": 848,
+     "version_downloads": 1083,
+     "version_unique_downloads": 861,
+     "version_unique_views": 846,
+     "version_views": 911
+    }
+   },
+   {
+    "id": 23116220,
+    "doi": "10.5281/zenodo.23116220",
+    "conceptdoi": "10.5281/zenodo.23116219",
+    "title": "Air quality hourly averages at every EPA monitoring station, Victoria, latest year",
+    "created": "2026-10-03T06:21:28.351862+00:00",
+    "metadata": {
+     "title": "Air quality hourly averages at every EPA monitoring station, Victoria, latest year",
+     "doi": "10.5281/zenodo.23116220",
+     "publication_date": "2026-10-03",
+     "description": "<p>Every validated hourly air quality and weather reading from EPA Victoria&#x27;s monitoring stations for the latest full year, about 880,000 rows, one row per station, measure and hour.</p><p>This is the 2026-10-03 version of this dataset on publicdata.au, with 884,554 rows and 17 fields. The same version is kept at <a href=\"https://publicdata.au/d/vic-air-quality-hourly/v/2026-10-03/\">https://p",
+     "access_right": "open",
+     "creators": [
+      {
+       "name": "Environment Protection Authority Victoria",
+       "affiliation": null
+      }
+     ],
+     "contributors": [
+      {
+       "name": "National Digital",
+       "affiliation": null,
+       "type": "DataCurator"
+      }
+     ],
+     "version": "2026-10-03",
+     "language": "eng",
+     "resource_type": {
+      "title": "Dataset",
+      "type": "dataset"
+     },
+     "license": {
+      "id": "cc-by-4.0"
+     }
+    },
+    "links": {
+     "self_html": "https://zenodo.org/records/23116220",
+     "doi": "https://doi.org/10.5281/zenodo.23116220"
+    },
+    "files": [
+     {
+      "id": "17867ddd-d734-46f6-a873-3d2e5504e7bf",
+      "key": "schema.json",
+      "size": 2548,
+      "checksum": "md5:52d4488174249e7ff6a8cd5ee2aae297",
+      "links": {
+       "self": "https://zenodo.org/api/records/23116220/files/schema.json/content"
+      }
+     },
+     {
+      "id": "a0dfccc1-a3b1-4ad8-9827-9f155bc09a87",
+      "key": "data.csv",
+      "size": 197973749,
+      "checksum": "md5:cfa7e5ced1fc4a1727a0c2fdc951a3f2",
+      "links": {
+       "self": "https://zenodo.org/api/records/23116220/files/data.csv/content"
+      }
+     },
+     {
+      "id": "7c7d01fd-7b0d-46fc-8f7b-a416cd780f40",
+      "key": "data.json",
+      "size": 465114199,
+      "checksum": "md5:f244216d9c09852762ee225b5a6313a3",
+      "links": {
+       "self": "https://zenodo.org/api/records/23116220/files/data.json/content"
+      }
+     }
+    ],
+    "stats": {
+     "downloads": 272,
+     "unique_downloads": 252,
+     "views": 80,
+     "unique_views": 72,
+     "version_downloads": 272,
+     "version_unique_downloads": 252,
+     "version_unique_views": 72,
+     "version_views": 80
+    }
+   }
+  ],
+  "total": 2
+ }
+}
