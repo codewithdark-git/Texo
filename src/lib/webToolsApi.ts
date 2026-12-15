@@ -12,6 +12,8 @@ export type ServiceSecret = "openalex" | "semanticScholar" | "tavily" | "brave";
 export type PaperSource = "s2" | "crossref" | "arxiv" | "openalex";
 /** Which paper sources the search may ask (all on by default). */
 export type SourceSet = Record<PaperSource, boolean>;
+/** The open services agents may ask without a key, as the backend names them. */
+export type OpenSource = "huggingface" | "zenodo" | "openml" | "datacite" | "figshare" | "wikipedia" | "github" | "stackexchange" | "hackernews";
 export type SearchProvider = "tavily" | "brave" | "searxng";
 
 export interface SecretStatus {
@@ -29,6 +31,8 @@ export interface WebSettings {
   /** Sent to Crossref as `mailto` only when set. */
   contactEmail: string | null;
   sources: SourceSet;
+  /** Which open services agents may ask (all on by default; missing from an older backend). */
+  openSources?: Partial<Record<OpenSource, boolean>>;
 }
 
 export interface WebToolsStatus {
@@ -54,6 +58,8 @@ export interface WebSettingsPatch {
   contactEmail?: string;
   /** Only the sources named change. */
   sources?: Partial<SourceSet>;
+  /** Only the services named change. */
+  openSources?: Partial<Record<OpenSource, boolean>>;
 }
 
 export const SERVICE_LABELS: Record<ServiceSecret, string> = {
@@ -86,6 +92,32 @@ export const SOURCE_LABELS: Record<PaperSource, string> = {
   arxiv: "arXiv",
   openalex: "OpenAlex",
 };
+
+/** The open services in the order the settings page lists them: for data, then for everything else. */
+export const OPEN_SOURCES: { title: string; items: { id: OpenSource; label: string; help: string }[] }[] = [
+  {
+    title: "Datasets",
+    items: [
+      { id: "huggingface", label: "Hugging Face", help: "Machine learning datasets, with sample rows." },
+      { id: "zenodo", label: "Zenodo", help: "Research data from every field." },
+      { id: "openml", label: "OpenML", help: "Tables for machine learning, found by their exact name." },
+      { id: "datacite", label: "DataCite", help: "Records of datasets that have a DOI." },
+      { id: "figshare", label: "Figshare", help: "Data and tables that belong to papers." },
+    ],
+  },
+  {
+    title: "Other sources",
+    items: [
+      { id: "wikipedia", label: "Wikipedia", help: "Articles from the English Wikipedia." },
+      { id: "github", label: "GitHub", help: "Public code projects." },
+      { id: "stackexchange", label: "Stack Exchange", help: "Questions and answers, about LaTeX first." },
+      { id: "hackernews", label: "Hacker News", help: "Links and discussions about technology." },
+    ],
+  },
+];
+
+/** Whether agents may ask this service. */
+export const openSourceOn = (s: WebToolsStatus, id: OpenSource) => s.settings.openSources?.[id] ?? true;
 
 const ALL_ON: SourceSet = { s2: true, crossref: true, arxiv: true, openalex: true };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeSources, webToolsSummary, type WebToolsStatus } from "./webToolsApi";
+import { activeSources, OPEN_SOURCES, openSourceOn, webToolsSummary, type WebToolsStatus } from "./webToolsApi";
 
 const allOn = { s2: true, crossref: true, arxiv: true, openalex: true };
 
@@ -24,6 +24,17 @@ describe("webToolsSummary", () => {
     const s = webToolsSummary({ ...base, activeSearch: "searxng", webSearchAvailable: true, openalexEnabled: true });
     expect(s).toContain("OpenAlex");
     expect(s).toContain("Web search uses SearXNG.");
+  });
+});
+
+describe("open sources", () => {
+  it("are on unless the user turned them off", () => {
+    expect(OPEN_SOURCES.flatMap((g) => g.items)).toHaveLength(9);
+    expect(openSourceOn(base, "zenodo")).toBe(true);
+    const s = { ...base, settings: { ...base.settings, openSources: { zenodo: false, github: true } } };
+    expect(openSourceOn(s, "zenodo")).toBe(false);
+    expect(openSourceOn(s, "github")).toBe(true);
+    expect(openSourceOn(s, "openml")).toBe(true);
   });
 });
 

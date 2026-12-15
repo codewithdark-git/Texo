@@ -19,6 +19,10 @@ const SENT: [string, string][] = [
     "Send only search words, titles, DOIs or arXiv ids to arXiv, Crossref, Semantic Scholar and doi.org (and OpenAlex when you add its key). Never your files.",
   ],
   [
+    "Datasets and other open sources",
+    "Search words go to the services turned on under Papers and web: Hugging Face, Zenodo, OpenML, DataCite, Figshare, Wikipedia, GitHub, Stack Exchange and Hacker News. Never your files.",
+  ],
+  [
     "Web search and web pages",
     "Search words go to the search service you set up under Papers and web (Tavily, Brave or your SearXNG server). Pages an agent opens are fetched from their own sites. Private and local network addresses are never fetched.",
   ],

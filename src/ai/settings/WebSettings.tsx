@@ -9,6 +9,8 @@ import { Loader2 } from "../../components/icons";
 import { Toggle } from "../../components/settingsControls";
 import { errorText } from "../../lib/api";
 import {
+  OPEN_SOURCES,
+  openSourceOn,
   PAPER_SOURCES,
   SEARCH_LABELS,
   SOURCE_LABELS,
@@ -16,6 +18,7 @@ import {
   SERVICE_LABELS,
   webToolsApi,
   webToolsSummary,
+  type OpenSource,
   type PaperSource,
   type SearchProvider,
   type SecretStatus,
@@ -83,6 +86,7 @@ export function WebSettings() {
   return (
     <>
       <PaperSources status={status} onStatus={setStatus} />
+      <OpenSources status={status} onStatus={setStatus} />
       <ServiceKey status={keyOf("openalex")} onStatus={setStatus} />
       <ServiceKey status={keyOf("semanticScholar")} onStatus={setStatus} />
       <ServiceKey status={keyOf("tavily")} onStatus={setStatus} />
@@ -103,7 +107,7 @@ export function WebSettings() {
         />
       ) : (
         <Setting id="papers.webSearch">
-          {configured.length === 1 ? SEARCH_LABELS[configured[0]] : "Nothing yet. Add a Tavily or Brave key, or a SearXNG address, to turn web search on."}
+          {configured.length === 1 ? SEARCH_LABELS[configured[0]] : "Nothing yet. Add a Tavily or Brave key, or a SearXNG address, to search the whole web. Until then agents use the open sources above."}
         </Setting>
       )}
       <TextSetting
@@ -146,6 +150,43 @@ function PaperSources({ status, onStatus }: { status: WebToolsStatus; onStatus: 
         ))}
       </div>
       <p className="mt-2 text-muted">{webToolsSummary(status)}</p>
+    </Setting>
+  );
+}
+
+/** A tick box per open service the agents may ask. */
+function OpenSources({ status, onStatus }: { status: WebToolsStatus; onStatus: (s: WebToolsStatus) => void }) {
+  const [busy, setBusy] = useState(false);
+  const set = async (id: OpenSource, on: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      onStatus(await webToolsApi.update({ openSources: { [id]: on } }));
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Setting id="papers.openSources">
+      {OPEN_SOURCES.map((group) => (
+        <fieldset key={group.title} className="mb-3">
+          <legend className="mb-1.5 text-strong">{group.title}</legend>
+          <div className="space-y-2">
+            {group.items.map((s) => (
+              <label key={s.id} className="flex items-start gap-2 leading-[1.4]">
+                <Toggle label={`Ask ${s.label}`} checked={openSourceOn(status, s.id)} onChange={(on) => void set(s.id, on)} />
+                <span>
+                  {s.label}
+                  <span className="block text-muted">{s.help}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <p className="text-muted">When an agent searches, its search words go to the services that are on here.</p>
     </Setting>
   );
 }
