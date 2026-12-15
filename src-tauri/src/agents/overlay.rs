@@ -167,6 +167,20 @@ impl Overlay {
         Ok(key)
     }
 
+    /// Puts back a change an earlier part of the run made.
+    pub fn restore(&mut self, c: &ChangeEntry) -> AppResult<()> {
+        let key = clean_path(&self.root, &c.file)?;
+        super::safety::may_change(&key).map_err(AppError::msg)?;
+        let strip = |t: &String| t.strip_prefix(BOM).unwrap_or(t).to_string();
+        if c.base_text.as_ref().is_some_and(|t| t.starts_with(BOM)) {
+            self.bom.insert(key.clone());
+        }
+        self.base.insert(key.clone(), c.base_text.as_ref().map(strip));
+        self.writes.insert(key.clone(), c.new_text.as_ref().map(strip));
+        self.reasons.insert(key, c.reason.clone());
+        Ok(())
+    }
+
     /// Deletes a file in the overlay (shown in review; nothing on disk changes).
     pub fn delete(&mut self, rel: &str, reason: &str) -> AppResult<String> {
         let key = clean_path(&self.root, rel)?;
