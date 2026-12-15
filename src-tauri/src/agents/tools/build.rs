@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 use walkdir::WalkDir;
 
 use crate::compile::{self, CompileResult, Compiler, Status};
+use crate::document;
 use crate::error::{AppError, AppResult};
 use crate::history::walk::Excludes;
 use crate::project;
@@ -88,15 +89,13 @@ impl BuildState {
     }
 
     /// Runs one shadow compile (blocking). `files` are the overlay's view
-    /// ([`Overlay::shadow_files`]).
-    pub fn compile(&self, root: &Path, files: &[(String, Option<String>)], cancel: Arc<AtomicBool>) -> AppResult<CompileResult> {
+    /// ([`Overlay::shadow_files`]). `file` asks for the document that file
+    /// belongs to instead of the main one.
+    pub fn compile(&self, root: &Path, files: &[(String, Option<String>)], file: Option<&str>, cancel: Arc<AtomicBool>) -> AppResult<CompileResult> {
         let Some(env) = &self.env else {
             return Err(AppError::msg("Compiling isn't available in this run."));
         };
         let meta = project::read_meta(root).ok_or_else(|| AppError::msg("This project's settings can't be read."))?;
-        let Some(main) = meta.main_document.clone() else {
-            return Err(AppError::msg("This project has no main document set, so it can't be compiled."));
-        };
         {
             let mut inner = self.lock();
             if !inner.copied {
@@ -122,27 +121,39 @@ impl BuildState {
             }
             inner.rounds += 1;
         }
+        if let Some(f) = file {
+            if !crate::fsops::resolve(&self.shadow, f)?.is_file() {
+                return Err(AppError::msg(format!("{f} isn't in the project.")));
+            }
+        }
+        // The user's pin is about their Compile button, not about agents.
+        let docs = document::read(root);
+        let Some(main) = document::find_unpinned(&self.shadow, meta.main_document.as_deref(), &docs, file) else {
+            return Err(AppError::msg("This project has no main document set, so it can't be compiled."));
+        };
+        let plan = document::plan(&self.shadow, &main, meta.engine);
         let tools = compile::detect(&env.tools_dir);
-        let result = match tools.choose(env.compiler, meta.engine) {
-            None => CompileResult {
+        let result = match tools.choose_for(env.compiler, &main, plan) {
+            Err(missing) => CompileResult {
                 status: Status::NoEngine,
+                document: Some(main),
                 compiler: None,
-                engine: meta.engine,
+                engine: plan.engine,
                 pdf_path: None,
                 duration_ms: 0,
                 issues: Vec::new(),
-                hints: Vec::new(),
+                hints: missing.into_iter().collect(),
                 log: String::new(),
                 output: String::new(),
                 rc_ignored: false,
                 saved_pdf: None,
             },
-            Some(compiler) => {
+            Ok(compiler) => {
                 let quiet = |_: Vec<String>| {};
                 compile::compile(&compile::Job {
                     root: &self.shadow,
                     main: &main,
-                    engine: meta.engine,
+                    engine: plan.engine,
                     compiler,
                     tools: &tools,
                     cancel: cancel.clone(),
@@ -232,8 +243,8 @@ fn sweep_dir(root: &Path, max_age: std::time::Duration) {
 }
 
 /// Copies the project into `dest` with Texo's exclude list (links skipped).
-fn mirror(root: &Path, dest: &Path) -> AppResult<()> {
-    let ex = Excludes::for_project(root);
+pub(super) fn mirror(root: &Path, dest: &Path) -> AppResult<()> {
+    let ex = Excludes::for_build(root);
     create_private_dir(dest)?;
     let walker = WalkDir::new(root)
         .min_depth(1)
@@ -314,11 +325,12 @@ fn strip_marker(h: &str) -> &str {
 
 /// The text `compile_check` returns to the model.
 pub fn compile_text(r: &CompileResult, round: u32) -> String {
-    let mut out = format!("Compile check {round}: {}\n", status_words(r.status));
+    let what = r.document.as_deref().map(|d| format!(" of {d}")).unwrap_or_default();
+    let mut out = format!("Compile check {round}{what}: {}\n", status_words(r.status));
     let errors: Vec<&Issue> = r.issues.iter().filter(|i| i.severity == Severity::Error).collect();
     let warnings = r.issues.iter().filter(|i| i.severity == Severity::Warning).count();
     if !r.issues.is_empty() {
-        out.push_str(&format!("{} error(s), {warnings} warning(s).\n", errors.len()));
+        out.push_str(&format!("{}, {}.\n", crate::agents::types::count(errors.len(), "error"), crate::agents::types::count(warnings as usize, "warning")));
     }
     for (n, i) in r.issues.iter().filter(|i| i.severity != Severity::Badbox).take(MAX_ISSUES_SHOWN).enumerate() {
         let kind = if i.severity == Severity::Error { "error" } else { "warning" };
@@ -327,7 +339,7 @@ pub fn compile_text(r: &CompileResult, round: u32) -> String {
     let missing = missing_packages(r);
     if !missing.is_empty() {
         out.push_str(&format!(
-            "Missing package(s): {}. Don't change the source to work around this: tell the user to install it (Texo offers a one-click install).\n",
+            "Missing packages: {}. Don't change the source to work around this: tell the user to install it (Texo offers a one-click install).\n",
             missing.join(", ")
         ));
     }
@@ -391,11 +403,22 @@ pub async fn compile_check(
     overlay: Arc<Mutex<Overlay>>,
     cancel: &crate::ai::http::Cancel,
 ) -> AppResult<String> {
+    compile_check_for(state, root, overlay, None, cancel).await
+}
+
+/// [`compile_check`] of the document `file` belongs to.
+pub async fn compile_check_for(
+    state: Arc<BuildState>,
+    root: PathBuf,
+    overlay: Arc<Mutex<Overlay>>,
+    file: Option<String>,
+    cancel: &crate::ai::http::Cancel,
+) -> AppResult<String> {
     let files = overlay.lock().unwrap_or_else(|e| e.into_inner()).shadow_files();
     let flag = Arc::new(AtomicBool::new(false));
     let worker_flag = flag.clone();
     let worker_state = state.clone();
-    let mut handle = tokio::task::spawn_blocking(move || worker_state.compile(&root, &files, worker_flag));
+    let mut handle = tokio::task::spawn_blocking(move || worker_state.compile(&root, &files, file.as_deref(), worker_flag));
     let res = cancel
         .run(async {
             (&mut handle).await.map_err(|_| crate::ai::error::AiError::new(crate::ai::error::Kind::Other, "The compile crashed."))
@@ -426,6 +449,7 @@ mod tests {
     fn result(status: Status, issues: Vec<Issue>, hints: Vec<String>) -> CompileResult {
         CompileResult {
             status,
+            document: None,
             compiler: None,
             engine: Default::default(),
             pdf_path: None,
@@ -454,7 +478,7 @@ mod tests {
         let t = compile_text(&r, 2);
         assert!(t.starts_with("Compile check 2: The compile failed."), "{t}");
         assert!(t.contains("1. [error] main.tex:12 Missing } inserted."));
-        assert!(t.contains("Missing package(s): cm-super"));
+        assert!(t.contains("Missing packages: cm-super"));
         assert!(t.contains("Hint: TeX stopped") && !t.contains("[fix:"));
         let e = explain_text(Some(&r), None).unwrap();
         assert!(e.contains("What it means: A { has no matching }.") && e.contains("stopped TeX"));
@@ -481,7 +505,7 @@ mod tests {
         let state = BuildState::new(&run, Some(env));
         let files = vec![("main.tex".to_string(), Some("from overlay\n".to_string())), ("old.tex".to_string(), None)];
         // Whatever TeX is installed, the copy is made first.
-        let _ = state.compile(root, &files, Arc::new(AtomicBool::new(false)));
+        let _ = state.compile(root, &files, None, Arc::new(AtomicBool::new(false)));
         let shadow = state.shadow_dir().to_path_buf();
         assert_eq!(fs::read_to_string(shadow.join("main.tex")).unwrap(), "from overlay\n");
         assert_eq!(fs::read_to_string(shadow.join("sec/a.tex")).unwrap(), "a\n");
@@ -491,6 +515,10 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join("main.tex")).unwrap(), "on disk\n");
         assert!(root.join("old.tex").exists());
         assert_eq!(state.rounds(), 1);
+        // Another file can be asked for, but only one in the project.
+        for bad in ["../main.tex", "old.tex", ".texo/project.json"] {
+            assert!(state.compile(root, &files, Some(bad), Arc::new(AtomicBool::new(false))).is_err(), "{bad}");
+        }
         state.cleanup();
         assert!(!shadow.exists());
     }
@@ -545,7 +573,7 @@ mod tests {
         let run = format!("test-rc-{}", uuid::Uuid::new_v4().simple());
         let env = BuildEnv { tools_dir: root.join("no-tools"), compiler: Compiler::Latexmk, trusted: true };
         let state = BuildState::new(&run, Some(env));
-        let r = state.compile(root, &files, Arc::new(AtomicBool::new(false))).unwrap();
+        let r = state.compile(root, &files, None, Arc::new(AtomicBool::new(false))).unwrap();
         state.cleanup();
         assert_eq!(r.status, Status::Success, "{}", r.output);
         assert!(!marker.exists(), "the latexmkrc ran");
