@@ -86,6 +86,14 @@ pub async fn agent_profiles_reset(app: AppHandle, state: Shared<'_>, project: Op
     blocking(move || profiles::reset(&cfg, dir.as_deref(), &id)).await
 }
 
+/// Turns on the agents that came with this project (they stay off until then).
+#[tauri::command]
+pub async fn agent_profiles_allow(app: AppHandle, state: Shared<'_>, project: String) -> AppResult<ProfilesView> {
+    let cfg = config_dir(&app)?;
+    let dir = project_dir(&state, &project)?;
+    blocking(move || profiles::allow_project(&cfg, &dir)).await
+}
+
 /// Saves the defaults: model per role and provider, max parallel runs.
 #[tauri::command]
 pub async fn agent_defaults_save(

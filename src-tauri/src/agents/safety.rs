@@ -24,6 +24,16 @@ const EDITABLE: &[&str] = &[
     "pgf", "txt", "md", "csv", "tsv", "dat",
 ];
 
+/// Data formats allowed only inside `data/`: elsewhere a .json file can be
+/// another program's settings (such as an editor's tasks).
+const DATA_ONLY: &[&str] = &["json", "jsonl"];
+
+fn is_data_file(rel: &str) -> bool {
+    let rel = rel.to_ascii_lowercase();
+    rel.strip_prefix("data/").is_some_and(|r| !r.split('/').any(|p| p.starts_with('.')))
+        && rel.rsplit_once('.').is_some_and(|(_, ext)| DATA_ONLY.contains(&ext))
+}
+
 /// File names that are build configuration (code that runs on compile),
 /// whatever their extension.
 const BUILD_CONFIG: &[&str] = &["latexmkrc", ".latexmkrc", "tectonic.toml", "texmf.cnf", "makefile", "arara.yaml", ".arararc.yaml"];
@@ -39,7 +49,7 @@ pub fn may_change(rel: &str) -> Result<(), String> {
         ));
     }
     let ok = name.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && EDITABLE.contains(&ext));
-    if !ok {
+    if !ok && !is_data_file(rel) {
         return Err(format!(
             "AI agents may only change LaTeX, bibliography and plain text files (.tex, .bib, .sty, .md, .txt, .csv, …), not {rel}."
         ));
@@ -127,6 +137,10 @@ mod tests {
         ] {
             assert!(may_change(bad).is_err(), "{bad}");
         }
+        for bad in ["settings.json", ".vscode/tasks.json", "data/.vscode/tasks.json", "mydata/x.json", "data/run.py"] {
+            assert!(may_change(bad).is_err(), "{bad}");
+        }
+        assert!(may_change("data/iris.json").is_ok() && may_change("data/raw/rows.jsonl").is_ok());
         assert!(may_change("latexmkrc").unwrap_err().contains("build configuration"));
         for ok in ["main.tex", "sections/intro.TEX", "refs.bib", "notes.md", "data/plot.csv", "mystyle.sty", "response-to-reviewers.tex"] {
             assert!(may_change(ok).is_ok(), "{ok}");
