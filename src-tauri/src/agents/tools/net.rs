@@ -59,6 +59,8 @@ pub struct Services {
     pub doi: String,
     pub tavily: String,
     pub brave: String,
+    /// The open dataset and search services (no keys).
+    pub open: super::sources::OpenServices,
     /// Wait between requests to the same host. Off in tests.
     pub pacing: bool,
 }
@@ -74,6 +76,7 @@ impl Default for Services {
             doi: "https://doi.org".into(),
             tavily: "https://api.tavily.com/search".into(),
             brave: "https://api.search.brave.com/res/v1/web/search".into(),
+            open: super::sources::OpenServices::default(),
             pacing: true,
         }
     }
@@ -112,6 +115,8 @@ pub struct NetCtx {
     pub s2_key: Option<ApiKey>,
     /// The paper sources the user left on in Settings > Papers and web.
     pub sources: SourceSet,
+    /// The open dataset and search services the user left on.
+    pub open: super::sources::OpenSet,
     /// Cache and progress callbacks for the paper search. In memory by
     /// default; the paper library plugs in its own.
     pub hooks: Arc<dyn SearchHooks>,
@@ -135,6 +140,7 @@ impl NetCtx {
             openalex_key: None,
             s2_key: None,
             sources: SourceSet::default(),
+            open: super::sources::OpenSet::default(),
             hooks: Arc::new(MemoryHooks),
             library: None,
             contact_email: None,
