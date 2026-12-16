@@ -323,7 +323,7 @@ pub fn file_reasons(file: &str, base: Option<&str>, new: Option<&str>) -> Vec<St
     let gone: Vec<String> = packages(&bc).difference(&packages(&nc)).cloned().collect();
     if !gone.is_empty() {
         out.push(format!(
-            "Removes the package(s) {}. If a package is missing, install it instead (Texo offers a one-click install).",
+            "Removes from the packages: {}. If a package is missing, install it instead (Texo offers a one-click install).",
             gone.join(", ")
         ));
     }
@@ -347,7 +347,7 @@ pub fn check(changes: &mut [ChangeEntry]) {
             let here: Vec<String> =
                 cite_keys(&visible(c.base_text.as_deref().unwrap_or(""))).intersection(&removed).cloned().collect();
             if !here.is_empty() {
-                reasons.push(format!("Removes the citation(s) {}, so the paper no longer cites them.", here.join(", ")));
+                reasons.push(format!("Removes the {} {}, so the paper no longer cites {}.", if here.len() == 1 { "citation" } else { "citations" }, here.join(", "), if here.len() == 1 { "it" } else { "them" }));
             }
         }
         for r in reasons {
@@ -477,7 +477,7 @@ Line four.
     #[test]
     fn removed_citations_are_flagged_but_moved_ones_are_not() {
         let r = reasons(&BASE.replace("\\cite[p.~4]{jones, lee}", "\\cite[p.~4]{jones}"));
-        assert!(r.iter().any(|x| x.contains("citation(s) lee")), "{r:?}");
+        assert!(r.iter().any(|x| x.contains("citation lee")), "{r:?}");
         let r = reasons(&BASE.replace("\\citet{smith2020}", "Smith"));
         assert!(r.iter().any(|x| x.contains("smith2020")), "{r:?}");
         // Moved to another file in the same changeset: fine.

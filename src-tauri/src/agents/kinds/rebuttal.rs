@@ -21,7 +21,7 @@ use super::{json_in_text, AgentKind, Outcome};
 use crate::agents::review::ReviewReport;
 use crate::agents::run_loop::{LoopEnd, LoopSpec, RunCx};
 use crate::agents::tools::registry::*;
-use crate::agents::types::{one_line, Phase, PhaseStatus, PlanItem, PlanStatus, Report, RunProgress};
+use crate::agents::types::{count, one_line, Phase, PhaseStatus, PlanItem, PlanStatus, Report, RunProgress};
 use crate::ai::error::{AiError, AiResult, Kind};
 use crate::ai::llm::{Msg, Part, ToolSpec};
 
@@ -220,7 +220,7 @@ pub fn parse_answer(v: &Value, proposed: &[Concern]) -> PlanAnswer {
 
 /// The plan as a numbered list for the run log.
 pub fn plan_text(concerns: &[Concern]) -> String {
-    let mut s = format!("Plan for {} reviewer concern(s):\n", concerns.len());
+    let mut s = format!("Plan for {}:\n", count(concerns.len(), "reviewer concern"));
     for c in concerns {
         let what = match c.action {
             Action::Answer => "answer",
@@ -300,7 +300,7 @@ impl Tool for SubmitPlan {
             ToolOutput {
                 content: "Plan received. The user will check it.".into(),
                 ok: true,
-                summary: format!("Handed in a plan with {} concern(s)", concerns.len()),
+                summary: format!("Handed in a plan with {}", count(concerns.len(), "concern")),
                 control: Some(Control::Finish(Report { kind: PLAN_KIND.into(), data })),
                 data: None,
             }
@@ -400,59 +400,106 @@ pub fn apply_statuses(progress: &mut RunProgress, concerns: &[Concern]) {
     }
 }
 
+/// What a stopped run goes on from.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Saved {
+    #[serde(default)]
+    proposed: Vec<Concern>,
+    /// The plan the user approved, with their note.
+    #[serde(default)]
+    approved: Option<(Vec<Concern>, Option<String>)>,
+}
+
+impl Saved {
+    fn save(&self, cx: &RunCx) {
+        let v = serde_json::to_value(self).unwrap_or_default();
+        cx.shared.update(|run| run.checkpoint = Some(v));
+    }
+}
+
+/// Shows the plan and waits for the user.
+async fn ask_user(cx: &RunCx, proposed: &[Concern]) -> AiResult<PlanAnswer> {
+    let payload = PlanPayload {
+        kind: PLAN_KIND.into(),
+        concerns: proposed.to_vec(),
+        message: "Check the plan: edit, remove or add concerns, then approve it to start drafting.".into(),
+    };
+    let answer = cx.await_input(serde_json::to_value(&payload).unwrap_or(Value::Null)).await?;
+    Ok(parse_answer(&answer, proposed))
+}
+
+/// The user stopped at the plan: it is kept in the report.
+fn declined(cx: &RunCx, proposed: &[Concern]) -> Outcome {
+    cx.shared.update(|run| {
+        run.progress.set_phase("plan", PhaseStatus::Done, Some("You stopped before drafting".into()), None, None);
+        run.progress.skip_unfinished();
+    });
+    let mut data = serde_json::Map::new();
+    data.insert("concerns".into(), json!(proposed));
+    data.insert("letter".into(), Value::Null);
+    data.insert("summary".into(), json!("You stopped before the drafting started."));
+    Outcome {
+        message: Some("You stopped before the drafting started. The plan is kept in the report.".into()),
+        report: Some(Report { kind: REPORT_KIND.into(), data }),
+        stopped: None,
+    }
+}
+
 async fn drive(kind: &Rebuttal, cx: &RunCx) -> AiResult<Outcome> {
     let sh = &cx.shared;
     sh.set_phases(phases());
     sh.set_phase("read", PhaseStatus::Active, None, None, None);
-    // 1. The plan.
-    let out = cx.run_loop(plan_spec(kind, cx)).await?;
-    let proposed = match &out.report {
-        Some(r) => parse_concerns(&Value::Object(r.data.clone())),
-        None => json_in_text(&out.text).map(|v| parse_concerns(&v)).unwrap_or_default(),
-    };
-    if proposed.is_empty() {
-        let why = match out.end {
-            LoopEnd::Finished | LoopEnd::Report => "The reviews couldn't be split into concerns. Paste the reviewers' comments into the request (or attach them) and try again.".to_string(),
-            _ => out.end_message(),
+    // 1. The plan, unless an earlier start got that far.
+    let mut state: Saved = sh.previous.as_ref().and_then(|p| serde_json::from_value(p.checkpoint.clone()?).ok()).unwrap_or_default();
+    if state.proposed.is_empty() {
+        let out = cx.run_loop(plan_spec(kind, cx)).await?;
+        state.proposed = match &out.report {
+            Some(r) => parse_concerns(&Value::Object(r.data.clone())),
+            None => json_in_text(&out.text).map(|v| parse_concerns(&v)).unwrap_or_default(),
         };
-        return Err(AiError::new(Kind::Other, why));
+        if state.proposed.is_empty() {
+            let why = match out.end {
+                LoopEnd::Finished | LoopEnd::Report => "The reviews couldn't be split into concerns. Paste the reviewers' comments into the request (or attach them) and try again.".to_string(),
+                _ => out.end_message(),
+            };
+            return Err(AiError::new(Kind::Other, why));
+        }
+        cx.message(&plan_text(&state.proposed));
+        state.save(cx);
     }
-    cx.message(&plan_text(&proposed));
+    let proposed = state.proposed.clone();
     sh.update(|run| {
-        run.progress.set_phase("read", PhaseStatus::Done, Some(format!("{} concern(s)", proposed.len())), None, None);
+        run.progress.set_phase("read", PhaseStatus::Done, Some(count(proposed.len(), "concern")), None, None);
         run.progress.set_phase("plan", PhaseStatus::Active, None, None, None);
     });
 
-    // 2. Wait for the user.
-    let payload = PlanPayload {
-        kind: PLAN_KIND.into(),
-        concerns: proposed.clone(),
-        message: "Check the plan: edit, remove or add concerns, then approve it to start drafting.".into(),
+    // 2. Wait for the user, unless they approved it before.
+    let (concerns, note) = match state.approved.take() {
+        Some(before) => before,
+        None => match ask_user(cx, &proposed).await? {
+            PlanAnswer::Approved { concerns, note } => {
+                cx.message(&format!("You approved the plan ({}). Drafting the response.", count(concerns.len(), "concern")));
+                (concerns, note)
+            }
+            PlanAnswer::Declined => return Ok(declined(cx, &proposed)),
+        },
     };
-    let answer = cx.await_input(serde_json::to_value(&payload).unwrap_or(Value::Null)).await?;
-    let (concerns, note) = match parse_answer(&answer, &proposed) {
-        PlanAnswer::Declined => {
-            sh.update(|run| {
-                run.progress.set_phase("plan", PhaseStatus::Done, Some("You stopped before drafting".into()), None, None);
-                run.progress.skip_unfinished();
-            });
-            let mut data = serde_json::Map::new();
-            data.insert("concerns".into(), json!(proposed));
-            data.insert("letter".into(), Value::Null);
-            data.insert("summary".into(), json!("You stopped before the drafting started."));
-            return Ok(Outcome {
-                message: Some("You stopped before the drafting started. The plan is kept in the report.".into()),
-                report: Some(Report { kind: REPORT_KIND.into(), data }),
-                stopped: None,
-            });
-        }
-        PlanAnswer::Approved { concerns, note } => (concerns, note),
-    };
-    cx.message(&format!("You approved the plan ({} concern(s)). Drafting the response.", concerns.len()));
+    state.approved = Some((concerns.clone(), note.clone()));
+    state.save(cx);
+    let mut answered: Vec<String> = Vec::new();
     sh.update(|run| {
         run.progress.set_phase("plan", PhaseStatus::Done, Some("Approved".into()), None, None);
         run.progress.set_phase("draft", PhaseStatus::Active, None, None, None);
-        run.progress.set_plan(plan_items(&concerns));
+        let mut items = plan_items(&concerns);
+        // What was answered before the run stopped stays answered.
+        for item in &mut items {
+            let before = sh.previous.as_ref().and_then(|p| p.progress.plan.iter().find(|i| i.n == item.n && i.task == item.task));
+            if let Some(b) = before.filter(|b| b.status == PlanStatus::Done) {
+                *item = b.clone();
+            }
+        }
+        answered = items.iter().filter(|i| i.status == PlanStatus::Done).map(|i| i.n.to_string()).collect();
+        run.progress.set_plan(items);
     });
 
     // 3. The draft.
@@ -472,6 +519,9 @@ async fn drive(kind: &Rebuttal, cx: &RunCx) -> AiResult<Outcome> {
         if spec.tools.iter().any(|t| t.spec().name == UPDATE_PLAN) {
             t.push_str("\n\nThe concerns are numbered 1, 2, … in this order. When you have answered one, call update_plan with its number and status \"done\" (\"partly\" when it waits for a new experiment).");
         }
+        if !answered.is_empty() {
+            t.push_str(&format!("\n\nAlready answered in {LETTER}: {}. Read the letter, keep those answers and write the others.", answered.join(", ")));
+        }
         content.push(Part::Text { text: t });
     }
     let budget = spec.max_steps;
@@ -486,7 +536,7 @@ async fn drive(kind: &Rebuttal, cx: &RunCx) -> AiResult<Outcome> {
         let (key, ask) = match &letter {
             None => ("letter", format!("{LETTER} hasn't been written yet. Write the complete letter now with write_file, then call submit_report.")),
             Some(l) if !missing_tbd(l, &experiments).is_empty() => ("tbd", format!(
-                "Concern(s) {} need a new experiment, but the letter has no [TBD: ...] placeholder for them. Never report results that weren't run: put one [TBD: <concern id>: what must be run] per concern where its results go, then call submit_report.",
+                "These concerns need a new experiment: {}. But the letter has no [TBD: ...] placeholder for them. Never report results that weren't run: put one [TBD: <concern id>: what must be run] per concern where its results go, then call submit_report.",
                 missing_tbd(l, &experiments).join(", ")
             )),
             Some(_) => break,
@@ -511,7 +561,7 @@ async fn drive(kind: &Rebuttal, cx: &RunCx) -> AiResult<Outcome> {
     match &letter {
         None => warnings.push(format!("{LETTER} wasn't written.")),
         Some(l) if !missing_tbd(l, &experiments).is_empty() => warnings.push(format!(
-            "Concern(s) {} need new experiments, but the letter has no [TBD: ...] placeholder for them. Check that no results were made up.",
+            "These concerns need new experiments: {}. But the letter has no [TBD: ...] placeholder for them. Check that no results were made up.",
             missing_tbd(l, &experiments).join(", ")
         )),
         _ => {}
