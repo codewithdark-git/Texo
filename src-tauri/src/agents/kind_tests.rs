@@ -171,7 +171,7 @@ fn rebuttal_pauses_with_the_plan_and_drafts_after_approval() {
     assert_eq!(awaiting["type"], "rebuttalPlan");
     assert_eq!(awaiting["concerns"].as_array().unwrap().len(), 2);
     assert_eq!(awaiting["concerns"][0]["action"], "experiment");
-    assert!(run.steps.iter().any(|s| s.text.as_deref().is_some_and(|t| t.starts_with("Plan for 2 reviewer concern(s)"))));
+    assert!(run.steps.iter().any(|s| s.text.as_deref().is_some_and(|t| t.starts_with("Plan for 2 reviewer concerns"))));
     // The planning tools can't write.
     let names = server.recorded()[0].json()["tools"].to_string();
     assert!(names.contains("submit_plan") && !names.contains("write_file"));
@@ -442,7 +442,8 @@ fn a_task_run_stopped_mid_work_leaves_nothing_running() {
     let phases: Vec<(&str, PhaseStatus)> = run.progress.phases.iter().map(|p| (p.id.as_str(), p.status)).collect();
     assert_eq!(phases, [("plan", PhaseStatus::Done), ("work", PhaseStatus::Skipped), ("summary", PhaseStatus::Skipped)]);
     let plan: Vec<PlanStatus> = run.progress.plan.iter().map(|i| i.status).collect();
-    assert_eq!(plan, [PlanStatus::Skipped, PlanStatus::Pending]);
+    // Begun and not finished; the other never was.
+    assert_eq!(plan, [PlanStatus::Partly, PlanStatus::Pending]);
     assert!(run.progress.activity.is_none());
     assert_eq!(run.deadline_at, None);
     let s = serde_json::to_value(run.summary()).unwrap();
@@ -465,7 +466,7 @@ fn fixer_flags_a_cheat_fix_and_never_applies_it_automatically() {
     let run = wait(&rt, &root, &id, finished);
     assert_eq!(run.status, RunStatus::AwaitingReview, "{:?}", run.error);
     assert!(run.summary().needs_attention);
-    assert!(run.changeset[0].attention.iter().any(|a| a.contains("citation(s) smith")), "{:?}", run.changeset[0].attention);
+    assert!(run.changeset[0].attention.iter().any(|a| a.contains("citation smith")), "{:?}", run.changeset[0].attention);
     assert_eq!(run.changeset[0].state, FileState::Pending, "not applied automatically");
     assert!(fs::read_to_string(root.join("main.tex")).unwrap().contains("\\cite{smith}"));
     assert_eq!(run.report.as_ref().unwrap().kind, "fix");
@@ -540,6 +541,8 @@ impl EnvSource for VisionEnv {
                 net: None,
                 build: None,
                 vision: Some(VisionFallback { model: "vision-model".into(), fallbacks: Vec::new() }),
+                pi: super::pi::for_tests(),
+                code: None,
             })
         })
     }
@@ -602,6 +605,8 @@ impl EnvSource for TexEnv {
                     trusted: false,
                 }),
                 vision: None,
+                pi: super::pi::for_tests(),
+                code: None,
             })
         })
     }
@@ -642,4 +647,98 @@ fn fixer_run_with_real_tex_ends_with_a_compiling_changeset() {
     assert!(run.error.is_none());
     assert!(run.changeset[0].attention.is_empty());
     assert!(!super::tools::build::shadow_root().join(&id).exists(), "the shadow copy is removed");
+}
+
+// ------------------------------------------------------ Polish the writing --
+
+const POLISH_PAPER: &str = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nIt is worth noting that we leverage a novel approach in order to delve into the cooling of 12 cups of coffee on a table, which is of pivotal importance \\cite{a}.\n\\section{Method}\nMoreover, we leverage a thermometer in order to ascertain the temperature $T$ of every one of the cups at each of the minutes of the whole long experiment.\n\\end{document}\n";
+const POLISHED: &str = "```latex\n\\section{Intro}\nWe study how 12 cups of coffee cool on a table, which matters to anyone who drinks it slowly \\cite{a}.\n```";
+const GUIDE: &str = r#"{"guide": ["Say use, not leverage."], "sections": [{"n": 1, "polish": true, "places": [{"quote": "It is worth noting that", "why": "empty opener"}]}, {"n": 2, "polish": true, "places": []}]}"#;
+
+#[test]
+fn polishing_asks_first_and_keeps_numbers_and_citations() {
+    let (_d, root) = project();
+    std::fs::write(root.join("main.tex"), POLISH_PAPER).unwrap();
+    let server = MockServer::start(vec![
+        text(GUIDE),
+        text(POLISHED),
+        // Twice without its formula: the section stays as it was.
+        text("```latex\n\\section{Method}\nWe measured every cup with a thermometer once a minute during the experiment.\n```"),
+        text("```latex\n\\section{Method}\nWe measured each cup with a thermometer once a minute during the experiment.\n```"),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let mut req = request("polish", "Polish it");
+    req.options.auto_apply = true;
+    let id = rt.start(root.clone(), root.to_string_lossy().into(), req).unwrap().id;
+    let waiting = wait(&rt, &root, &id, |r| r.status == RunStatus::AwaitingInput || finished(r));
+    let plan = waiting.awaiting.clone().unwrap_or_else(|| panic!("{:?}", waiting.error));
+    assert_eq!((plan["type"].as_str(), plan["guide"].as_str()), (Some("polishPlan"), Some("- Say use, not leverage.")));
+    assert_eq!(plan["sections"][0]["places"][0]["why"], "empty opener");
+    rt.respond(&id, json!({"approved": true, "guide": "- MY OWN RULE", "sections": [1, 2]})).unwrap();
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!((run.status, run.error.as_deref()), (RunStatus::AwaitingReview, None), "never applied by itself");
+    let new = run.changeset[0].new_text.clone().unwrap();
+    assert!(new.contains("We study how 12 cups") && new.contains("ascertain the temperature $T$") && new.ends_with("\\end{document}\n"), "{new}");
+    let asked = server.recorded();
+    assert!(asked[1].body.contains("MY OWN RULE") && asked[3].body.contains("The formula $T$ is missing."));
+    assert!(run.steps.iter().all(|s| !s.result_summary.contains("{\"") && !s.result_summary.contains("latex")), "no raw answers in the log");
+    let sections = &run.report.as_ref().unwrap().data["sections"];
+    assert_eq!((sections[0]["status"].as_str(), sections[1]["status"].as_str()), (Some("polished"), Some("kept")));
+}
+
+#[test]
+fn a_stopped_polish_goes_on_with_the_next_section() {
+    let (_d, root) = project();
+    std::fs::write(root.join("main.tex"), POLISH_PAPER).unwrap();
+    let server = MockServer::start(vec![
+        text(GUIDE),
+        text(POLISHED),
+        Canned::json(401, json!({"error": {"message": "key expired"}})),
+        text("```latex\n\\section{Method}\nWe measured the temperature $T$ of every cup once a minute, with a thermometer, during the whole experiment.\n```"),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let id = rt.start(root.clone(), root.to_string_lossy().into(), request("polish", "Polish it")).unwrap().id;
+    wait(&rt, &root, &id, |r| r.status == RunStatus::AwaitingInput);
+    rt.respond(&id, json!({"approved": true})).unwrap();
+    let first = wait(&rt, &root, &id, finished);
+    assert!(first.error.is_some() && first.can_continue());
+    wait(&rt, &root, &id, |_| !rt.live_now(&id));
+    rt.continue_run(root.clone(), &id, vec![], Default::default()).unwrap();
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!(run.error, None);
+    let new = run.changeset[0].new_text.clone().unwrap();
+    assert!(new.contains("We study how 12 cups") && new.contains("once a minute, with a thermometer"), "{new}");
+    assert_eq!(server.recorded().len(), 4, "it doesn't ask for the guide or the first section again");
+}
+
+#[test]
+fn a_review_with_a_reviewer_missing_says_so_and_asks_only_that_one_again() {
+    let (_d, root) = project();
+    let review = |s: &str| report(json!({"summary": s, "strengths": ["Clear"], "weaknesses": [{"text": "Short", "file": "main.tex", "line": 1}], "scores": {"overall": 3}, "confidence": 3}));
+    let server = MockServer::start(vec![
+        review("First view."),
+        // The other reviewer's service refuses it.
+        Canned::json(401, json!({"error": {"message": "key expired"}})),
+        report(json!({"meta": {"summary": "One view only.", "decision": "Accept"}})),
+        review("Second view."),
+        report(json!({"meta": {"summary": "Two views.", "decision": "Accept"}})),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let mut req = request("reviewer", "");
+    req.options.extra = Some(json!({"review": {"venue": "generic", "reviewers": 2, "checklist": false, "groundNovelty": false}}));
+    let id = rt.start(root.clone(), root.to_string_lossy().into(), req).unwrap().id;
+    let first = wait(&rt, &root, &id, finished);
+    assert_eq!(first.error.as_deref(), Some("Only 1 of 2 reviewers finished. Continue asks the others again."));
+    let phase = first.progress.phase("reviewers").unwrap();
+    assert_eq!((phase.status, phase.done, phase.total), (PhaseStatus::Failed, Some(1), Some(2)));
+    assert!(first.report.is_some() && first.can_continue());
+    wait(&rt, &root, &id, |_| !rt.live_now(&id));
+
+    rt.continue_run(root.clone(), &id, vec![], Default::default()).unwrap();
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!(run.error, None);
+    let data = &run.report.as_ref().unwrap().data;
+    assert_eq!(data["reviews"].as_array().unwrap().len(), 2);
+    assert_eq!(run.progress.phase("reviewers").unwrap().status, PhaseStatus::Done);
+    assert_eq!(server.recorded().len(), 5, "the first reviewer isn't asked again");
 }
