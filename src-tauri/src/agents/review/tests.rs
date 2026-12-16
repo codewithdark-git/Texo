@@ -18,6 +18,12 @@ fn write(root: &Path, rel: &str, text: impl AsRef<[u8]>) {
     fs::write(p, text).unwrap();
 }
 
+/// Where the last compile of `main.tex` left a file.
+fn built(ending: &str) -> String {
+    let path = crate::compile::built_file(Path::new(""), "main.tex", ending);
+    crate::project::to_slash(&path)
+}
+
 fn set_mtime(root: &Path, rel: &str, t: SystemTime) {
     fs::File::options()
         .write(true)
@@ -426,7 +432,7 @@ fn a_clean_neurips_paper_passes_everything() {
     write(root, "main.tex", CLEAN_MAIN);
     write(root, "refs.bib", CLEAN_BIB);
     write(root, "figures/plot.pdf", b"%PDF-1.4");
-    write(root, ".texo/build/main.log", log_for("", Some(9)));
+    write(root, &built("log"), log_for("", Some(9)));
     let checks = checklist::run(root, &ReviewSetup::for_venue("neurips"));
     assert_eq!(
         ids(&checks),
@@ -519,7 +525,7 @@ fn a_messy_paper_gets_each_problem_with_file_and_line() {
         "unused-old-draft.tex",
         "TODO everywhere \\author{Someone Else}",
     );
-    write(root, ".texo/build/main.log", messy_log());
+    write(root, &built("log"), messy_log());
     let checks = checklist::run(root, &ReviewSetup::for_venue("neurips"));
 
     let pages = find(&checks, PAGE_COUNT);
@@ -654,7 +660,7 @@ fn page_limit_fails_without_references_or_appendix() {
         "main.tex",
         "\\documentclass{article}\\begin{document}Hi\\end{document}\n",
     );
-    write(root, ".texo/build/main.log", log_for("", Some(11)));
+    write(root, &built("log"), log_for("", Some(11)));
     let c = checklist::run(root, &ReviewSetup::for_venue("icml"));
     assert_eq!(find(&c, PAGE_COUNT).status, CheckStatus::Fail);
     // A user override.
@@ -665,7 +671,7 @@ fn page_limit_fails_without_references_or_appendix() {
         CheckStatus::Pass
     );
     // No pages at all.
-    write(root, ".texo/build/main.log", log_for("", None));
+    write(root, &built("log"), log_for("", None));
     let c = checklist::run(root, &ReviewSetup::for_venue("icml"));
     assert_eq!(find(&c, PAGE_COUNT).status, CheckStatus::Fail);
     assert!(find(&c, PAGE_COUNT).details[0].contains("no pages"));
@@ -676,7 +682,7 @@ fn journals_skip_anonymity_and_have_no_page_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write(root, "main.tex", "\\documentclass{article}\\author{Jane Doe}\\begin{document}our previous work\\end{document}\n");
-    write(root, ".texo/build/main.log", log_for("", Some(30)));
+    write(root, &built("log"), log_for("", Some(30)));
     let c = checklist::run(root, &ReviewSetup::for_venue("elsevier"));
     assert!(
         !c.iter().any(|x| x.id.starts_with("anonymity")),
@@ -730,15 +736,15 @@ fn a_newer_pdf_wins_over_the_log_and_stale_results_say_so() {
         "main.tex",
         "\\documentclass{article}\\begin{document}Hi\\end{document}\n",
     );
-    write(root, ".texo/build/main.log", log_for("", Some(3)));
+    write(root, &built("log"), log_for("", Some(3)));
     write(
         root,
-        ".texo/build/main.pdf",
+        &built("pdf"),
         super::pages::tests::plain_pdf(4),
     );
     let now = SystemTime::now();
-    set_mtime(root, ".texo/build/main.log", now - Duration::from_secs(600));
-    set_mtime(root, ".texo/build/main.pdf", now - Duration::from_secs(60));
+    set_mtime(root, &built("log"), now - Duration::from_secs(600));
+    set_mtime(root, &built("pdf"), now - Duration::from_secs(60));
     set_mtime(root, "main.tex", now - Duration::from_secs(30));
     let c = checklist::run(root, &ReviewSetup::default());
     let p = find(&c, PAGE_COUNT);
@@ -772,7 +778,7 @@ fn a_compile_that_stopped_early_downgrades_undefined_items_to_warnings() {
         "\\documentclass{article}\\begin{document}\\cite{k}\\end{document}\n",
     );
     let log = "(./main.tex\nPackage natbib Warning: Citation `k' on page 1 undefined on input line 1.\n\n! Undefined control sequence.\nl.2 \\foo\n\n! Emergency stop.\n)\nNo pages of output.\n";
-    write(root, ".texo/build/main.log", log);
+    write(root, &built("log"), log);
     let c = checklist::run(root, &ReviewSetup::default());
     let cites = find(&c, UNDEFINED_CITES);
     assert_eq!(cites.status, CheckStatus::Warn, "{cites:#?}");
@@ -935,22 +941,24 @@ fn real_pdflatex_log_and_pdf_feed_the_checklist() {
         "main.tex",
         "\\documentclass{article}\n\\begin{document}\nSee \\ref{nope} and \\cite{ghost}.\n\\hbox to 2in{\\hbox to 3in{x}}\n\\newpage B \\newpage C\n\\end{document}\n",
     );
-    fs::create_dir_all(root.join(".texo/build")).unwrap();
+    let pdf_path = root.join(built("pdf"));
+    let build = pdf_path.parent().unwrap();
+    fs::create_dir_all(build).unwrap();
     let status = std::process::Command::new("pdflatex")
         .args([
             "-interaction=nonstopmode",
-            "-output-directory=.texo/build",
+            &format!("-output-directory={}", build.display()),
             "main.tex",
         ])
         .current_dir(root)
         .output()
         .expect("pdflatex");
     assert!(
-        root.join(".texo/build/main.pdf").is_file(),
+        pdf_path.is_file(),
         "{}",
         String::from_utf8_lossy(&status.stdout)
     );
-    let pdf = fs::read(root.join(".texo/build/main.pdf")).unwrap();
+    let pdf = fs::read(&pdf_path).unwrap();
     assert_eq!(super::pages::from_pdf(&pdf), Some(3));
     let c = checklist::run(root, &ReviewSetup::for_venue("icml"));
     assert!(find(&c, PAGE_COUNT).details[0].contains("3 pages"));
