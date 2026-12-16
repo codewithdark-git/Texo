@@ -11,6 +11,9 @@
 //! 4. An area-chair meta-review merges them (consensus, disagreements,
 //!    decision, must-fix); the score spread is computed by Texo.
 //!
+//! Every review handed in is a checkpoint: going on with a run that stopped,
+//! or in which a reviewer failed, asks only the reviewers still missing.
+//!
 //! The result is a review [`Report`] (`ReviewReport`, kind `review`). It
 //! writes `review.md` / `review.tex` only when the run asks for it
 //! (`options.extra.export`: `"md"`, `"tex"` or both), through the changeset
@@ -19,7 +22,7 @@
 //! Reviewers don't get `compile_check` (parallel sub-runs would share one
 //! shadow folder); the checklist carries the compile facts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -28,7 +31,7 @@ use super::{json_in_text, AgentKind, Limits, ModelRole, Outcome};
 use crate::agents::review::{checklist, venues, CheckStatus, MetaReview, Review, ReviewReport, ReviewSetup, WeaknessSeverity};
 use crate::agents::run_loop::{LoopEnd, LoopOutcome, LoopSpec, RunCx};
 use crate::agents::tools::registry::*;
-use crate::agents::types::{Phase, PhaseStatus};
+use crate::agents::types::{count, Phase, PhaseStatus};
 use crate::ai::error::{AiError, AiResult, Kind};
 use crate::ai::llm::{Msg, Part};
 
@@ -250,8 +253,9 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
         let checks = tokio::task::spawn_blocking(move || checklist::run(&root, &s)).await.unwrap_or_default();
         let fails = checks.iter().filter(|c| c.status == CheckStatus::Fail).count();
         let warns = checks.iter().filter(|c| c.status == CheckStatus::Warn).count();
-        cx.message(&format!("Automatic checks: {fails} problem(s), {warns} warning(s) in {} checks.", checks.len()));
-        sh.set_phase("checks", PhaseStatus::Done, Some(format!("{fails} problem(s), {warns} warning(s)")), None, None);
+        let found = format!("{}, {}", count(fails, "problem"), count(warns, "warning"));
+        cx.message(&format!("Automatic checks: {found} in {}.", count(checks.len(), "check")));
+        sh.set_phase("checks", PhaseStatus::Done, Some(found), None, None);
         checks
     } else {
         sh.set_phase("checks", PhaseStatus::Skipped, None, None, None);
@@ -280,24 +284,39 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
                 fallback_models: None,
                 thinking: None,
                 stream: false,
+                answer_note: None,
             }
         })
         .collect();
     let total = specs.len() as u32;
-    sh.set_phase("reviewers", PhaseStatus::Active, Some(reviewer_names(&setup)), Some(0), Some(total));
-    let mut finished = 0u32;
+    // Reviews handed in before the run stopped.
+    let mut kept: BTreeMap<String, Value> =
+        sh.previous.as_ref().and_then(|p| serde_json::from_value(p.checkpoint.as_ref()?.get("reviews")?.clone()).ok()).unwrap_or_default();
+    kept.retain(|name, v| setup.personas.iter().any(|p| &p.name == name) && !ReviewReport::from_value(v).reviews.is_empty());
+    let missing: Vec<usize> = (0..specs.len()).filter(|&i| !kept.contains_key(&setup.personas[i].name)).collect();
+    sh.set_phase("reviewers", PhaseStatus::Active, Some(reviewer_names(&setup)), Some(kept.len() as u32), Some(total));
     let outs = cx
-        .sub_runs_with(specs.clone(), |_| {
-            finished += 1;
-            sh.set_phase("reviewers", PhaseStatus::Active, None, Some(finished), None);
+        .sub_runs_with(missing.iter().map(|&i| specs[i].clone()).collect(), |i, out| {
+            let Some(review) = out.as_ref().ok().and_then(review_of) else { return };
+            kept.insert(setup.personas[missing[i]].name.clone(), Value::Object(review.to_report().data));
+            sh.update(|run| {
+                run.checkpoint = Some(json!({ "reviews": kept }));
+                run.progress.set_phase("reviewers", PhaseStatus::Active, None, Some(kept.len() as u32), None);
+            });
         })
         .await;
     cx.cancel().check()?;
-    sh.set_phase("reviewers", PhaseStatus::Done, None, Some(total), None);
 
     let mut notes: Vec<String> = Vec::new();
-    let mut got: Vec<Option<(ReviewReport, LoopOutcome)>> = Vec::new();
-    for (p, out) in setup.personas.iter().zip(outs) {
+    // Each reviewer's review, and its conversation when it was held just now.
+    let mut got: Vec<Option<(ReviewReport, Option<LoopOutcome>)>> = Vec::new();
+    let mut outs = outs.into_iter();
+    for (i, p) in setup.personas.iter().enumerate() {
+        if !missing.contains(&i) {
+            got.push(kept.get(&p.name).map(|v| (ReviewReport::from_value(v), None)));
+            continue;
+        }
+        let Some(out) = outs.next() else { break };
         match out {
             Err(e) if e.kind == Kind::Cancelled => return Err(e),
             Err(e) => {
@@ -305,7 +324,7 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
                 got.push(None);
             }
             Ok(o) => match review_of(&o) {
-                Some(r) => got.push(Some((r, o))),
+                Some(r) => got.push(Some((r, Some(o)))),
                 None => {
                     let why = if o.end == LoopEnd::Finished || o.end == LoopEnd::Report { "it didn't hand in a review".to_string() } else { o.end_message() };
                     notes.push(format!("The {} reviewer didn't finish: {why}", p.name));
@@ -315,10 +334,18 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
         }
     }
 
+    let there = got.iter().flatten().count();
+    if there as u32 == total {
+        sh.set_phase("reviewers", PhaseStatus::Done, None, Some(total), None);
+    } else {
+        let names: Vec<&str> = setup.personas.iter().zip(&got).filter(|(_, g)| g.is_none()).map(|(p, _)| p.name.as_str()).collect();
+        sh.set_phase("reviewers", PhaseStatus::Failed, Some(format!("Not finished: {}", names.join(", "))), Some(there as u32), None);
+    }
+
     // Every weakness needs a real file:line: one more turn for those without.
     let mut fixes: Vec<(usize, LoopSpec)> = Vec::new();
     for (i, slot) in got.iter_mut().enumerate() {
-        let Some((rr, out)) = slot else { continue };
+        let Some((rr, Some(out))) = slot else { continue };
         let bad = bad_locations(cx, &mut rr.reviews[0]);
         // A review handed in as JSON text (`Finished`) gets the turn too:
         // the conversation goes on and the model is asked for submit_report.
@@ -338,7 +365,7 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
         sh.set_phase("fixpass", PhaseStatus::Skipped, None, None, None);
     } else {
         let n = fixes.len() as u32;
-        sh.set_phase("fixpass", PhaseStatus::Active, Some(format!("{n} review(s) need file and line")), Some(0), Some(n));
+        sh.set_phase("fixpass", PhaseStatus::Active, Some(if n == 1 { "1 review needs file and line".to_string() } else { format!("{n} reviews need file and line") }), Some(0), Some(n));
         let (idx, fix_specs): (Vec<usize>, Vec<LoopSpec>) = fixes.into_iter().unzip();
         for (i, out) in idx.into_iter().zip(cx.sub_runs(fix_specs).await) {
             match out {
@@ -348,7 +375,7 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
                         let left = bad_locations(cx, &mut better.reviews[0]).len();
                         let before = got[i].as_mut().map(|(r, _)| bad_locations(cx, &mut r.reviews[0]).len()).unwrap_or(usize::MAX);
                         if left <= before {
-                            got[i] = Some((better, o));
+                            got[i] = Some((better, Some(o)));
                         }
                     }
                 }
@@ -400,6 +427,7 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
         fallback_models: None,
         thinking: None,
         stream: false,
+        answer_note: None,
     };
     sh.set_phase("chair", PhaseStatus::Active, None, None, None);
     let meta = match cx.sub_runs(vec![meta_spec]).await.pop() {
@@ -452,7 +480,9 @@ async fn drive(_kind: &Reviewer, cx: &RunCx) -> AiResult<Outcome> {
     for n in &notes {
         message.push_str(&format!("\n\n{n}"));
     }
-    Ok(Outcome { message: Some(message.trim().to_string()), report: Some(out), stopped: None })
+    // The error keeps the checkpoint, so Continue asks only those missing.
+    let stopped = (there < total as usize).then(|| format!("Only {there} of {total} reviewers finished. Continue asks the others again."));
+    Ok(Outcome { message: Some(message.trim().to_string()), report: Some(out), stopped })
 }
 
 // ------------------------------------------------------------- export --
@@ -478,7 +508,7 @@ fn scale_name(setup_venue: &str, id: &str) -> String {
 /// The review as Markdown (`review.md`).
 pub fn render_markdown(r: &ReviewReport) -> String {
     let venue = venues::preset_or_generic(&r.venue).name;
-    let mut s = format!("# Review: {venue}\n\n_Written by Texo's reviewer agent with {} reviewer(s)._\n\n", r.reviews.len());
+    let mut s = format!("# Review: {venue}\n\n_Written by Texo's reviewer agent with {}._\n\n", count(r.reviews.len(), "reviewer"));
     s.push_str("## Area chair\n\n");
     if !r.meta.decision.is_empty() {
         s.push_str(&format!("**Recommendation:** {}\n\n", r.meta.decision));
