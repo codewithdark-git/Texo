@@ -67,7 +67,7 @@ import { ActivityBar, activityKey } from "./ActivityBar";
 import { ModeSwitch } from "./Breadcrumbs";
 import { toggleTasks, CHECKED, MENUS, workspaceCommands } from "./commands";
 import { CompileControls } from "./CompileControls";
-import { DEFAULT_LAYOUT, useLayout, VISIBLE_VIEWS } from "./layoutStore";
+import { DEFAULT_LAYOUT, useLayout, VIEWS } from "./layoutStore";
 import { MenuBar, menuBeside, menuForLetter, menuLines, MenuList } from "./MenuBar";
 import { PaletteRow } from "./Palette";
 import { usePalette } from "./paletteStore";
@@ -166,7 +166,7 @@ describe("the workspace", () => {
     expect(closed).toContain("kept");
     expect(closed).toMatch(/^<div inert="" data-closed="true"/);
     expect(html(createElement(Fold, { axis: "width", size: 200, children: "kept" }))).not.toMatch(/inert|data-closed/);
-    for (const v of VISIBLE_VIEWS) expect(src, v).toMatch(new RegExp(`\\b${v}: <\\w+View\\b`));
+    for (const v of VIEWS) expect(src, v).toMatch(new RegExp(`\\b${v}: <\\w+View\\b`));
   });
 
   it("follows the open project: its tabs, tasks, chat, history and compiles, and has the dialogs over any tab", () => {
@@ -244,7 +244,7 @@ describe("commands", () => {
   });
 
   it("have every key of the shortcuts list, and no two share one", () => {
-    const shown = Object.keys(KEYS).filter((id) => id !== "view.extensions") as (keyof typeof KEYS)[];
+    const shown = Object.keys(KEYS) as (keyof typeof KEYS)[];
     for (const id of shown) expect(find(id)?.keys, id).toBe(KEYS[id]);
     const keys = allCommands().flatMap((c) => c.keys?.split(" / ") ?? []);
     expect(new Set(keys).size).toBe(keys.length);
@@ -265,7 +265,7 @@ describe("commands", () => {
     expect(useLayout.getState().layout).toBe("pdf");
     runCommand("view.split");
     expect(useLayout.getState().layout).toBe("split");
-    for (const v of VISIBLE_VIEWS) {
+    for (const v of VIEWS) {
       runCommand(`view.${v}`);
       if (v === "tasks") {
         // In a tab, where there is room; the side bar stays as it was.
@@ -394,6 +394,8 @@ describe("commands", () => {
     expect(useAgentDialog.getState().dialog).toEqual({ type: "new", kind: "rebuttal" });
     runCommand("tasks.custom");
     expect(useAgentDialog.getState().dialog).toEqual({ type: "new", kind: "task" });
+    runCommand("tasks.paper");
+    expect(useAiTabs.getState().active).toBe("paper");
     runCommand("tasks.openTab");
     expect(useAiTabs.getState().active).toBe("agents");
     runCommand("papers.openTab");
@@ -489,6 +491,17 @@ describe("the title bar", () => {
     expect(html(createElement(CompileControls))).toContain(">Compile</span>");
   });
 
+  it("names the document the open file belongs to, and says when it is pinned", () => {
+    at.compile.target = { document: "posters/a.tex", pinned: null, engine: "pdflatex", engineRequired: false };
+    expect(html(createElement(CompileControls))).toContain(">Compile a.tex</span>");
+    expect(html(createElement(CompileControls))).toContain('title="Compile posters/a.tex (');
+    expect(html(createElement(CompileControls))).not.toContain("always build");
+    at.compile.target = { document: "posters/a.tex", pinned: "posters/a.tex", engine: "xelatex", engineRequired: true };
+    const out = html(createElement(CompileControls));
+    expect(out).toContain("You chose to always build it.");
+    expect(out).toContain('title="XeLaTeX, Automatic"');
+  });
+
   it("has menus with one tab stop, their keys, ticks, and what can't run now greyed out", () => {
     expect(html(createElement(MenuBar)).match(/tabindex="0"/gi)).toHaveLength(1);
     useLayout.setState({ layout: "code" });
@@ -517,9 +530,9 @@ describe("the title bar", () => {
 describe("the activity bar", () => {
   const bar = (over = {}) => html(createElement(ActivityBar, { shown: "search", onView: () => {}, tasks: 0, ...over }));
 
-  it("names every view, then Support and Settings, and marks the one that shows", () => {
+  it("names every view, then Write a paper, Support and Settings, and marks the one that shows", () => {
     const names = [...bar().matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
-    expect(names).toEqual(["Explorer", "Search", "History", "Papers", "Background tasks", "Support Texo", "Settings"]);
+    expect(names).toEqual(["Explorer", "Search", "History", "Papers", "Background tasks", "Extensions", "Write a paper", "Support Texo", "Settings"]);
     expect(bar()).toMatch(/aria-label="Search" aria-current="page"/);
     expect(bar().match(/aria-current/g)).toHaveLength(1);
     expect(bar({ shown: null })).not.toContain("aria-current");

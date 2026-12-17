@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MONACO_RESERVED } from "../ai/composer/composerLogic";
 import visualKeymap from "../visual/view/keymap.ts?raw";
-import { VIEWS } from "../workspace/layoutStore";
 import { formatAllKeys } from "./keys";
 import { KEYS, PROJECTS_KEYS, shortcutGroups } from "./shortcuts";
 
@@ -58,13 +57,11 @@ describe("KEYS", () => {
 });
 
 describe("shortcutGroups", () => {
-  const rows = (visible?: typeof VIEWS) => shortcutGroups(visible).flatMap((g) => g.rows);
+  const rows = () => shortcutGroups().flatMap((g) => g.rows);
 
-  it("lists every command's keys, Extensions only when it is on offer", () => {
-    const listed = rows(VIEWS).map((r) => r.keys).join(" | ");
+  it("lists every command's keys", () => {
+    const listed = rows().map((r) => r.keys).join(" | ");
     for (const [id, k] of combos) expect(listed, id).toContain(k);
-    expect(rows().some((r) => r.keys === "Ctrl+Shift+X")).toBe(false);
-    expect(rows(VIEWS).some((r) => r.keys === "Ctrl+Shift+X")).toBe(true);
   });
 
   it("keeps every shortcut the 1.3 list had, apart from the moved Code/Visual switch", () => {
@@ -81,7 +78,7 @@ describe("shortcutGroups", () => {
   });
 
   it("uses each row once in its group, and plain words", () => {
-    for (const g of shortcutGroups(VIEWS)) {
+    for (const g of shortcutGroups()) {
       const keys = g.rows.map((r) => r.keys);
       expect(new Set(keys).size, g.title).toBe(keys.length);
       for (const r of g.rows) expect(`${g.title} ${r.title}`).not.toMatch(/\bAI\b/);

@@ -161,3 +161,14 @@ describe("card density", () => {
     expect(useAiPanel.getState().density).toBe("summary");
   });
 });
+
+describe("the paper's page", () => {
+  it("is where a paper is seen, so nothing is announced on it", () => {
+    const s = useAiPanel.getState();
+    useAiTabs.getState().open("paper");
+    s.noteRun({ id: "p", status: "running", kind: "paper" });
+    expect(s.noteRun({ id: "p", status: "awaiting_input", kind: "paper" })).toBe(false);
+    s.noteRun({ id: "q", status: "running", kind: "task" });
+    expect(s.noteRun({ id: "q", status: "done", kind: "task" })).toBe(true);
+  });
+});

@@ -82,7 +82,7 @@ interface AiPanelStore {
   chatListWanted: boolean;
   askForChatList: () => void;
   /** Feeds a run update; returns true when it counts as a background finish (badge raised). */
-  noteRun: (run: Pick<RunSummary, "id" | "status">) => boolean;
+  noteRun: (run: Pick<RunSummary, "id" | "status"> & { kind?: string }) => boolean;
   clearBadge: () => void;
 }
 
@@ -124,7 +124,7 @@ export const useAiPanel = create<AiPanelStore>((set, get) => ({
     const before = get().seen[run.id];
     const finished = justFinished(before, run.status);
     // A finish isn't news while the list or the run's own tab is on screen.
-    const raise = finished && !tasksInView() && !tabInView(runTabId(run.id));
+    const raise = finished && !tasksInView() && !tabInView(runTabId(run.id)) && !(run.kind === "paper" && tabInView("paper"));
     set((s) => {
       const seen = { ...s.seen, [run.id]: run.status };
       // Finishing again (say, after a reply) counts the run once.

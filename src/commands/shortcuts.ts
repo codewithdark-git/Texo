@@ -6,7 +6,6 @@
 // so Ctrl+B is Bold and Ctrl+Shift+M an inline formula there.
 
 import { trashName } from "../ui";
-import { VISIBLE_VIEWS, type View } from "../workspace/layoutStore";
 import { formatAllKeys } from "./keys";
 
 /** The keys of each command in an open project, by command id. */
@@ -61,7 +60,7 @@ const projects = (id: keyof typeof PROJECTS_KEYS, title: string): ShortcutRow =>
 /** Keys an editor or a list handles itself. */
 const own = (keys: string, title: string): ShortcutRow => ({ keys, title });
 
-export function shortcutGroups(visible: readonly View[] = VISIBLE_VIEWS): ShortcutGroup[] {
+export function shortcutGroups(): ShortcutGroup[] {
   return [
     {
       title: "General",
@@ -83,7 +82,7 @@ export function shortcutGroups(visible: readonly View[] = VISIBLE_VIEWS): Shortc
         key("view.search", "Search in all files"),
         key("view.history", "History"),
         key("view.tasks", "Background tasks"),
-        ...(visible.includes("extensions") ? [key("view.extensions", "Extensions")] : []),
+        key("view.extensions", "Extensions"),
         key("view.problems", "Problems (an inline formula in the Visual editor)"),
         key("view.output", "Output"),
         key("view.toggleSidebar", "Show or hide the side bar (Ctrl+B is Bold in the editors)"),
@@ -123,7 +122,7 @@ export function shortcutGroups(visible: readonly View[] = VISIBLE_VIEWS): Shortc
       rows: [
         key("chat.focus", "Go to the chat box"),
         key("chat.openTab", "Open the chat as a tab"),
-        own("/ (in the chat box)", "Start an agent: /fix, /review, /respond, /task"),
+        own("/ (in the chat box)", "Start an agent (/fix, /review, /respond, /task) or use a skill"),
       ],
     },
     {

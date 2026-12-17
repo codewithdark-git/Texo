@@ -6,6 +6,8 @@ import {
   isAiTabId,
   MAX_SAVED_TABS,
   openPapersTab,
+  openSkillTab,
+  skillOf,
   parseAiTabs,
   runIdOf,
   runTabId,
@@ -49,6 +51,17 @@ describe("tab ids", () => {
     expect(isAiTabId("run:")).toBe(false);
     expect(isAiTabId("files")).toBe(false);
     expect(isAiTabId(3)).toBe(false);
+  });
+
+  it("gives each skill one tab", () => {
+    openSkillTab("clear-abstract");
+    openSkillTab("clear-abstract");
+    expect(tabs().tabs).toEqual(["skill:clear-abstract"]);
+    expect(skillOf("skill:clear-abstract")).toBe("clear-abstract");
+    expect(skillOf("chat")).toBeNull();
+    expect(runIdOf("skill:clear-abstract")).toBeNull();
+    expect(isAiTabId("skill:clear-abstract")).toBe(true);
+    expect(isAiTabId("skill:../x")).toBe(false);
   });
 });
 
