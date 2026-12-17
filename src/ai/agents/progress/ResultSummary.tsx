@@ -5,6 +5,9 @@
 
 import { TriangleAlert } from "../../../components/icons";
 import { isActive, isRebuttalPlan, runProgress, type RunSummary } from "../../../lib/agentsApi";
+import { isPolishPlan } from "../../../lib/polishApi";
+import { openPaperRun } from "../../paper/openPaper";
+import { isFactsPause } from "../../paper/paperLogic";
 import { openAgentDialog } from "../dialogStore";
 import { canContinue, canRetry } from "../runsStore";
 import { countsText } from "./progressModel";
@@ -16,7 +19,7 @@ const nextBtn = "inline-flex h-[30px] items-center gap-1.5 rounded-sm bg-accent 
 /** What a run found or did, and why it stopped if it failed. */
 export function ResultSummary({ run }: { run: RunSummary }) {
   const counts = countsText(runProgress(run).counts);
-  const toReview = run.pendingFiles > 0 || run.conflictFiles > 0;
+  const toReview = !isActive(run.status) && (run.pendingFiles > 0 || run.conflictFiles > 0);
   const failed = run.status === "failed" || run.status === "interrupted";
   if (!counts && !run.error && !(run.needsAttention && toReview)) return null;
   return (
@@ -25,7 +28,6 @@ export function ResultSummary({ run }: { run: RunSummary }) {
       {run.error && (
         <p className={failed ? "text-danger" : ""}>{run.error}</p>
       )}
-      {toReview && canContinue(run) && <p className="text-muted">Review its changes first. Then you can continue with what is left.</p>}
       {run.needsAttention && toReview && (
         <p className="flex items-center gap-1.5">
           <TriangleAlert size={14} className="text-warning" /> Some changes need your attention.
@@ -35,11 +37,16 @@ export function ResultSummary({ run }: { run: RunSummary }) {
   );
 }
 
+/** The run waits for a plan the user can look over. */
+export const hasPlan = (run: Pick<RunSummary, "status" | "awaiting">): boolean =>
+  run.status === "awaiting_input" && (isRebuttalPlan(run.awaiting) || isPolishPlan(run.awaiting));
+
 /** The links for what to do next with a run. */
-export function ResultActions({ run, onRetry, onContinue }: { run: RunSummary; onRetry: () => void; onContinue?: () => void }) {
+export function ResultActions({ run, onRetry }: { run: RunSummary; onRetry: () => void }) {
   const active = isActive(run.status);
-  const toReview = run.pendingFiles > 0 || run.conflictFiles > 0;
-  const plan = run.status === "awaiting_input" && isRebuttalPlan(run.awaiting);
+  const toReview = !active && (run.pendingFiles > 0 || run.conflictFiles > 0);
+  const paper = run.kind === "paper";
+  const plan = hasPlan(run);
   return (
     <>
       {plan && (
@@ -47,7 +54,12 @@ export function ResultActions({ run, onRetry, onContinue }: { run: RunSummary; o
           Review the plan
         </button>
       )}
-      {run.status === "awaiting_input" && !plan && <span className="text-muted">This task is waiting for an answer Texo can't show yet.</span>}
+      {paper && (
+        <button type="button" className={run.status === "awaiting_input" ? nextBtn : linkBtn} onClick={() => openPaperRun(run.project, run.id)}>
+          {run.status !== "awaiting_input" ? "Open the paper page" : isFactsPause(run.awaiting) ? "Check the facts" : "Check the outline"}
+        </button>
+      )}
+      {run.status === "awaiting_input" && !plan && !paper && <span className="text-muted">This task is waiting for an answer Texo can't show yet.</span>}
       {toReview && (
         <button type="button" className={nextBtn} onClick={() => openAgentDialog({ type: "changes", runId: run.id })}>
           Review changes
@@ -63,8 +75,13 @@ export function ResultActions({ run, onRetry, onContinue }: { run: RunSummary; o
           Open report
         </button>
       )}
-      {onContinue && !toReview && canContinue(run) && (
-        <button type="button" className={nextBtn} title="Starts a new task for what this one didn't get to" onClick={onContinue}>
+      {canContinue(run) && (
+        <button
+          type="button"
+          className={toReview ? linkBtn : nextBtn}
+          title="Goes on from where it stopped"
+          onClick={() => openAgentDialog({ type: "continue", run })}
+        >
           Continue
         </button>
       )}

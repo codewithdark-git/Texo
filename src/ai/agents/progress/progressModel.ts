@@ -3,7 +3,7 @@
 // searches · 14 results"), per-persona lanes, the tail of the streamed text
 // and the phase changes to announce. Pure, so it is unit-tested without a DOM.
 
-import { isActive, runProgress, type Phase, type PlanStatus, type RunSummary, type Step } from "../../../lib/agentsApi";
+import { isActive, runProgress, type Activity, type Phase, type PlanStatus, type RunProgress, type RunSummary, type Step } from "../../../lib/agentsApi";
 import type { StatusTone } from "../../../components/ui/StatusDot";
 
 // ---------------------------------------------------------------------------
@@ -64,8 +64,10 @@ export function health(run: Pick<RunSummary, "status"> & { error?: string | null
       return { id: "needsInput", label: "Needs input", tone: "warning" };
     case "awaiting_review":
       return { id: "review", label: "Review", tone: "info" };
-    case "failed":
+    // Texo was closed: nothing went wrong, and it can continue.
     case "interrupted":
+      return { id: "stopped", label: "Stopped", tone: "warning" };
+    case "failed":
       return { id: "failed", label: "Failed", tone: "danger" };
     case "done":
       // It kept what it did, and says why there is more to do.
@@ -85,6 +87,16 @@ export function needsUser(run: Pick<RunSummary, "status">): boolean {
 export function attentionFirst<T extends Pick<RunSummary, "status">>(runs: T[]): T[] {
   return runs.map((r, i) => [r, i] as const).sort((a, b) => Number(needsUser(b[0])) - Number(needsUser(a[0])) || a[1] - b[1]).map(([r]) => r);
 }
+
+// ---------------------------------------------------------------------------
+// Running tools and failed steps
+// ---------------------------------------------------------------------------
+
+/** Every tool running now (parallel reviewers each have one). */
+export const runningTools = (p: Pick<RunProgress, "activity" | "activities">): Activity[] => (p.activities?.length ? p.activities : p.activity ? [p.activity] : []);
+
+/** The step didn't work, or it checked the document and the document doesn't compile. */
+export const stepFailed = (s: Pick<Step, "ok" | "data">): boolean => !s.ok || (s.data as { compileFailed?: unknown } | null | undefined)?.compileFailed === true;
 
 // ---------------------------------------------------------------------------
 // Phases
@@ -140,13 +152,14 @@ export function phaseAnnouncements(before: PhaseMemory, runs: Pick<RunSummary, "
 // ---------------------------------------------------------------------------
 
 const COUNT_WORDS: [key: string, word: string][] = [
-  ["papersFound", "found"],
+  ["papersFound", "papers found"],
   ["papersNew", "new"],
   ["duplicates", "duplicates"],
   ["keysChecked", "citations checked"],
+  ["datasetsFound", "datasets found"],
 ];
 
-/** "23 found · 18 new · 5 duplicates" from a run's counters (unknown keys are left out). */
+/** "23 papers found · 18 new · 5 duplicates" from a run's counters (unknown keys are left out). */
 export function countsText(counts: Record<string, number>): string {
   const c = { ...counts };
   if (c.duplicates === undefined && c.papersFound !== undefined && c.papersNew !== undefined && c.papersFound > c.papersNew) c.duplicates = c.papersFound - c.papersNew;
@@ -177,6 +190,11 @@ const TOOL_WORDS: Record<string, string> = {
   library_search: "library searches",
   library_search_online: "paper searches",
   web_search: "web searches",
+  search_sources: "open source searches",
+  search_datasets: "dataset searches",
+  dataset_details: "dataset lookups",
+  collect_page_tables: "table readings",
+  download_data: "downloads",
   search: "project searches",
   read_file: "file reads",
   edit_file: "edits",
@@ -185,6 +203,8 @@ const TOOL_WORDS: Record<string, string> = {
   verify_citation: "citation checks",
   get_bibtex: "BibTeX lookups",
   compile_check: "compiles",
+  run_python: "Python programs",
+  install_packages: "package installs",
   paper_details: "paper lookups",
 };
 
@@ -203,7 +223,7 @@ function groupSummary(tool: string, steps: Step[]): string {
     const total = counts.reduce((a, b) => a + b, 0);
     parts.push(`${total} result${total === 1 ? "" : "s"}`);
   }
-  const failed = steps.filter((s) => !s.ok).length;
+  const failed = steps.filter(stepFailed).length;
   if (failed) parts.push(`${failed} failed`);
   return parts.join(" · ");
 }
@@ -214,12 +234,12 @@ export function stepReason(step: Pick<Step, "args">): string {
   return typeof reason === "string" ? reason.trim() : "";
 }
 
-/** Consecutive calls of the same tool (in the same sub-run) become one group; messages, and changes that say why, stay alone. */
+/** Consecutive calls of the same tool (in the same sub-run) become one group; messages, changes that say why, and skills (each line names its skill), stay alone. */
 export function groupSteps(steps: Step[]): StepGroup[] {
   const groups: StepGroup[] = [];
   for (const s of steps) {
     const last = groups[groups.length - 1];
-    if (s.kind === "toolCall" && s.tool && last && last.tool === s.tool && last.sub === s.sub && !stepReason(s) && !stepReason(last.steps[0])) {
+    if (s.kind === "toolCall" && s.tool && last && last.tool === s.tool && last.sub === s.sub && s.tool !== "use_skill" && !stepReason(s) && !stepReason(last.steps[0])) {
       last.steps.push(s);
       continue;
     }
@@ -227,7 +247,7 @@ export function groupSteps(steps: Step[]): StepGroup[] {
   }
   for (const g of groups) {
     g.count = g.steps.length;
-    g.okCount = g.steps.filter((s) => s.ok).length;
+    g.okCount = g.steps.filter((s) => !stepFailed(s)).length;
     g.summary = g.tool ? groupSummary(g.tool, g.steps) : g.steps[0].resultSummary;
   }
   return groups;
@@ -262,6 +282,34 @@ export function stepPapers(step: Pick<Step, "data">): unknown[] {
   if (typeof d !== "object" || d === null) return [];
   const papers = (d as { papers?: unknown }).papers;
   return Array.isArray(papers) ? papers : [];
+}
+
+/** A dataset a step found, as the task page lists it. */
+export interface FoundDataset {
+  id: string;
+  source: string;
+  sourceLabel: string;
+  title: string;
+  url: string;
+  licence: string | null;
+  year: number | null;
+  size: string | null;
+}
+
+/** The datasets a step found (`data.datasets`), at most ten; anything without a title or a web address is left out. */
+export function stepDatasets(step: Pick<Step, "data">): FoundDataset[] {
+  const list = (step.data as { datasets?: unknown } | null | undefined)?.datasets;
+  if (!Array.isArray(list)) return [];
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const out: FoundDataset[] = [];
+  for (const v of list) {
+    if (typeof v !== "object" || v === null) continue;
+    const d = v as Record<string, unknown>;
+    const [id, source, title, url] = [str(d.id), str(d.source), str(d.title), str(d.url)];
+    if (!id || !source || !title || !url || !/^https?:\/\//.test(url)) continue;
+    out.push({ id, source, title, url, sourceLabel: str(d.sourceLabel) ?? source, licence: str(d.licence), year: typeof d.year === "number" ? d.year : null, size: str(d.size) });
+  }
+  return out.slice(0, 10);
 }
 
 // ---------------------------------------------------------------------------

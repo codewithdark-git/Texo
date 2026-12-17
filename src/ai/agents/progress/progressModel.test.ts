@@ -60,7 +60,7 @@ describe("health", () => {
     expect(health({ status: "awaiting_input" }).label).toBe("Needs input");
     expect(health({ status: "awaiting_review" }).label).toBe("Review");
     expect(health({ status: "failed" }).tone).toBe("danger");
-    expect(health({ status: "interrupted" }).id).toBe("failed");
+    expect(health({ status: "interrupted" }).label).toBe("Stopped");
     expect(health({ status: "done" }).tone).toBe("success");
     expect(health({ status: "cancelled" }).label).toBe("Stopped");
   });
@@ -87,6 +87,11 @@ describe("groupSteps", () => {
   it("keeps every change that says why on its own line", () => {
     const edit = (n: number, reason?: string) => step(n, { tool: "edit_file", args: { path: "main.tex", ...(reason ? { reason } : {}) } });
     expect(groupSteps([edit(1, "Too long"), edit(2, "Stock phrase"), edit(3), edit(4)]).map((g) => g.count)).toEqual([1, 1, 2]);
+  });
+
+  it("names every skill that was used", () => {
+    const used = ["Clear abstract", "Related work"].map((t, i) => step(i + 1, { tool: "use_skill", resultSummary: `Used the skill ${t}` }));
+    expect(groupSteps(used).map((g) => g.summary)).toEqual(["Used the skill Clear abstract", "Used the skill Related work"]);
   });
 
   it("merges 6 consecutive paper searches into one group with counts", () => {
@@ -156,8 +161,8 @@ describe("phases, counts, papers and the live tail", () => {
   });
 
   it("words the counters", () => {
-    expect(countsText({ papersFound: 23, papersNew: 18 })).toBe("23 found · 18 new · 5 duplicates");
-    expect(countsText({ papersFound: 4, papersNew: 4, keysChecked: 3 })).toBe("4 found · 4 new · 3 citations checked");
+    expect(countsText({ papersFound: 23, papersNew: 18 })).toBe("23 papers found · 18 new · 5 duplicates");
+    expect(countsText({ papersFound: 4, papersNew: 4, keysChecked: 3 })).toBe("4 papers found · 4 new · 3 citations checked");
     expect(countsText({ somethingElse: 2 })).toBe("");
   });
 

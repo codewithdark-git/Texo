@@ -84,6 +84,11 @@ describe("RunCard", () => {
     expect(unknown).toContain("texo-ring-indeterminate");
   });
 
+  it("offers no review while the task still waits for an answer", () => {
+    const html = renderToStaticMarkup(createElement(RunCard, { project: "C:/p", run: run("w", { status: "awaiting_input", pendingFiles: 1 }) }));
+    expect(html).not.toContain("Review changes");
+  });
+
   it("a finished card has no ring, its counts and the next actions", () => {
     const html = renderToStaticMarkup(
       createElement(RunCard, {
@@ -92,7 +97,7 @@ describe("RunCard", () => {
       }),
     );
     expect(html).not.toContain('role="progressbar"');
-    expect(html).toContain("23 found · 18 new · 5 duplicates");
+    expect(html).toContain("23 papers found · 18 new · 5 duplicates");
     expect(html).toContain("Review changes");
     expect(html).not.toContain("Stop");
   });

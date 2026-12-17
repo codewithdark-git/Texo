@@ -11,7 +11,7 @@ import { lanes, type Lane } from "./progressModel";
 import { RunSection } from "./RunSection";
 import { StepGroups } from "./StepGroups";
 
-function LaneRow({ lane, working, runActive }: { lane: Lane & { sub: string }; working: boolean; runActive: boolean }) {
+function LaneRow({ lane, working, runActive }: { lane: Lane & { sub: string }; working: Activity | undefined; runActive: boolean }) {
   const [open, setOpen] = useState(false);
   const last = lane.steps[lane.steps.length - 1];
   const failed = lane.steps.some((s) => !s.ok);
@@ -31,7 +31,7 @@ function LaneRow({ lane, working, runActive }: { lane: Lane & { sub: string }; w
           </span>
         )}
         <span className="shrink-0">{lane.sub}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted">{last ? plainSummary(last.resultSummary) : ""}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted">{working?.label ?? (last ? plainSummary(last.resultSummary) : "")}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted">
           {lane.steps.length} step{lane.steps.length === 1 ? "" : "s"}
         </span>
@@ -49,14 +49,14 @@ function LaneRow({ lane, working, runActive }: { lane: Lane & { sub: string }; w
 }
 
 /** Lanes for the sub-runs only; null when the steps have none (nothing to split). */
-export function PersonaLanes({ steps, activity, active }: { steps: Step[]; activity: Activity | null; active: boolean }) {
+export function PersonaLanes({ steps, running, active, title = "Reviewers" }: { steps: Step[]; running: Activity[]; active: boolean; title?: string }) {
   const subs = lanes(steps).filter((l): l is Lane & { sub: string } => l.sub !== null);
   if (subs.length === 0) return null;
   return (
-    <RunSection title="Reviewers">
+    <RunSection title={title}>
       <ul>
         {subs.map((l) => (
-          <LaneRow key={l.sub} lane={l} working={active && activity?.sub === l.sub} runActive={active} />
+          <LaneRow key={l.sub} lane={l} working={active ? running.find((a) => a.sub === l.sub) : undefined} runActive={active} />
         ))}
       </ul>
     </RunSection>

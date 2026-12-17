@@ -13,17 +13,18 @@ import { ProgressRing } from "../../components/ui/ProgressRing";
 import { usePresence, useReducedMotion } from "../../lib/motion";
 import { toast } from "../../ui";
 import type { Density } from "../panel/aiPanelStore";
-import { continueRun, errorText, retryRun } from "./actions";
+import { errorText, retryRun } from "./actions";
 import { openAgentDialog } from "./dialogStore";
 import { useRunFocus } from "./focusStore";
 import { LiveLine } from "./progress/LiveLine";
 import { PersonaLanes } from "./progress/PersonaLanes";
 import { PhaseList, PhaseStepper } from "./progress/PhaseStepper";
 import { PlanChecklist } from "./progress/PlanChecklist";
-import { health, runFraction } from "./progress/progressModel";
+import { health, runFraction, runningTools } from "./progress/progressModel";
 import { linkBtn, ResultActions, ResultSummary } from "./progress/ResultSummary";
 import { RunSection } from "./progress/RunSection";
 import { StepGroups } from "./progress/StepGroups";
+import { SayBox } from "./SayBox";
 import { runNews, type RunNewsMemory } from "./runNews";
 import { elapsedSecs, formatElapsed, formatTokens, kindLabel, runStream, useRuns } from "./runsStore";
 
@@ -181,14 +182,15 @@ function stepCountText(run: RunSummary): string {
 function RunDetails({ run, steps }: { run: RunSummary; steps: Step[] | undefined }) {
   const active = isActive(run.status);
   const progress = runProgress(run);
-  const reviewer = run.kind === "reviewer";
-  const ownSteps = steps && reviewer ? steps.filter((s) => !s.sub) : steps;
+  // Their sub-runs work side by side, each in a lane of its own.
+  const split = run.kind === "reviewer" || run.kind === "paper";
+  const ownSteps = steps && split ? steps.filter((s) => !s.sub) : steps;
   // A reviewer's steps may all sit under its reviewers.
   const showSteps = !ownSteps || ownSteps.length > 0 || !steps?.length;
   return (
     <>
       <PlanChecklist plan={progress.plan} active={active} />
-      {steps && reviewer && <PersonaLanes steps={steps} activity={progress.activity} active={active} />}
+      {steps && split && <PersonaLanes title={run.kind === "paper" ? "What each did" : undefined} steps={steps} running={runningTools(progress)} active={active} />}
       {showSteps && (
         <RunSection title="Steps" aside={run.stepCount > 0 ? stepCountText(run) : undefined}>
           {ownSteps ? <StepGroups steps={ownSteps} active={active} /> : <p className="text-muted">Loading steps…</p>}
@@ -207,7 +209,7 @@ function RunActionsRow({ project, run }: { project: string; run: RunSummary }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <ResultActions run={run} onRetry={() => void retryRun(project, run.id)} onContinue={() => void continueRun(project, run)} />
+      <ResultActions run={run} onRetry={() => void retryRun(project, run.id)} />
       {isActive(run.status) && (
         <button type="button" className={linkBtn} disabled={busy} onClick={stop}>
           Stop
@@ -405,6 +407,7 @@ function RunPage({ project, run }: { project: string; run: RunSummary }) {
             <RunActionsRow project={project} run={run} />
           </div>
         </header>
+        {run.status === "running" && <SayBox run={run} />}
         {doesNow && (
           <RunSection title="Now">
             <div className="flex items-start gap-2">
