@@ -16,7 +16,10 @@ import {
   type RebuttalReport,
   type TaskReport,
 } from "../../lib/agentsApi";
+import { isPolishReport, polishStatusText, type PolishReport } from "../../lib/polishApi";
 import { isReviewReport } from "../../lib/reviewApi";
+import { isPaperReport } from "../paper/paperLogic";
+import { PaperReportView } from "../paper/PaperReportView";
 import { ReviewReportView, runRubric } from "../review/ReviewReportView";
 import { Button, Modal } from "../../components/Dialog";
 import { toast } from "../../ui";
@@ -167,6 +170,30 @@ function RebuttalView({ r, onJump }: { r: RebuttalReport; onJump: () => void }) 
   );
 }
 
+function PolishView({ r }: { r: PolishReport }) {
+  return (
+    <>
+      <p className="text-sm leading-[1.45]">{r.summary}</p>
+      <ol className="mt-3">
+        {r.sections.map((s) => (
+          <li key={s.n} className="border-t border-border py-2 text-sm">
+            <div className="flex items-baseline gap-3">
+              <span className="min-w-0 break-words">{s.heading}</span>
+              <span className="ml-auto shrink-0 text-muted">{polishStatusText(s)}</span>
+            </div>
+            {s.polish && s.note && <p className="mt-0.5 text-muted">{s.note}</p>}
+          </li>
+        ))}
+      </ol>
+      {r.guide && (
+        <Section title="Style guide used">
+          <p className="text-sm leading-[1.45] whitespace-pre-wrap select-text">{r.guide}</p>
+        </Section>
+      )}
+    </>
+  );
+}
+
 export function ReportDialog({ project, runId, onClose }: { project: string; runId: string; onClose: () => void }) {
   const [run, setRun] = useState<AgentRun | null>(null);
   // Loaded once per run: a new onClose from the parent must not fetch the whole journal again (FE-5).
@@ -212,12 +239,16 @@ export function ReportDialog({ project, runId, onClose }: { project: string; run
             <TaskView r={r} />
           ) : isRebuttalReport(r) ? (
             <RebuttalView r={r} onJump={onClose} />
+          ) : isPolishReport(r) ? (
+            <PolishView r={r} />
           ) : isReviewReport(r) ? (
             <ReviewReportView project={project} report={r} rubric={runRubric(run)} onJump={onClose} />
+          ) : isPaperReport(r) ? (
+            <PaperReportView r={r} />
           ) : r ? (
             <pre className="max-h-[60vh] overflow-auto rounded-sm bg-bg p-2 font-mono text-xs whitespace-pre-wrap select-text">{JSON.stringify(r, null, 2)}</pre>
           ) : null}
-          {run.finalMessage && !isTaskReport(r) && !isFixReport(r) && (
+          {run.finalMessage && !isTaskReport(r) && !isFixReport(r) && !isPolishReport(r) && (
             <Section title="The agent's last message">
               <p className="text-sm leading-[1.45] whitespace-pre-wrap select-text">{run.finalMessage}</p>
             </Section>

@@ -15,6 +15,7 @@ import { useAccess } from "../aiAccess";
 import { useAiPanel, type Density } from "../panel/aiPanelStore";
 import { errorText } from "./actions";
 import { ChangesetDialog } from "./ChangesetDialog";
+import { ContinueDialog } from "./ContinueDialog";
 import { openAgentDialog, useAgentDialog } from "./dialogStore";
 import { useRunFocus } from "./focusStore";
 import { AccessNote, RunAnnouncer, useNewTaskItems, usePhaseAnnouncer, useProfiles } from "./newTask";
@@ -120,6 +121,8 @@ export function AgentDialogs({ project }: AgentsTabProps) {
           profiles={profiles}
           initialPrompt={dialog.prompt}
           initialAttachments={dialog.attachments}
+          initialModel={dialog.model}
+          context={dialog.context}
           onStarted={(id) => started(id, dialog.onStarted)}
           onClose={close}
         />
@@ -129,6 +132,8 @@ export function AgentDialogs({ project }: AgentsTabProps) {
           project={project}
           initialProfileId={dialog.profile?.id ?? null}
           initialFocus={dialog.prompt}
+          initialModel={dialog.model}
+          context={dialog.context}
           onStarted={(run) => {
             useRuns.getState().noteRun(run);
             started(run.id, dialog.onStarted);
@@ -139,6 +144,7 @@ export function AgentDialogs({ project }: AgentsTabProps) {
       {dialog?.type === "changes" && <ChangesetDialog project={project} runId={dialog.runId} onClose={close} />}
       {dialog?.type === "plan" && <PlanDialog project={project} runId={dialog.runId} onClose={close} />}
       {dialog?.type === "report" && <ReportDialog project={project} runId={dialog.runId} onClose={close} />}
+      {dialog?.type === "continue" && <ContinueDialog project={project} run={dialog.run} onClose={close} />}
       {dialog?.type === "delete" && (
         <ConfirmDialog
           title="Delete this task?"

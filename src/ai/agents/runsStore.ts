@@ -121,14 +121,17 @@ export function kindLabel(kind: string): string {
       return "Response to reviewers";
     case "task":
       return "Task";
+    case "polish":
+      return "Polish the writing";
     case "chat":
       return "Chat";
+    case "paper":
+      return "Write a paper";
     default:
       return kind || "Agent";
   }
 }
 
-/** A run that can be started again with the same request. */
 /** A one-line, plain-text version of a model message for the step list
  * (drops markdown emphasis, code ticks, heading marks and `$` math fences). */
 export function plainSummary(text: string): string {
@@ -141,30 +144,15 @@ export function plainSummary(text: string): string {
     .trim();
 }
 
-/** The tasks of the plan that a run that stopped early didn't finish. One the agent says can't be done isn't among them. */
-export function leftToDo(run: Pick<RunSummary, "kind" | "status" | "error" | "progress">): PlanItem[] {
-  const early = !!run.error || run.status === "cancelled" || run.status === "failed" || run.status === "interrupted";
-  if (run.kind !== "task" || isActive(run.status) || !early) return [];
+/** The tasks of the plan still open. One the agent says can't be done isn't among them. */
+export function leftToDo(run: Pick<RunSummary, "progress">): PlanItem[] {
   return runProgress(run).plan.filter((i) => i.status !== "done" && i.status !== "notDone");
 }
 
-/** There is something left, and something done that Retry would do again. */
-export function canContinue(run: Parameters<typeof leftToDo>[0]): boolean {
-  const left = leftToDo(run).length;
-  return left > 0 && left < runProgress(run).plan.length;
-}
+/** A run that stopped early and can go on from where it was (Texo's Rust side knows). */
+export const canContinue = (run: Pick<RunSummary, "status" | "canContinue">): boolean => !!run.canContinue && !isActive(run.status);
 
-const CONTINUES = "\n\nAn earlier task did part of this. ";
-
-/** The same request, for what is left of the plan of a run that stopped early. */
-export function continuePrompt(prompt: string, plan: PlanItem[], left: PlanItem[]): string {
-  const lines = (items: PlanItem[]) => items.map((i) => `- ${i.task}`).join("\n");
-  // Continued twice, it says only what is left now.
-  const asked = prompt.split(CONTINUES)[0].trimEnd();
-  const done = plan.filter((i) => !left.includes(i));
-  return `${asked}${CONTINUES}Leave this as it is:\n${lines(done)}\n\nDo only what is left:\n${lines(left)}`;
-}
-
+/** A run that can be started again with the same request. */
 export function canRetry(run: Pick<RunSummary, "status">): boolean {
   return run.status === "failed" || run.status === "cancelled" || run.status === "interrupted";
 }

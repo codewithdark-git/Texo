@@ -1,5 +1,5 @@
-// The New task dialog for the task agent ("Custom task…") and the response
-// to reviewers: a multiline prompt (it may hold several tasks), attachments
+// The New task dialog for the task agent ("Custom task…"), the response
+// to reviewers and "Polish the writing": a multiline prompt (it may hold several tasks), attachments
 // with previews (pictures, PDFs as text, text files) and "Also save into
 // project", and the profile and model to use. Reading files is shared with
 // the chat (src/ai/chat/readAttachment.ts).
@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { FileText, Loader2, Paperclip, X } from "../../components/icons";
 import { aiApi, type AiModel } from "../../lib/api";
-import type { AgentProfile, RebuttalExtra, StartRequest } from "../../lib/agentsApi";
+import type { AgentProfile, RebuttalExtra, RunContext, StartRequest } from "../../lib/agentsApi";
 import { Button, Modal } from "../../components/Dialog";
 import { inputClass, textareaClass } from "../../components/ui/Input";
 import { toast } from "../../ui";
@@ -16,6 +16,9 @@ import { useAiSettings } from "../aiPrefs";
 import { AttachmentError, readDroppedPath, readFileObject, type ReadyAttachment } from "../chat/readAttachment";
 import { PATH_DROP_ATTR, registerPathDrop } from "../pathDrop";
 import { startRun } from "./actions";
+import { EstimateLine, useEstimate } from "./EstimateLine";
+import { LimitFields, limitsOf, NO_LIMITS } from "./LimitFields";
+import { PythonPermission } from "./PythonPermission";
 import type { NewTaskKind } from "./dialogStore";
 import {
   attachmentsProblem,
@@ -109,6 +112,8 @@ export function ProfileModelPicker({
   );
 }
 
+const KIND_NAME: Record<NewTaskKind, string> = { task: "Task agent", rebuttal: "Response to reviewers", polish: "Polish the writing" };
+
 type Item = RunAttachment | { id: string; name: string; reading: true };
 const isReady = (a: Item): a is RunAttachment => !("reading" in a);
 
@@ -172,6 +177,8 @@ export function NewTaskDialog({
   profiles,
   initialPrompt,
   initialAttachments,
+  initialModel,
+  context,
   onStarted,
   onClose,
 }: {
@@ -183,20 +190,27 @@ export function NewTaskDialog({
   initialPrompt?: string;
   /** Files already read (e.g. attached in the chat box). */
   initialAttachments?: ReadyAttachment[];
+  /** The model picked in the chat box. */
+  initialModel?: string;
+  /** What you were looking at and talking about. */
+  context?: RunContext;
   /** Called with the new run's id before the dialog closes. */
   onStarted?: (runId: string) => void;
   onClose: () => void;
 }) {
   const choices = useMemo(() => {
     const own = profiles.filter((p) => p.kind === kind);
-    return own.length ? own : [{ id: kind, name: kind === "task" ? "Task agent" : "Response to reviewers", kind, model: null } as AgentProfile];
+    return own.length ? own : [{ id: kind, name: KIND_NAME[kind], kind, model: null } as AgentProfile];
   }, [profiles, kind]);
   const [profileId, setProfileId] = useState(profile?.id ?? choices[0]?.id ?? kind);
-  const [model, setModel] = useState("");
+  const [model, setModel] = useState(initialModel ?? "");
   const [prompt, setPrompt] = useState(initialPrompt ?? "");
   const [items, setItems] = useState<Item[]>(() => (initialAttachments ?? []).map((r) => ({ ...r, id: `a${nextId++}`, save: false, saveAs: defaultSaveAs(r) })));
   const [reviewRunId, setReviewRunId] = useState("");
   const [starting, setStarting] = useState(false);
+  const [limits, setLimits] = useState(NO_LIMITS);
+  const chosenLimits = limitsOf(limits);
+  const estimate = useEstimate(project, kind, chosenLimits ?? {});
   const fileInput = useRef<HTMLInputElement>(null);
   const runs = useRuns((s) => s.runs);
   const reviews = kind === "rebuttal" ? runsForProject(runs, project).filter((r) => r.kind === "reviewer" && r.hasReport) : [];
@@ -204,7 +218,7 @@ export function NewTaskDialog({
   const ready = items.filter(isReady);
   const reading = items.length > ready.length;
   const problem = attachmentsProblem(ready);
-  const hasInput = prompt.trim() !== "" || ready.length > 0 || (kind === "rebuttal" && reviewRunId !== "");
+  const hasInput = kind === "polish" || prompt.trim() !== "" || ready.length > 0 || (kind === "rebuttal" && reviewRunId !== "");
 
   // The count as of the last render, plus files added since (a drop handler outlives renders).
   const count = useRef(0);
@@ -253,7 +267,7 @@ export function NewTaskDialog({
   };
 
   const start = async () => {
-    if (!hasInput || reading || problem) return;
+    if (!hasInput || reading || problem || !chosenLimits) return;
     setStarting(true);
     const chosen = choices.find((p) => p.id === profileId);
     const extra: RebuttalExtra | undefined = kind === "rebuttal" && reviewRunId ? { reviewRunId } : undefined;
@@ -264,9 +278,12 @@ export function NewTaskDialog({
       prompt: prompt.trim(),
       attachments: ready.map(toStartAttachment),
       options: {
+        ...chosenLimits,
         ...(model ? { model } : {}),
         ...(kind === "rebuttal" ? { title: "Response to reviewers" } : {}),
+        ...(kind === "polish" ? { title: "Polish the writing" } : {}),
         ...(chosen && chosen.source !== "builtin" && chosen.name ? { profileName: chosen.name } : {}),
+        ...(context ? { context } : {}),
         ...(extra ? { extra } : {}),
       },
     };
@@ -277,12 +294,12 @@ export function NewTaskDialog({
     onClose();
   };
 
-  const title = kind === "rebuttal" ? "Respond to reviewers" : profile ? profile.name : "Custom task";
+  const title = kind === "rebuttal" ? "Respond to reviewers" : kind === "polish" ? "Polish the writing" : profile ? profile.name : "Custom task";
   return (
     <Modal title={title} onClose={onClose} wide>
       <div className="space-y-3" {...{ [PATH_DROP_ATTR]: dropId }} onPaste={onPaste} onDrop={onDrop} onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}>
         <label className="block text-sm">
-          {kind === "rebuttal" ? "Paste the reviews, or attach them below." : "What should the agent do? You can list several tasks, one per line."}
+          {kind === "rebuttal" ? "Paste the reviews, or attach them below." : kind === "polish" ? "Which parts, and how should they sound? Leave it empty to look at the whole paper." : "What should the agent do? You can list several tasks, one per line."}
           <textarea
             autoFocus
             value={prompt}
@@ -293,11 +310,13 @@ export function NewTaskDialog({
                 void start();
               }
             }}
-            rows={kind === "rebuttal" ? 10 : 6}
+            rows={kind === "rebuttal" ? 10 : kind === "polish" ? 3 : 6}
             placeholder={
               kind === "rebuttal"
                 ? "Reviewer 1: The evaluation lacks a comparison with…"
-                : "1. Shorten the abstract to 150 words\n2. Add the attached plot as a figure in Results\n3. Check that every table has a caption"
+                : kind === "polish"
+                  ? "Only the introduction and the discussion. Keep it plain and short."
+                  : "1. Shorten the abstract to 150 words\n2. Add the attached plot as a figure in Results\n3. Check that every table has a caption"
             }
             className={`${textareaClass} mt-1 resize-y`}
           />
@@ -321,7 +340,7 @@ export function NewTaskDialog({
           </label>
         )}
 
-        <div>
+        {kind !== "polish" && <div>
           <div className="mb-1.5 flex items-center gap-3">
             <div className="min-w-0 text-sm">
               Attachments
@@ -354,18 +373,22 @@ export function NewTaskDialog({
               ))}
             </ul>
           )}
-        </div>
+        </div>}
 
         <ProfileModelPicker profiles={choices} profileId={profileId} onProfile={setProfileId} model={model} onModel={setModel} />
+        <LimitFields value={limits} onChange={setLimits} usual={estimate ? { steps: estimate.maxSteps, minutes: estimate.maxMinutes } : undefined} />
+        {kind === "task" && <PythonPermission project={project} />}
+        <EstimateLine estimate={estimate} />
 
         <p className="text-xs text-muted">
-          The agent works on a private copy in the background and may look things up on the web. Nothing in your files changes until you review
-          and accept its changes.
+          {kind === "polish"
+            ? "It first reads the paper and shows you a style guide and the stiff passages it found. You choose what it rewrites, and you review every change before it's written."
+            : "The agent works on a private copy in the background and may look things up on the web. Nothing in your files changes until you review and accept its changes."}
         </p>
         {problem && <p className="text-sm text-danger">{problem}</p>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!hasInput || reading || !!problem || starting} onClick={() => void start()}>
+          <Button variant="primary" disabled={!hasInput || reading || !!problem || !chosenLimits || starting} onClick={() => void start()}>
             {starting && <Loader2 size={14} className="animate-spin" />} Start
           </Button>
         </div>

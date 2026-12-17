@@ -5,12 +5,14 @@
 
 import { useEffect, useState } from "react";
 import { Loader2, Trash2, TriangleAlert } from "../../components/icons";
+import { isPolishPlan } from "../../lib/polishApi";
 import { agentsApi, approvePlan, isRebuttalPlan, type RebuttalAction, type RebuttalConcern } from "../../lib/agentsApi";
 import { Button, ConfirmDialog, Modal } from "../../components/Dialog";
 import { inputClass, textareaClass } from "../../components/ui/Input";
 import { toast } from "../../ui";
 import { IconButton } from "../../workspace/views/ViewHeader";
 import { errorText } from "./actions";
+import { PolishPlanDialog } from "./PolishPlanDialog";
 import { useRuns } from "./runsStore";
 
 const ACTIONS: [RebuttalAction, string][] = [
@@ -19,7 +21,15 @@ const ACTIONS: [RebuttalAction, string][] = [
   ["experiment", "Needs a new experiment ([TBD])"],
 ];
 
-export function PlanDialog({ project, runId, onClose }: { project: string; runId: string; onClose: () => void }) {
+/** The plan a run waits with, whichever kind it is. */
+export function PlanDialog(props: { project: string; runId: string; onClose: () => void }) {
+  // As it was when the dialog opened: answering it clears the run's own.
+  const [awaiting] = useState(() => useRuns.getState().runs[props.runId]?.awaiting);
+  if (isPolishPlan(awaiting)) return <PolishPlanDialog runId={props.runId} plan={awaiting} onClose={props.onClose} />;
+  return <RebuttalPlanDialog {...props} />;
+}
+
+function RebuttalPlanDialog({ project, runId, onClose }: { project: string; runId: string; onClose: () => void }) {
   const summary = useRuns((s) => s.runs[runId]);
   const [concerns, setConcerns] = useState<RebuttalConcern[] | null>(null);
   const [message, setMessage] = useState("");
