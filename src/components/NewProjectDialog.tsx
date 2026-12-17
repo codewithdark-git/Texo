@@ -6,6 +6,7 @@ import type { Template } from "../lib/api";
 import { uniqueName } from "../lib/projects";
 import { CATEGORIES, TEMPLATES, TemplateThumb, lastTemplate, rememberTemplate, templateInfo } from "../lib/templates";
 import { useApp } from "../store";
+import { paperPageWanted, wantPaperPage } from "../ai/paper/openPaper";
 import { Button, Modal } from "./Dialog";
 import { Input } from "./ui/Input";
 
@@ -72,9 +73,13 @@ export function NewProjectDialog({ initial, onClose }: { initial?: Template; onC
   };
 
   const info = templateInfo(template);
+  const cancel = () => {
+    wantPaperPage(false);
+    onClose();
+  };
 
   return (
-    <Modal title="New project" onClose={onClose} wide>
+    <Modal title={paperPageWanted() ? "Write a paper: pick its template" : "New project"} onClose={cancel} wide>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -160,7 +165,7 @@ export function NewProjectDialog({ initial, onClose }: { initial?: Template; onC
           </div>
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={cancel}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!name.trim() || busy}>
             {busy ? "Creating…" : "Create"}
           </Button>

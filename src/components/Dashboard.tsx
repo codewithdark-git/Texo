@@ -22,6 +22,7 @@ import { api, errorText, type ProjectSummary, type Template } from "../lib/api";
 import { isMissing } from "../lib/openProject";
 import { CATEGORIES, TEMPLATES } from "../lib/templates";
 import { filterProjects, formatDate, formatRelative, lastWorkedOn, sortProjects, type SortKey } from "../lib/projects";
+import { wantPaperPage } from "../ai/paper/openPaper";
 import { useApp } from "../store";
 import { Button, ConfirmDialog, Modal, PromptDialog } from "./Dialog";
 import { ImportDialog, isArchivePath } from "./ImportDialog";
@@ -203,6 +204,15 @@ export function Dashboard() {
         ];
 
   const start: StartAction[] = [
+    {
+      label: "Write a paper…",
+      icon: "edit",
+      hint: "From your idea and results to a first draft, in a new project",
+      onSelect: () => {
+        wantPaperPage(true);
+        openNewProject();
+      },
+    },
     { label: "New project…", icon: "new-file", keys: "Ctrl+N", onSelect: () => openNewProject() },
     { label: "Open folder…", icon: "folder-opened", keys: "Ctrl+O", onSelect: () => void openFolder() },
     {
