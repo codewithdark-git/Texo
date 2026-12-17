@@ -58,7 +58,7 @@ describe("what Settings lists", () => {
       "Privacy",
       "About",
     ]);
-    expect(PROJECT_SECTIONS.map(([, l]) => l)).toEqual(["General", "Compile", "Instructions", "Agents"]);
+    expect(PROJECT_SECTIONS.map(([, l]) => l)).toEqual(["General", "Compile", "Instructions", "Agents", "Environment"]);
     for (const [id] of [...ALL_SECTIONS, ...PROJECT_SECTIONS]) expect(ids.some((s) => SETTINGS[s].section === id), id).toBe(true);
   });
 

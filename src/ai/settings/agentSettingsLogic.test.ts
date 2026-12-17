@@ -38,6 +38,7 @@ describe("tools", () => {
   });
   it("has plain labels, with a fallback", () => {
     expect(toolLabel("compile_check").label).toBe("Test compile");
+    for (const t of ["search_sources", "search_datasets", "dataset_details", "collect_page_tables", "download_data"]) expect(toolLabel(t).help, t).not.toBe("");
     expect(toolLabel("new_tool").label).toBe("new tool");
     expect(kindLabel("fixer")).toBe("Fix compile errors");
     expect(kindLabel("mine")).toBe("mine");

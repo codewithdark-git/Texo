@@ -20,6 +20,7 @@ export const PROJECT_SECTIONS = [
   ["project.compile", "Compile"],
   ["project.instructions", "Instructions"],
   ["project.agents", "Agents"],
+  ["project.environment", "Environment"],
 ] as const;
 
 export type AllSection = (typeof ALL_SECTIONS)[number][0];
@@ -42,6 +43,8 @@ const ALIASES: Record<string, SectionId> = {
   memory: "project.instructions",
   project: "project.general",
   history: "project.general",
+  environment: "project.environment",
+  python: "project.environment",
   references: "project.general",
 };
 
@@ -106,6 +109,12 @@ export const SETTINGS = define({
     words: "instructions tools reviewer fixer steps apply automatically",
   },
   "agents.models": { section: "agents", title: "Model for each job", help: "Used by every profile that doesn't pick its own model.", words: "default fallback think vision pictures review" },
+  "agents.engine": {
+    section: "agents",
+    title: "Agent engine",
+    help: "The program that runs the steps of a background task. Your key stays in Texo, which sends the requests to the AI provider itself.",
+    words: "pi node nodejs javascript download runtime",
+  },
   "agents.parallel": { section: "agents", title: "Agents working at the same time", help: "More runs wait in a queue and start in order.", words: "parallel queue limit" },
   "agents.notify": {
     section: "agents",
@@ -126,6 +135,12 @@ export const SETTINGS = define({
   "models.test": { section: "models", title: "Test connection", help: "Checks the key and the address. Sends nothing from your project." },
 
   "papers.sources": { section: "papers", title: "Paper sources", help: "Where Texo looks when you or an agent search for papers.", words: "semantic scholar crossref arxiv openalex search" },
+  "papers.openSources": {
+    section: "papers",
+    title: "Datasets and other open sources",
+    help: "Where agents look for data and general answers. None of these needs an account or a key.",
+    words: "hugging face zenodo openml datacite figshare wikipedia github stack exchange hacker news data web search",
+  },
   "papers.openalex": { section: "papers", title: "OpenAlex key (optional)", help: "Adds OpenAlex to the paper search. The key is free.", words: "api key" },
   "papers.semanticScholar": {
     section: "papers",
@@ -182,6 +197,24 @@ export const SETTINGS = define({
     title: "Agent profiles in this project",
     help: "What you save here applies to this project only. It is used in place of the profile for all projects.",
     words: "instructions tools model reviewer",
+  },
+  "environment.allow": {
+    section: "project.environment",
+    title: "Programs run by agents",
+    help: "Let agents write and run Python programs for this project, and install packages into its environment. They use it for calculations, statistics and data.",
+    words: "python code run permission allow sandbox",
+  },
+  "environment.python": {
+    section: "project.environment",
+    title: "Python environment",
+    help: "Every project has its own, so packages for one paper never disturb another. It is kept in Texo's data folder, not in the project.",
+    words: "venv virtual interpreter download",
+  },
+  "environment.packages": {
+    section: "project.environment",
+    title: "Packages",
+    help: "Installed from the Python Package Index (pypi.org) into this project's environment.",
+    words: "pip pypi numpy pandas install",
   },
 });
 
