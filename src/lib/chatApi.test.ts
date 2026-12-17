@@ -25,7 +25,7 @@ describe("applyChatEvent", () => {
     expect(a.notices).toEqual(["Switched model"]);
     const b = applyChatEvent(a, { type: "toolFinished", tool: { name: "read_file", summary: "Read main.tex", ok: false, ms: 4 } });
     expect(b.tools).toEqual([{ name: "read_file", summary: "Read main.tex", ok: false, ms: 4, running: false }]);
-    expect(b.proposedTask?.prompt).toBe("Fix it");
+    expect(b.proposedTasks[0]?.prompt).toBe("Fix it");
   });
 
   it("takes the saved message as final", () => {

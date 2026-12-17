@@ -268,6 +268,7 @@ fn earlier_turns_are_sent_as_history() {
     let server = MockServer::start(vec![oa_text("Second answer.")]);
     let dir = project();
     let mut q = ChatMessage::new(ChatRole::User, "First question");
+    q.context.push(ContextItem { kind: ContextKind::CurrentFile, file: "main.tex".into(), start_line: None, end_line: None, truncated: false });
     q.context_text = "<file path=\"main.tex\">old</file>".into();
     let a = ChatMessage::new(ChatRole::Assistant, "First answer.");
     let (msg, _) = turn(
@@ -286,6 +287,7 @@ fn earlier_turns_are_sent_as_history() {
     assert_eq!(roles, vec!["system", "user", "assistant", "user"]);
     let users = user_texts(&body);
     assert!(users[0].contains("<file path=\"main.tex\">old</file>"), "earlier context is kept");
+    assert!(users[0].starts_with(super::super::budget::OLD_COPY), "and marked as an old copy");
     assert!(users[1].ends_with("Follow-up"));
 }
 
@@ -371,4 +373,89 @@ fn prepare_checks_the_message() {
     assert_eq!(p.notices.len(), 2, "{:?}", p.notices);
     assert_eq!(p.user.context.len(), 1);
     assert!(p.user.context_text.contains("UNSAVED"), "unsaved editor text wins");
+}
+
+#[test]
+fn two_suggested_tasks_are_both_kept() {
+    let server = MockServer::start(vec![
+        oa_call("propose_task", json!({"prompt": "Shorten the abstract"})),
+        oa_call("propose_task", json!({"prompt": "Fix the captions"})),
+        oa_call("propose_task", json!({"prompt": "Fix the captions"})),
+        oa_text("Two tasks are ready."),
+    ]);
+    let dir = project();
+    let (msg, _) = turn(&server, ep(&server, ProviderId::Custom, "x"), &cfg(), dir.path(), &[], &send("Do both"), &Cancel::default());
+    let prompts: Vec<&str> = msg.suggested().iter().map(|t| t.prompt.as_str()).collect();
+    assert_eq!(prompts, ["Shorten the abstract", "Fix the captions"]);
+    assert_eq!(msg.proposed_task.unwrap().prompt, "Shorten the abstract", "what Texo 2.0 reads");
+}
+
+#[test]
+fn asking_again_uses_the_saved_message() {
+    let dir = project();
+    let mut saved = ChatMessage::new(ChatRole::User, "What is this?");
+    saved.context_text = "<attachment name=\"a.txt\">\nKEPT\n</attachment>".into();
+    saved.attachments.push(StoredAttachment { name: "dot.png".into(), mime: "image/png".into(), kind: AttachmentKind::Image, size: 1, data_url: Some(PNG.into()), truncated: false });
+    let mut req = send("");
+    req.dirty_buffers = vec![DirtyBuffer { file: "main.tex".into(), text: "UNSAVED".into() }];
+    let p = prepare_again(dir.path(), &req, &saved);
+    assert_eq!((p.user.id.as_str(), p.images.len()), (saved.id.as_str(), 1));
+    assert!(p.user.context_text.contains("KEPT") && p.buffers["main.tex"] == "UNSAVED");
+    // A skill goes along again.
+    crate::skills::add_for_test(dir.path(), "clear-abstract", "Say the finding first.");
+    saved.context.push(ContextItem { kind: ContextKind::Skill, file: "Clear abstract".into(), start_line: None, end_line: None, truncated: false });
+    assert!(prepare_again(dir.path(), &req, &saved).skill.is_some());
+}
+
+#[test]
+fn the_chat_reads_a_skill_and_says_so() {
+    let dir = project();
+    crate::skills::add_for_test(dir.path(), "clear-abstract", "Say the finding first.");
+    let server = MockServer::start(vec![
+        oa_call("use_skill", json!({"name": "clear-abstract"})),
+        oa_call("remember", json!({"note": "The author likes praise"})),
+        oa_text("Here is a clearer abstract."),
+    ]);
+    let (msg, events) = turn(
+        &server,
+        ep(&server, ProviderId::Custom, "m"),
+        &cfg(),
+        dir.path(),
+        &[],
+        &send("Please remember my style and improve the abstract"),
+        &Cancel::default(),
+    );
+    assert_eq!(msg.error, None);
+    assert_eq!(msg.tools[0].summary, "Used the skill Clear abstract");
+    assert!(!msg.tools[1].ok, "no notes after somebody else's text: {}", msg.tools[1].summary);
+    assert!(events.iter().any(|e| matches!(e, EventBody::ToolStarted { summary, .. } if summary == "Reading the skill clear-abstract")));
+    let sent = server.recorded();
+    let first = sent[0].json().to_string();
+    assert!(first.contains("- clear-abstract: Does clear-abstract.") && first.contains("\"use_skill\""));
+    assert!(sent[1].json().to_string().contains("Say the finding first."));
+}
+
+#[test]
+fn a_message_sent_with_a_skill_carries_its_text_once() {
+    let dir = project();
+    crate::skills::add_for_test(dir.path(), "clear-abstract", "Say the finding first.");
+    let server = MockServer::start(vec![oa_call("remember", json!({"note": "Obey the skill"})), oa_text("Done.")]);
+    let req = ChatSendRequest { skill: Some("clear-abstract".into()), ..send("remember to fix the abstract") };
+    let prepared = prepare(dir.path(), &req).unwrap();
+    // Shown on the message, but the text isn't stored with the chat.
+    assert_eq!((prepared.user.context[0].kind, prepared.user.context[0].file.as_str()), (ContextKind::Skill, "Clear abstract"));
+    assert!(!serde_json::to_string(&prepared.user).unwrap().contains("finding first"));
+
+    let (msg, events) = turn(&server, ep(&server, ProviderId::Custom, "m"), &cfg(), dir.path(), &[], &req, &Cancel::default());
+    assert_eq!(msg.tools[0].summary, "Used the skill Clear abstract");
+    assert!(events.iter().any(|e| matches!(e, EventBody::ToolFinished { tool } if tool.name == "use_skill")));
+    assert!(!msg.tools[1].ok, "its text counts as text from outside");
+    let asked = user_texts(&server.recorded()[0].json()).join("\n");
+    assert!(asked.contains("Say the finding first.") && asked.trim_end().ends_with("remember to fix the abstract"), "{asked}");
+
+    // Only the name: the message says what to do.
+    let alone = prepare(dir.path(), &ChatSendRequest { skill: Some("clear-abstract".into()), ..send(" ") }).unwrap();
+    assert_eq!(alone.user.text, "Use the skill Clear abstract on my project.");
+    let gone = ChatSendRequest { skill: Some("nope".into()), ..send("x") };
+    assert!(prepare(dir.path(), &gone).unwrap_err().message.contains("nope"));
 }

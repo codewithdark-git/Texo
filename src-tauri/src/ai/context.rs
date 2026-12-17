@@ -36,6 +36,8 @@ pub const MAX_TOTAL: usize = 80_000;
 #[serde(rename_all = "camelCase", default)]
 pub struct CompileInput {
     pub status: String,
+    /// The document that was compiled; the main document when missing.
+    pub document: Option<String>,
     pub engine: Option<String>,
     pub issues: Vec<IssueInput>,
     pub hints: Vec<String>,
@@ -365,9 +367,11 @@ pub fn gather(
         included.insert(file);
         locations += 1;
     }
-    // The main document's preamble: packages and settings explain most errors.
-    let main = project::read_meta(root)
-        .and_then(|m| m.main_document)
+    // The document's preamble: packages and settings explain most errors.
+    let main = input
+        .document
+        .clone()
+        .or_else(|| project::read_meta(root)?.main_document)
         .or_else(|| project::detect_main_document(root));
     if let Some(main) = main {
         if let Some(content) = read_project_text(root, &main) {
@@ -491,6 +495,7 @@ mod tests {
 
     fn font_error() -> CompileInput {
         CompileInput {
+            document: None,
             status: "failed".into(),
             engine: Some("pdflatex".into()),
             issues: vec![

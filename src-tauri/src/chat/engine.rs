@@ -22,6 +22,7 @@ use crate::ai::llm::{
     self, model_caps, LlmRequest, LlmSession, Msg, Part, RetryPolicy, StopReason, StreamEvent, ToolChoice, Usage,
 };
 use crate::fsops;
+use crate::skills;
 
 /// Tool rounds per answer (spec: a small step cap). After the last one the
 /// model must answer without tools.
@@ -59,9 +60,16 @@ pub struct ChatSendRequest {
     /// Unsaved editor buffers; tools and mentions read these instead of disk.
     #[serde(default)]
     pub dirty_buffers: Vec<DirtyBuffer>,
+    /// "Try again": the saved message with this id is answered once more. Its
+    /// own words, files and pictures are used, and what came after it goes.
+    #[serde(default)]
+    pub resend: Option<String>,
     /// Model for this message (and remembered for the chat).
     #[serde(default)]
     pub model: Option<String>,
+    /// A skill picked with `/name`: its text goes along with this message.
+    #[serde(default)]
+    pub skill: Option<String>,
 }
 
 /// An attachment: `text` for text files and PDFs (text extracted by the
@@ -147,6 +155,9 @@ pub struct Prepared {
     pub buffers: HashMap<String, String>,
     /// Problems worth telling the user (a mention that couldn't be read).
     pub notices: Vec<String>,
+    /// For this turn only: it isn't saved with the chat, so a skill that is
+    /// removed or turned off is gone from later messages too.
+    pub skill: Option<skills::Used>,
 }
 
 fn norm(path: &str) -> String {
@@ -171,7 +182,14 @@ fn attr(v: &str) -> String {
 /// Checks the request and gathers its context. Fails only for things the
 /// user must change (empty message, unreadable attachment, too much data).
 pub fn prepare(root: &Path, req: &ChatSendRequest) -> AiResult<Prepared> {
-    let text = req.text.trim().to_string();
+    let mut text = req.text.trim().to_string();
+    let skill = match req.skill.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(name) => Some(skills::chosen(root, name).map_err(AiError::invalid)?),
+        None => None,
+    };
+    if let Some(s) = skill.as_ref().filter(|_| text.is_empty()) {
+        text = format!("Use the skill {} on my project.", s.title);
+    }
     if text.is_empty() && req.attachments.is_empty() {
         return Err(AiError::invalid("Type a message first."));
     }
@@ -184,14 +202,7 @@ pub fn prepare(root: &Path, req: &ChatSendRequest) -> AiResult<Prepared> {
         return Err(AiError::invalid(format!("You can attach up to {MAX_ATTACHMENTS} files to one message.")));
     }
 
-    let mut buffers = HashMap::new();
-    for b in req.dirty_buffers.iter().take(MAX_BUFFERS) {
-        let file = norm(&b.file);
-        if fsops::resolve(root, &file).is_ok() && b.text.len() as u64 <= fsops::MAX_TEXT_BYTES {
-            buffers.insert(file, b.text.clone());
-        }
-    }
-
+    let buffers = editor_buffers(root, req);
     let mut user = ChatMessage::new(ChatRole::User, text);
     let mut notices = Vec::new();
     let mut images = Vec::new();
@@ -203,6 +214,10 @@ pub fn prepare(root: &Path, req: &ChatSendRequest) -> AiResult<Prepared> {
         ctx.push_str(&block);
         ctx.push_str("\n\n");
         true
+    }
+
+    if let Some(s) = &skill {
+        user.context.push(ContextItem { kind: ContextKind::Skill, file: s.title.clone(), start_line: None, end_line: None, truncated: false });
     }
 
     // The editor: selection, or else the whole current file.
@@ -340,7 +355,38 @@ pub fn prepare(root: &Path, req: &ChatSendRequest) -> AiResult<Prepared> {
     }
 
     user.context_text = ctx.trim_end().to_string();
-    Ok(Prepared { user, images, buffers, notices })
+    Ok(Prepared { user, images, buffers, notices, skill })
+}
+
+/// A saved message made ready to be answered again.
+pub fn prepare_again(root: &Path, req: &ChatSendRequest, message: &ChatMessage) -> Prepared {
+    let images = message
+        .attachments
+        .iter()
+        .filter_map(|a| Some(Part::Image { mime: a.mime.clone(), data_url: a.data_url.clone()? }))
+        .collect();
+    let mut notices = Vec::new();
+    // Sent with a skill: its text as it is now (the chat keeps only its title).
+    let skill = message.context.iter().find(|c| c.kind == ContextKind::Skill).and_then(|c| {
+        let found = skills::chosen(root, &c.file.to_lowercase().replace(' ', "-"));
+        if found.is_err() {
+            notices.push(format!("The skill {} is turned off now, so it wasn't sent this time.", c.file));
+        }
+        found.ok()
+    });
+    Prepared { user: message.clone(), images, buffers: editor_buffers(root, req), notices, skill }
+}
+
+/// Unsaved editor text, by project path.
+fn editor_buffers(root: &Path, req: &ChatSendRequest) -> HashMap<String, String> {
+    let mut buffers = HashMap::new();
+    for b in req.dirty_buffers.iter().take(MAX_BUFFERS) {
+        let file = norm(&b.file);
+        if fsops::resolve(root, &file).is_ok() && b.text.len() as u64 <= fsops::MAX_TEXT_BYTES {
+            buffers.insert(file, b.text.clone());
+        }
+    }
+    buffers
 }
 
 /// A checked `data:<mime>;base64,…` URL (bare base64 is accepted).
@@ -437,6 +483,7 @@ fn system_prompt(root: &Path, buffers: &HashMap<String, String>) -> String {
         s.push('\n');
         s.push_str(&tools::cap(memory.trim(), tools::MEMORY_CAP));
     }
+    s.push_str(&skills::prompt(root));
     s
 }
 
@@ -457,6 +504,7 @@ fn add_usage(total: &mut Option<Usage>, u: Usage) {
 /// The parts the model gets for this turn's pictures: the pictures
 /// themselves, or (for a model that can't see) a description by the vision
 /// helper, or a note.
+#[allow(clippy::too_many_arguments)]
 async fn picture_parts(
     client: &Client,
     ep: &Endpoint,
@@ -464,6 +512,7 @@ async fn picture_parts(
     prepared: &Prepared,
     cancel: &Cancel,
     notices: &mut Vec<String>,
+    tools_used: &mut Vec<ToolUse>,
     emit: Emit<'_>,
 ) -> AiResult<Vec<Part>> {
     if prepared.images.is_empty() {
@@ -507,7 +556,14 @@ async fn picture_parts(
         ..Default::default()
     };
     emit(EventBody::ToolStarted { name: "describe_images".into(), summary: "Looking at the pictures".into() });
-    match llm::complete(client, &vep, req, cancel).await {
+    let started = std::time::Instant::now();
+    let reply = llm::complete(client, &vep, req, cancel).await;
+    let ok = reply.as_ref().is_ok_and(|r| !r.text.trim().is_empty());
+    let summary = if ok { "Looked at the pictures" } else { "Couldn't look at the pictures" };
+    let used = ToolUse { name: "describe_images".into(), summary: summary.into(), ok, ms: started.elapsed().as_millis() as u64 };
+    emit(EventBody::ToolFinished { tool: used.clone() });
+    tools_used.push(used);
+    match reply {
         Ok(r) if !r.text.trim().is_empty() => {
             note(format!("{} can't see pictures, so {} described them first.", ep.model, r.model));
             Ok(vec![Part::Text {
@@ -586,11 +642,21 @@ async fn turn_inner(
         let names: HashMap<String, String> = prepared.buffers.keys().map(|k| (k.clone(), String::new())).collect();
         tokio::task::spawn_blocking(move || system_prompt(&root, &names)).await.unwrap_or_else(|_| SYSTEM_PROMPT.to_string())
     };
-    let tool_specs = tools::specs(net.web_search_available());
+    let mut tool_specs = tools::specs(net.web_search_available());
+    if skills::any_enabled(root) {
+        tool_specs.push(skills::spec());
+    }
 
     // This turn's user message.
-    let mut parts = vec![Part::Text { text: join_text(&prepared.user.context_text, &prepared.user.text) }];
-    parts.extend(picture_parts(client, &ep, cfg, prepared, cancel, &mut out.notices, emit).await?);
+    let mut asked = join_text(&prepared.user.context_text, &prepared.user.text);
+    if let Some(s) = &prepared.skill {
+        asked = join_text(&s.text, &asked);
+        let used = ToolUse { name: skills::USE_SKILL.into(), summary: s.summary(), ok: true, ms: 0 };
+        emit(EventBody::ToolFinished { tool: used.clone() });
+        out.tools.push(used);
+    }
+    let mut parts = vec![Part::Text { text: asked }];
+    parts.extend(picture_parts(client, &ep, cfg, prepared, cancel, &mut out.notices, &mut out.tools, emit).await?);
     let current: usize = msg_chars(&Msg::User { content: parts.clone() });
     let room = budget.saturating_sub(RESERVE + system.len() + current);
     let fitted = fit_history(earlier, room);
@@ -607,8 +673,9 @@ async fn turn_inner(
     }
 
     let env = ToolEnv { root, buffers: &prepared.buffers, net };
-    // A web or literature result in this turn: `remember` is refused.
-    let mut outside_text = false;
+    // Text from the web, a paper or somebody's skill in this turn:
+    // `remember` is refused.
+    let mut outside_text = prepared.skill.as_ref().is_some_and(|s| s.outside);
     // Notes are saved only when the user asked for one.
     let asked_to_remember = tools::asks_to_remember(&prepared.user.text);
     let mut session = LlmSession::new(ep);
@@ -690,7 +757,7 @@ async fn turn_inner(
             }
             if let Some(task) = r.proposed {
                 emit(EventBody::ProposedTask { task: task.clone() });
-                out.proposed_task = Some(task);
+                out.suggest(task);
             }
             msgs.push(Msg::tool_result(call, r.content, !r.ok));
         }
@@ -716,6 +783,7 @@ fn tool_started_summary(name: &str, args: &serde_json::Value) -> String {
         "read_memory" => "Reading the project's notes".into(),
         "remember" => "Saving a note".into(),
         "propose_task" => "Preparing a task".into(),
+        skills::USE_SKILL => format!("Reading the skill {}", s("name")),
         other => format!("Using {}", clip_line(other, 40)),
     }
 }
@@ -731,7 +799,7 @@ mod label_tests {
     /// Every chat tool has its own words while it runs (not "Using ...").
     #[test]
     fn every_chat_tool_has_a_running_label() {
-        for spec in tools::specs(true) {
+        for spec in tools::specs(true).into_iter().chain([skills::spec()]) {
             let label = tool_started_summary(&spec.name, &serde_json::json!({"query": "q", "id": "10.1/x"}));
             assert!(!label.starts_with("Using "), "{}: {label}", spec.name);
         }
