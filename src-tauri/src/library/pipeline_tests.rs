@@ -68,6 +68,7 @@ fn ctx(s: Servers, lib: Option<Arc<Library>>) -> NetCtx {
 
 fn tool_cx(root: &Path, net: NetCtx) -> ToolCx {
     ToolCx {
+        code: None,
         root: root.to_path_buf(),
         run_id: "run-1".into(),
         kind: "task".into(),
@@ -209,7 +210,7 @@ fn verify_bibliography_checks_every_key_saves_the_results_and_caches_the_lookups
     assert!(out.content.contains("lecun2015: Verified"), "{}", out.content);
     assert!(out.content.contains("wrongyear: Mismatch"), "{}", out.content);
     assert!(out.content.contains("ghost: NotFound"), "{}", out.content);
-    assert_eq!(out.summary, "Checked 3 citation(s): 1 verified, 2 to look at");
+    assert_eq!(out.summary, "Checked 3 citations: 1 verified, 2 to look at");
 
     let saved: Vec<(String, String)> = lib
         .read(|c| {
@@ -351,7 +352,7 @@ fn insert_bibtex_picks_a_free_key_and_goes_through_the_overlay() {
 fn every_new_tool_brings_outside_text_and_chat_mirrors_them() {
     let new = [registry::LIBRARY_SEARCH, registry::PAPER_DETAILS, registry::VERIFY_BIBLIOGRAPHY, registry::INSERT_BIBTEX];
     for name in new {
-        assert!(registry::brings_outside_text(name), "{name}");
+        assert!(registry::brings_outside_text(name, None), "{name}");
         assert!(registry::all_names().contains(&name));
     }
     let net = NetCtx::new(Cancel::default());

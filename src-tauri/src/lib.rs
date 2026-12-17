@@ -6,19 +6,23 @@ mod chat;
 mod close_guard;
 mod commands;
 mod compile;
+mod document;
 mod engine;
 mod error;
 mod fsops;
 mod history;
 mod library;
+mod lonetex;
 mod notify;
 mod project;
 mod settings;
+mod skills;
 mod symbols;
 mod synctex;
 mod templates;
 mod texlog;
 mod texpkg;
+mod texuses;
 mod watcher;
 
 use std::path::PathBuf;
@@ -91,6 +95,7 @@ pub fn run() {
             app.manage(compile::Running::default());
             notify::follow_clicks(app.handle());
             app.manage(commands::SyncCache::default());
+            skills::init(&app.path().app_data_dir()?);
             app.manage(ai::AiState::new(
                 &app.path().app_config_dir()?,
                 &app.path().app_data_dir()?,
@@ -108,7 +113,19 @@ pub fn run() {
             commands::create_project,
             commands::open_folder,
             commands::copy_folder_to_projects,
+            commands::copy_tex_to_projects,
             commands::rename_project,
+            skills::commands::skills_list,
+            skills::commands::skills_get,
+            skills::commands::skills_get_available,
+            skills::commands::skills_from_github,
+            skills::commands::skills_from_folder,
+            skills::commands::skills_install,
+            skills::commands::skills_allow,
+            skills::commands::skills_set_enabled,
+            skills::commands::skills_remove,
+            skills::commands::skills_check_update,
+            skills::commands::skills_update,
             commands::duplicate_project,
             commands::delete_project,
             commands::forget_project,
@@ -128,6 +145,8 @@ pub fn run() {
             commands::detect_toolchains,
             commands::set_compiler,
             commands::set_engine,
+            commands::resolve_document,
+            commands::pin_document,
             commands::compile_project,
             commands::abort_compile,
             commands::trust_project,
@@ -190,12 +209,25 @@ pub fn run() {
             agents::commands::agent_apply,
             agents::commands::agent_discard,
             agents::commands::agent_delete,
+            agents::commands::agent_retry,
+            agents::commands::agent_estimate,
+            agents::commands::agent_continue,
+            agents::env_commands::agent_engine_status,
+            agents::env_commands::toolkit_install,
+            agents::env_commands::toolkit_cancel,
+            agents::env_commands::project_env_status,
+            agents::env_commands::project_env_create,
+            agents::env_commands::project_env_install,
+            agents::env_commands::project_env_remove,
+            agents::env_commands::project_env_allow,
+            agents::env_commands::agent_say,
             agents::review::review_presets,
             agents::review::review_checklist,
             agents::profile_commands::agent_profiles_list,
             agents::profile_commands::agent_profiles_save,
             agents::profile_commands::agent_profiles_delete,
             agents::profile_commands::agent_profiles_reset,
+            agents::profile_commands::agent_profiles_allow,
             agents::profile_commands::agent_defaults_save,
             agents::profile_commands::memory_get,
             agents::profile_commands::memory_set,
