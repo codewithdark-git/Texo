@@ -32,6 +32,28 @@ Font License, Version 1.1, below.
 - Albert Sans. Copyright 2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans)
 - Source Code Pro. © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' (https://github.com/adobe-fonts/source-code-pro)
 
+## Pi
+
+Background tasks run on [Pi](https://github.com/earendil-works/pi), from the npm
+package `@earendil-works/pi-coding-agent`, used unchanged.
+
+Copyright (c) Mario Zechner. Licensed under the MIT License, below.
+
+## jiti
+
+Pi loads Texo's part of it with [jiti](https://github.com/unjs/jiti), used
+unchanged. Its licence is in `pi/node_modules/jiti/LICENSE` in the installed app.
+
+Copyright (c) Pooya Parsa. Licensed under the MIT License, below.
+
+## Downloaded when you first use them
+
+These don't come with the installer. Texo downloads them from their makers, and
+each folder keeps its own licence file.
+
+- [Node.js](https://nodejs.org), which runs Pi. MIT License, with the licences of the parts it includes.
+- [Python](https://www.python.org), from [python-build-standalone](https://github.com/astral-sh/python-build-standalone), only when you allow Python for a project. Python Software Foundation License, with the licences of the parts it includes.
+
 ## MIT License
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy
