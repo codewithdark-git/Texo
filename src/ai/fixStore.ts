@@ -322,7 +322,7 @@ export const useFix = create<FixStore>((set, get) => {
         return;
       }
       dispatch({ type: "recompiling", applied: edits, summary: phase.proposal.summary });
-      void useCompile.getState().compile();
+      void useCompile.getState().compile(false, useCompile.getState().result?.document);
       const result = await nextCompile(startedAt);
       if (get().phase.kind !== "recompiling") return;
       if (result) dispatch({ type: "compiled", result });

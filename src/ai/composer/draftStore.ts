@@ -8,7 +8,7 @@ import type { AgentEntry } from "./agentMenu";
 
 interface ComposerDraft {
   text: string;
-  /** The agent Enter starts, or null to send to the chat. */
+  /** The agent Enter starts or the skill it sends the words with, or null for a plain message. */
   agent: AgentEntry | null;
 }
 

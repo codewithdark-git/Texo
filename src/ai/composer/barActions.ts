@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { profilesApi, type AgentProfile } from "../../lib/agentsApi";
+import type { InstalledSkill } from "../../lib/skillsApi";
+import { useSkills } from "../../skills/skillsStore";
 import { toast } from "../../ui";
 import { getModel } from "../../workspace/store";
 import { startRun } from "../agents/actions";
@@ -12,8 +14,10 @@ import { openAgentDialog } from "../agents/dialogStore";
 import { useRunFocus } from "../agents/focusStore";
 import { attachLimitReason, classifyAttachment } from "../chat/attachments";
 import { useChat, type DraftAttachment } from "../chat/chatStore";
-import { AttachmentError, readBytes, type ReadyAttachment } from "../chat/readAttachment";
-import { agentAction, runAttachmentsProblem, type AgentEntry } from "./agentMenu";
+import { AttachmentError, readBytes, withTimeout, type ReadyAttachment } from "../chat/readAttachment";
+import { agentAction, runAttachmentsProblem, type AgentEntry, type Around } from "./agentMenu";
+import { openPaperTab } from "../paper/openPaper";
+import { usePaper } from "../paper/paperStore";
 import { alreadyAttached } from "./composerLogic";
 
 /** The project's profiles, read again whenever `refresh` changes (the user may add agents in Settings). */
@@ -44,13 +48,23 @@ export async function startAgentFromBar(
   text: string,
   attachments: DraftAttachment[],
   onDialogStarted?: () => void,
+  around?: Around,
 ): Promise<"started" | "dialog" | "failed"> {
   const problem = runAttachmentsProblem(attachments);
   if (problem) {
     toast(problem, "info");
     return "failed";
   }
-  const action = agentAction(agent, text, attachments);
+  const action = agentAction(agent, text, attachments, around);
+  if (action.type === "paper") {
+    const paper = usePaper.getState();
+    paper.load(project);
+    if (action.idea) usePaper.getState().setMaterial({ idea: [usePaper.getState().material.idea.trim(), action.idea].filter(Boolean).join("\n\n") });
+    usePaper.getState().show("new");
+    openPaperTab();
+    if (attachments.length) toast("Add your files on the page: it reads them from the project.", "info");
+    return "started";
+  }
   if (action.type === "dialog") {
     // The workspace keeps the dialogs mounted, so this shows over the file in
     // front; no Agents tab opens. Starting the run brings its own tab into
@@ -64,6 +78,17 @@ export async function startAgentFromBar(
   useRunFocus.getState().focus(id);
   return "started";
 }
+
+/** The project's skills, read again like the agents above. */
+export function useSkillList(project: string, refresh: unknown): InstalledSkill[] {
+  const list = useSkills((s) => (s.project === project ? s.list : null));
+  useEffect(() => {
+    void useSkills.getState().load(project);
+  }, [project, refresh]);
+  return list?.installed ?? NO_SKILLS;
+}
+
+const NO_SKILLS: InstalledSkill[] = [];
 
 let nextId = 1;
 
@@ -104,7 +129,7 @@ export async function attachProjectFile(project: string, file: string): Promise<
   projectSources.set(id, file);
   store.addAttachment({ id, name: file, status: "reading" });
   try {
-    const ready = await readProjectFile(project, file);
+    const ready = await withTimeout(file, readProjectFile(project, file));
     if (!useChat.getState().attachments.some((a) => a.id === id)) return; // removed while reading
     useChat.getState().updateAttachment(id, { status: "ready", ...ready, name: ready.kind === "image" ? ready.name : file });
   } catch (err) {

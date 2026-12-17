@@ -24,7 +24,7 @@ import { KEYS } from "../../commands/shortcuts";
 vi.mock("../../workspace/store", () => ({ useWorkspace: (pick: (s: unknown) => unknown) => pick({ active: null, views: {}, files: [] }) }));
 vi.mock("../../workspace/editorBridge", () => ({ getActiveEditor: () => null }));
 vi.mock("../chat/composerActions", () => ({ activeTextFile: () => null, attachFiles: () => {}, CHAT_DROP_ATTR: "data-chat-drop", currentFileContext: () => undefined, dirtyBuffers: () => [] }));
-vi.mock("./barActions", () => ({ attachProjectFile: async () => {}, clearAttachments: () => {}, startAgentFromBar: async () => "failed", useAgentProfiles: () => [] }));
+vi.mock("./barActions", () => ({ attachProjectFile: async () => {}, clearAttachments: () => {}, startAgentFromBar: async () => "failed", useAgentProfiles: () => [], useSkillList: () => [] }));
 vi.mock("../chat/Composer", () => ({ ModelPicker: () => null }));
 
 import { ComposerBarFor } from "./AiComposerBar";
@@ -94,6 +94,11 @@ describe("buildSendInput", () => {
         "text": "Explain",
       }
     `);
+  });
+
+  it("names a skill only when one was picked", () => {
+    expect(buildSendInput({ text: "x", attachments: [], dirtyBuffers: [], skill: "clear-abstract" }).skill).toBe("clear-abstract");
+    expect("skill" in buildSendInput({ text: "x", attachments: [], dirtyBuffers: [] })).toBe(false);
   });
 
   it("puts the bar's own attachments first", () => {

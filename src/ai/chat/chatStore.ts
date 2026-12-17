@@ -20,6 +20,7 @@ import {
   type StreamingAnswer,
 } from "../../lib/chatApi";
 import { isAiError, type AiError } from "../../lib/api";
+import { titleFromName } from "../../skills/skillsLogic";
 
 /** An attachment in the composer, while it is read and once it is ready. */
 export interface DraftAttachment {
@@ -61,6 +62,8 @@ export interface SendInput {
   dirtyBuffers?: { file: string; text: string }[];
   /** A model picked for this message (remembered for the chat by the backend). */
   model?: string;
+  /** A skill picked for this message, by name. */
+  skill?: string;
 }
 
 const LAST_CHAT_KEY = "texo.chat.last";
@@ -125,6 +128,7 @@ export function optimisticUser(request: ChatSendRequest, now = Date.now()): Chat
       ...(a.dataUrl ? { dataUrl: a.dataUrl } : {}),
     })),
     context: [
+      ...(request.skill ? [{ kind: "skill" as const, file: titleFromName(request.skill) }] : []),
       ...(request.currentFile
         ? [
             request.currentFile.selection
@@ -190,8 +194,8 @@ interface ChatStore {
   remove: (chatId: string) => Promise<void>;
   send: (input: SendInput) => Promise<void>;
   retry: () => Promise<void>;
-  /** Re-sends the user message before a failed or stopped answer. */
-  resendLast: () => Promise<void>;
+  /** Answers the last message again, in place of its failed answer. */
+  resendLast: (dirtyBuffers?: { file: string; text: string }[]) => Promise<void>;
   stop: () => Promise<void>;
   handleEvent: (e: ChatEvent) => void;
   setDraft: (text: string) => void;
@@ -205,8 +209,24 @@ interface ChatStore {
   setTaskState: (key: string, state: "starting" | "started" | null) => void;
 }
 
-/** Keeps the last request per chat so "Try again" after a failed answer resends the same thing. */
-const lastRequest = new Map<string, ChatSendRequest>();
+/**
+ * Answers still being written in projects that aren't open, by project: they
+ * go on in the background, and are shown again when the project is reopened.
+ */
+const parked = new Map<string, Record<string, PendingAnswer>>();
+
+function park(project: string | null, pending: Record<string, PendingAnswer>) {
+  if (project && Object.keys(pending).length) parked.set(projectKey(project), pending);
+}
+
+/** Takes a finished answer out of the parked ones. */
+function unpark(project: string, chatId: string, requestId: string) {
+  const list = parked.get(projectKey(project));
+  if (list?.[chatId]?.requestId !== requestId) return;
+  const { [chatId]: _, ...rest } = list;
+  if (Object.keys(rest).length) parked.set(projectKey(project), rest);
+  else parked.delete(projectKey(project));
+}
 
 /** The project the composer drafts and model picks belong to (they don't follow you to another project). */
 let draftsProject: string | null = null;
@@ -246,19 +266,24 @@ export const useChat = create<ChatStore>((set, get) => {
     const project = get().project;
     if (!project) return;
     const chatId = request.chatId;
-    lastRequest.set(chatId, request);
+    const again = request.resend ? get().current?.messages.findIndex((m) => m.id === request.resend) : undefined;
+    const before = get().current;
     set((s) => ({
       failure: null,
+      // Asked again: the saved message and its old answer make way for the new one.
+      ...(before && again !== undefined && again >= 0 ? { current: { ...before, messages: before.messages.slice(0, again) } } : {}),
       pending: {
         ...s.pending,
-        [chatId]: { requestId: request.requestId, user: optimisticUser(request), answer: emptyAnswer(), stopping: false },
+        [chatId]: { requestId: request.requestId, user: (again !== undefined && before?.messages[again]) || optimisticUser(request), answer: emptyAnswer(), stopping: false },
       },
     }));
     try {
       await chatApi.send(project, request);
     } catch (err) {
       const f = toFailureKind(err);
+      unpark(project, chatId, request.requestId);
       if (get().project !== project) return;
+      if (request.resend) void get().open(chatId).then(() => set({ failure: { chatId, ...f, at: Date.now(), request } }));
       set((s) => {
         const pending = { ...s.pending };
         delete pending[chatId];
@@ -266,11 +291,12 @@ export const useChat = create<ChatStore>((set, get) => {
           pending,
           failure: { chatId, ...f, at: Date.now(), request },
           // Put the words back so nothing is lost.
-          drafts: s.drafts[chatId] ? s.drafts : { ...s.drafts, [chatId]: request.text },
+          drafts: s.drafts[chatId] || request.resend ? s.drafts : { ...s.drafts, [chatId]: request.text },
         };
       });
       return;
     }
+    unpark(project, chatId, request.requestId);
     if (get().project !== project) return;
     // The saved messages are the truth: re-read the chat, and swap the live
     // answer for them in one go (no frame shows both).
@@ -312,6 +338,9 @@ export const useChat = create<ChatStore>((set, get) => {
     init: async (project) => {
       if (get().project === project && get().listLoaded) return;
       openToken++;
+      if (get().project !== project) park(get().project, get().pending);
+      const going = parked.get(projectKey(project)) ?? {};
+      parked.delete(projectKey(project));
       // A draft or model picked in another project's new chat stays there.
       const switching = draftsProject !== project;
       draftsProject = project;
@@ -321,7 +350,7 @@ export const useChat = create<ChatStore>((set, get) => {
         listLoaded: false,
         listError: null,
         current: null,
-        pending: {},
+        pending: going,
         failure: null,
         attachments: [],
         ...(switching ? { drafts: {}, modelChoice: {}, startedTasks: readStartedTasks(project) } : {}),
@@ -334,6 +363,7 @@ export const useChat = create<ChatStore>((set, get) => {
 
     reset: () => {
       openToken++;
+      park(get().project, get().pending);
       set({ project: null, chats: [], listLoaded: false, listError: null, current: null, pending: {}, failure: null, attachments: [] });
     },
 
@@ -390,7 +420,6 @@ export const useChat = create<ChatStore>((set, get) => {
       const project = get().project;
       if (!project) return;
       await chatApi.remove(project, chatId);
-      lastRequest.delete(chatId);
       set((s) => {
         const pending = { ...s.pending };
         delete pending[chatId];
@@ -414,7 +443,7 @@ export const useChat = create<ChatStore>((set, get) => {
     send: async (input) => {
       const project = get().project;
       const text = input.text.trim();
-      if (!project || (!text && input.attachments.length === 0)) return;
+      if (!project || (!text && input.attachments.length === 0 && !input.skill)) return;
       let chat = get().current;
       if (!chat) {
         try {
@@ -439,6 +468,7 @@ export const useChat = create<ChatStore>((set, get) => {
         ...(input.currentFile ? { currentFile: input.currentFile } : {}),
         ...(input.dirtyBuffers?.length ? { dirtyBuffers: input.dirtyBuffers } : {}),
         ...(input.model ? { model: input.model } : {}),
+        ...(input.skill ? { skill: input.skill } : {}),
       };
       const chatId = chat.id;
       set((s) => ({ drafts: { ...s.drafts, [chatId]: "" }, attachments: [] }));
@@ -455,26 +485,19 @@ export const useChat = create<ChatStore>((set, get) => {
       await dispatch({ ...f.request, requestId: newRequestId() });
     },
 
-    resendLast: async () => {
+    resendLast: async (dirtyBuffers) => {
       const chat = get().current;
       if (!chat || get().pending[chat.id]) return;
-      const saved = lastRequest.get(chat.id);
-      if (saved) {
-        await dispatch({ ...saved, requestId: newRequestId() });
-        return;
-      }
-      // After a restart: the saved message's words and pictures.
       const user = [...chat.messages].reverse().find((m) => m.role === "user");
       if (!user) return;
-      const attachments = (user.attachments ?? [])
-        .filter((a) => a.kind === "image" && a.dataUrl)
-        .map((a) => ({ name: a.name, mime: a.mime, dataUrl: a.dataUrl }));
+      const model = get().modelChoice[chat.id];
       await dispatch({
         chatId: chat.id,
         requestId: newRequestId(),
         text: user.text,
-        ...(attachments.length ? { attachments } : {}),
-        ...(findMentions(user.text).length ? { mentions: findMentions(user.text) } : {}),
+        resend: user.id,
+        ...(dirtyBuffers?.length ? { dirtyBuffers } : {}),
+        ...(model ? { model } : {}),
       });
     },
 
@@ -492,7 +515,16 @@ export const useChat = create<ChatStore>((set, get) => {
 
     handleEvent: (e) => {
       const p = get().pending[e.chatId];
-      if (!p || p.requestId !== e.requestId) return;
+      if (!p || p.requestId !== e.requestId) {
+        // An answer of a project that isn't open just now.
+        for (const [key, list] of parked) {
+          const q = list[e.chatId];
+          if (q?.requestId !== e.requestId) continue;
+          const next = e.type === "userMessage" ? { ...q, user: e.message } : { ...q, answer: applyChatEvent(q.answer, e) };
+          parked.set(key, { ...list, [e.chatId]: next });
+        }
+        return;
+      }
       if (e.type === "userMessage") {
         set((s) => ({ pending: { ...s.pending, [e.chatId]: { ...p, user: e.message } } }));
         return;

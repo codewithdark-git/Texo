@@ -65,6 +65,8 @@ function answerWith(text: string, extra: Partial<ChatMessage> = {}) {
   h.send = async (_p, req) => {
     const c = h.chats.get(req.chatId)!;
     const a = msg("assistant", text, extra);
+    const at = c.messages.findIndex((m) => m.id === req.resend);
+    if (at >= 0) c.messages.length = at;
     c.messages.push(msg("user", req.text), a);
     c.updated += 10;
     return a;
@@ -106,12 +108,14 @@ describe("helpers", () => {
       chatId: "c",
       requestId: "r",
       text: "hi @main.tex",
+      skill: "clear-abstract",
       mentions: ["main.tex"],
       attachments: [{ name: "a.jpg", mime: "image/jpeg", dataUrl: "data:image/jpeg;base64,AA" }],
       currentFile: { file: "intro.tex", selection: { startLine: 2, endLine: 4, text: "x" } },
     });
     expect(u.attachments?.[0].kind).toBe("image");
     expect(u.context).toEqual([
+      { kind: "skill", file: "Clear abstract" },
       { kind: "selection", file: "intro.tex", startLine: 2, endLine: 4 },
       { kind: "mention", file: "main.tex" },
     ]);
@@ -223,7 +227,7 @@ describe("chat store", () => {
     expect(useChat.getState().current?.id).toBe(first);
   });
 
-  it("resends the last message after a failed answer", async () => {
+  it("answers the last message again in place of its failed answer", async () => {
     answerWith("broken", { error: { kind: "server", message: "The provider had a problem." } });
     await useChat.getState().init("P");
     await useChat.getState().send({ text: "explain", attachments: [] });
@@ -231,7 +235,35 @@ describe("chat store", () => {
     answerWith("fixed");
     await useChat.getState().resendLast();
     const texts = useChat.getState().current!.messages.map((m) => m.text);
-    expect(texts).toEqual(["explain", "broken", "explain", "fixed"]);
+    expect(texts).toEqual(["explain", "fixed"]);
+  });
+
+  it("keeps an answer that is still being written when you leave the project and come back", async () => {
+    let answer!: () => void;
+    h.send = (_p, req) =>
+      new Promise((resolve) => {
+        answer = () => {
+          const c = h.chats.get(req.chatId)!;
+          const done = msg("assistant", "the whole answer");
+          c.messages.push(msg("user", req.text), done);
+          resolve(done);
+        };
+      });
+    await useChat.getState().init("P");
+    const sending = useChat.getState().send({ text: "long one", attachments: [] });
+    await vi.waitFor(() => expect(Object.keys(useChat.getState().pending)).toHaveLength(1));
+    const [chatId, p] = Object.entries(useChat.getState().pending)[0];
+    await useChat.getState().init("Q");
+    expect(useChat.getState().pending).toEqual({});
+    useChat.getState().handleEvent({ type: "delta", text: "the whole", chatId, requestId: p.requestId });
+    await useChat.getState().init("P");
+    expect(useChat.getState().pending[chatId].answer.text).toBe("the whole");
+    await useChat.getState().stop();
+    expect(h.cancelled).toContain(p.requestId);
+    answer();
+    await sending;
+    expect(useChat.getState().pending).toEqual({});
+    expect(useChat.getState().current!.messages.map((m) => m.text)).toEqual(["long one", "the whole answer"]);
   });
 });
 

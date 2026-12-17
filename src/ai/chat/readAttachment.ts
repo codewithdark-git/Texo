@@ -31,6 +31,17 @@ export interface ReadyAttachment {
 
 export class AttachmentError extends Error {}
 
+const READ_TIMEOUT_MS = 45_000;
+
+/** Gives up on a file that is still being read after `ms`, so its chip never spins for ever. */
+export function withTimeout<T>(name: string, work: Promise<T>, ms = READ_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new AttachmentError(`“${name}” took too long to read. Attach it again, or try a smaller file.`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** Reads a file picked with the attach button, pasted or dropped inside the page. */
 export async function readFileObject(file: File): Promise<ReadyAttachment> {
   if (file.size > MAX_FILE_BYTES) throw new AttachmentError(`“${file.name}” is too large to attach (over 40 MB).`);

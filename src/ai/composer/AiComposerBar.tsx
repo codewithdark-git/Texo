@@ -3,9 +3,10 @@
 // Chat tab (never both). Enter sends to the open chat; while an answer is
 // written, Send becomes Stop. Ctrl+J focuses it from anywhere.
 //
-// "@" adds a project file to the message and "/" at the start picks an agent:
-// a line above the words then names it, and Enter starts it with them (and the
-// attachments) in a tab of its own, or opens its dialog when it needs more.
+// "@" adds a project file to the message and "/" at the start picks an agent
+// or a skill: a line above the words then names it. Enter starts an agent with
+// them (and the attachments) in a tab of its own, or opens its dialog when it
+// needs more; with a skill it sends them to the chat with its instructions.
 // The "+" menu has files, pictures and the same agents.
 
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FocusEvent, type KeyboardEvent, type RefObject } from "react";
@@ -22,8 +23,8 @@ import { activeTextFile, attachFiles, CHAT_DROP_ATTR, currentFileContext, dirtyB
 import { ModelPicker } from "../chat/Composer";
 import { applyMention, mentionableFiles, mentionQuery, suggestMentions } from "../chat/mentions";
 import { buildSendInput } from "../chat/sendInput";
-import { agentEntries, agentPlaceholder, agentStartLabel, dropSlash, filterAgents, slashQuery, typedAgent, type AgentEntry } from "./agentMenu";
-import { attachProjectFile, startAgentFromBar, useAgentProfiles } from "./barActions";
+import { agentEntries, agentPlaceholder, agentStartLabel, dropSlash, filterAgents, runContext, skillEntries, slashQuery, typedAgent, type AgentEntry } from "./agentMenu";
+import { attachProjectFile, startAgentFromBar, useAgentProfiles, useSkillList } from "./barActions";
 import {
   composerKey,
   includedFile,
@@ -103,7 +104,10 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
   const input = useRef<HTMLTextAreaElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const imagePicker = useRef<HTMLInputElement>(null);
-  const { text: draft, agent } = useComposerDraft((s) => draftOf(s.drafts, project));
+  // What the line above the words names: an agent to start, or a skill to send along.
+  const { text: draft, agent: named } = useComposerDraft((s) => draftOf(s.drafts, project));
+  const agent = named?.skill ? null : named;
+  const skill = named?.skill ? named : null;
   const setDraft = (text: string) => changeDraft(project, () => ({ text }));
   const setAgent = (next: AgentEntry | null) => changeDraft(project, () => ({ agent: next }));
   const [caret, setCaret] = useState(0);
@@ -123,13 +127,19 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
     void useChat.getState().init(project);
   }, [project]);
 
-  const slash = agent ? null : slashQuery(draft, caret);
+  const slash = named ? null : slashQuery(draft, caret);
   const slashOpen = slash !== null && draft !== listClosed;
   const mention = agent || slashOpen || !focused || draft === listClosed ? null : mentionQuery(draft, caret);
   // Read the agents again when a menu that lists them opens (new ones may have been added in Settings).
   const profiles = useAgentProfiles(project, menuOpen || slashOpen);
   const entries = useMemo(() => agentEntries(profiles), [profiles]);
-  const matches = useMemo(() => (slashOpen ? filterAgents(entries, slash ?? "") : []), [entries, slash, slashOpen]);
+  const installed = useSkillList(project, slashOpen);
+  const commands = useMemo(() => [...entries, ...skillEntries(installed, entries)], [entries, installed]);
+  const matches = useMemo(() => {
+    if (!slashOpen) return [];
+    const found = filterAgents(commands, slash ?? "");
+    return [...found.filter((a) => !a.skill), ...found.filter((a) => a.skill)];
+  }, [commands, slash, slashOpen]);
   const mentionable = useMemo(() => mentionableFiles(files), [files]);
   // An "@" that fits no file is just an "@", so no list opens for it.
   const mentioned = mention ? suggestMentions(mentionable, mention.query) : [];
@@ -142,10 +152,10 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.max(MIN_INPUT_PX, Math.min(MAX_INPUT_PX, el.scrollHeight))}px`;
-  }, [draft, agent]);
+  }, [draft, named]);
 
   const reading = attachments.some((a) => a.status === "reading");
-  const canSend = agent ? !starting && !reading : !pending && !reading && (draft.trim().length > 0 || attachments.length > 0);
+  const canSend = agent ? !starting && !reading : !pending && !reading && (draft.trim().length > 0 || attachments.length > 0 || !!skill);
   // The chip follows the editor: no text file open, nothing to include; another file, no selection.
   const editorNow = { file: isText ? active : null, selection: isText && active === editor.file ? editor.selection : null };
   const including = includeOn && !!editorNow.file;
@@ -216,11 +226,11 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
     if (store.current && store.pending[store.current.id]) return;
     const text = draft;
     const currentFile = includedFile(store.includeContext && !!activeTextFile(), readEditor());
-    const message = buildSendInput({ text, attachments: store.attachments, currentFile, dirtyBuffers: dirtyBuffers(), model: choice });
-    setDraft("");
+    const message = buildSendInput({ text, attachments: store.attachments, currentFile, dirtyBuffers: dirtyBuffers(), model: choice, skill: skill?.skill });
+    changeDraft(project, () => ({ text: "", agent: null }));
     void sendFromBar(useChat, () => store.send(message)).then((failed) => {
       // Nothing is lost: the words come back unless something new was typed.
-      if (failed) changeDraft(project, (now) => ({ text: now.text || text }));
+      if (failed) changeDraft(project, (now) => ({ text: now.text || text, agent: now.agent ?? skill }));
     });
   };
 
@@ -235,7 +245,10 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
         changeDraft(project, (now) => ({ text: now.text === text ? "" : now.text, agent: now.agent?.id === entry.id ? null : now.agent }));
         for (const a of files) useChat.getState().removeAttachment(a.id);
       };
-      const outcome = await startAgentFromBar(project, entry, text, files, onDialogStarted);
+      const outcome = await startAgentFromBar(project, entry, text, files, onDialogStarted, {
+        model: choice,
+        context: runContext(includedFile(useChat.getState().includeContext && !!activeTextFile(), readEditor()), useChat.getState().current?.messages ?? []),
+      });
       // Started: let go of what was sent, but keep anything typed or attached while it started.
       if (outcome === "started") onDialogStarted();
     } finally {
@@ -277,7 +290,7 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
         return;
       }
     }
-    if (agent && e.key === "Backspace" && plain && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) {
+    if (named && e.key === "Backspace" && plain && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) {
       e.preventDefault();
       leaveAgent();
       return;
@@ -289,7 +302,7 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
     } else if (action === "blur") {
       e.preventDefault();
       // Esc in agent mode with nothing typed leaves agent mode first.
-      if (agent && !draft) leaveAgent();
+      if (named && !draft) leaveAgent();
       else backToEditor();
     }
   };
@@ -299,9 +312,9 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
     setCaret(at);
     setListPick(0);
     if (listClosed !== null && value !== listClosed) setListClosed(null);
-    // "/review " typed out in full switches to that agent.
-    if (!agent) {
-      const typed = typedAgent(entries, value);
+    // "/review " typed out in full switches to that agent or skill.
+    if (!named) {
+      const typed = typedAgent(commands, value);
       if (typed) chooseAgent(typed, dropSlash(value));
     }
   };
@@ -321,16 +334,16 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
 
   const status = !agent && pending ? (pending.stopping ? "Stopping…" : "Answering…") : null;
   const ask = placeholderFor(editorNow, including);
-  const placeholder = agent ? agentPlaceholder(agent) : focused ? `${ask}. Type / for agents, @ for files.` : `${ask} (${KEYS["chat.focus"]})`;
+  const placeholder = named ? agentPlaceholder(named) : focused ? `${ask}. Type / for agents and skills, @ for files.` : `${ask} (${KEYS["chat.focus"]})`;
   // Whether Enter starts the run or only opens its setup, from what would go with it now.
   const start = agent ? agentStartLabel(agent, draft, attachments) : null;
   const listOpen = listed > 0;
   const picked = slashOpen ? matches[pick]?.label : mentioned[pick];
   const spoken = listOpen
-    ? `${picked}. ${listed} ${slashOpen ? "agents" : "files"}, arrows to move, Enter to pick.`
+    ? `${picked}. ${listed} ${slashOpen ? "agents and skills" : "files"}, arrows to move, Enter to pick.`
     : slashOpen
-      ? "No agent by that name."
-      : (status ?? (agent ? `Enter starts ${agent.label}` : ""));
+      ? "No agent or skill by that name."
+      : (status ?? (agent ? `Enter starts ${agent.label}` : skill ? `Enter sends it with the skill ${skill.label}` : ""));
 
   const picker = (ref: RefObject<HTMLInputElement | null>, accept: string) => (
     <input
@@ -356,10 +369,10 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
     <div className="relative mx-2.5 mt-1.5 mb-2.5 shrink-0 text-sm">
       {slashOpen && (
         <SuggestList
-          label="Agents"
+          label="Agents and skills"
           items={matches}
           pick={pick}
-          empty={`No agent called “/${slash ?? ""}”. Enter sends it to the chat.`}
+          empty={`No agent or skill called “/${slash ?? ""}”. Enter sends it to the chat.`}
           keyOf={(a) => a.id}
           render={(a) => <AgentOption agent={a} />}
           onPick={(a) => chooseAgent(a, dropSlash(draft))}
@@ -390,16 +403,16 @@ function ReadyBar({ provider, project }: { provider: AiProviderInfo; project: st
         {picker(filePicker, FILE_ACCEPT)}
         {picker(imagePicker, IMAGE_ACCEPT)}
         {attachments.length > 0 && <AttachmentList />}
-        {agent && (
-          <div className="flex h-[30px] items-center gap-1.5 border-b border-border pr-1 pl-2" title={agent.hint}>
-            <Glyph name={AGENT_ICONS[agent.icon]} className="text-muted" />
+        {named && (
+          <div className="flex h-[30px] items-center gap-1.5 border-b border-border pr-1 pl-2" title={named.hint}>
+            <Glyph name={AGENT_ICONS[named.icon]} className="text-muted" />
             <span className="min-w-0 flex-1 truncate">
-              {agent.label} <span className="font-mono text-xs text-muted">/{agent.slug}</span>
+              {named.label} <span className="font-mono text-xs text-muted">/{named.slug}</span>
             </span>
             <button
               type="button"
-              aria-label={`Leave ${agent.label}`}
-              title="Back to chat (Backspace at the start)"
+              aria-label={skill ? `Send without ${named.label}` : `Leave ${named.label}`}
+              title={skill ? "Send without the skill (Backspace at the start)" : "Back to chat (Backspace at the start)"}
               onClick={leaveAgent}
               className="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted hover:bg-surface-2 hover:text-text"
             >

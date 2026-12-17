@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentProfile } from "../../lib/agentsApi";
+import type { InstalledSkill } from "../../lib/skillsApi";
 import type { DraftAttachment } from "../chat/chatStore";
 import {
   agentAction,
@@ -10,6 +11,8 @@ import {
   dropSlash,
   filterAgents,
   runAttachmentsProblem,
+  skillEntries,
+  agentPlaceholder,
   slashQuery,
   slugOf,
   toRunAttachment,
@@ -53,14 +56,14 @@ const reading: DraftAttachment = { id: "3", name: "big.pdf", status: "reading" }
 
 describe("agent list", () => {
   it("lists the built-ins first, then every custom agent but not chat or built-in profiles", () => {
-    expect(entries.slice(0, 4).map((a) => a.label)).toEqual(["Fix compile errors", "Review paper", "Respond to reviewers", "Custom task"]);
-    expect(entries.slice(4).map((a) => a.label)).toEqual(["Proof Checker!", "Strict reviewer", "Fix", "Café"]);
+    expect(entries.slice(0, 6).map((a) => a.label)).toEqual(["Write a paper", "Fix compile errors", "Review paper", "Respond to reviewers", "Polish the writing", "Custom task"]);
+    expect(entries.slice(6).map((a) => a.label)).toEqual(["Proof Checker!", "Strict reviewer", "Fix", "Café"]);
     expect(customProfiles(profiles).map((p) => p.id)).toEqual(["proof", "strict", "fix2", "café"]);
   });
 
   it("gives every agent a slug of its own", () => {
-    expect(BUILT_IN_AGENTS.map((a) => a.slug)).toEqual(["fix", "review", "respond", "task"]);
-    expect(entries.slice(4).map((a) => a.slug)).toEqual(["proof-checker", "strict-reviewer", "fix-2", "cafe"]);
+    expect(BUILT_IN_AGENTS.map((a) => a.slug)).toEqual(["write", "fix", "review", "respond", "polish", "task"]);
+    expect(entries.slice(6).map((a) => a.slug)).toEqual(["proof-checker", "strict-reviewer", "fix-2", "cafe"]);
     expect(new Set(entries.map((a) => a.slug)).size).toBe(entries.length);
   });
 
@@ -69,6 +72,37 @@ describe("agent list", () => {
     expect(slugOf("  ---  ")).toBe("agent");
     expect(slugOf("Ünïcode name")).toBe("unicode-name");
     expect(slugOf("a".repeat(50)).length).toBe(32);
+  });
+});
+
+describe("skills in the / menu", () => {
+  const skill = (name: string, over: Partial<InstalledSkill> = {}): InstalledSkill => ({
+    name,
+    title: `The ${name}`,
+    description: "d",
+    scope: "all",
+    state: "on",
+    source: { kind: "texo" },
+    problem: null,
+    newer: false,
+    ...over,
+  });
+
+  it("lists the ones that are on, and an agent keeps its command", () => {
+    const skills = skillEntries([skill("review"), skill("clear-abstract"), skill("secret", { state: "new" }), skill("off", { state: "off" })], entries);
+    expect(skills.map((s) => [s.slug, s.skill])).toEqual([
+      ["clear-abstract", "clear-abstract"],
+      ["review-2", "review"],
+    ]);
+    expect(agentPlaceholder(skills[0])).toContain("sends it to the chat");
+  });
+
+  it("finds one as it is typed, and takes it when its name is complete", () => {
+    const all = [...entries, ...skillEntries([skill("clear-abstract")], entries)];
+    expect(filterAgents(all, "clear").map((a) => a.id)).toEqual(["skill:clear-abstract"]);
+    expect(typedAgent(all, "/clear-abstract make it short")?.skill).toBe("clear-abstract");
+    expect(dropSlash("/clear-abstract make it short")).toBe("make it short");
+    expect(typedAgent(all, "/clear-abs make it short")).toBeNull();
   });
 });
 

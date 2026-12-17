@@ -7,7 +7,7 @@ import { getModel, useWorkspace } from "../../workspace/store";
 import { editorSelection } from "../../workspace/editorBridge";
 import type { ChatCurrentFile } from "../../lib/chatApi";
 import { attachLimitReason, classifyAttachment } from "./attachments";
-import { AttachmentError, readDroppedPath, readFileObject, type ReadyAttachment } from "./readAttachment";
+import { AttachmentError, withTimeout, readDroppedPath, readFileObject, type ReadyAttachment } from "./readAttachment";
 import { useChat, type DraftAttachment } from "./chatStore";
 
 /** The attribute marking the composer as a drop target for files from the file manager. */
@@ -28,7 +28,7 @@ async function attachOne(name: string, read: () => Promise<ReadyAttachment>) {
   const draft: DraftAttachment = { id, name, status: "reading" };
   store.addAttachment(draft);
   try {
-    const ready = await read();
+    const ready = await withTimeout(name, read());
     if (!useChat.getState().attachments.some((a) => a.id === id)) return; // removed while reading
     useChat.getState().updateAttachment(id, { status: "ready", ...ready });
   } catch (err) {

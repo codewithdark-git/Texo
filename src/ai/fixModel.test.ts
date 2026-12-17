@@ -19,6 +19,7 @@ const issue = (message: string, line = 1): Issue => ({ severity: "error", messag
 
 const result = (status: CompileResult["status"], issues: Issue[], pdf = status === "success"): CompileResult => ({
   status,
+  document: "main.tex",
   compiler: "latexmk",
   engine: "pdflatex",
   pdfPath: pdf ? "/x/main.pdf" : null,
@@ -216,6 +217,7 @@ describe("request shaping", () => {
     const input = compileInput(r);
     expect(input).toEqual({
       status: "failed",
+      document: "main.tex",
       engine: "pdflatex",
       issues: [{ severity: "error", message: "Missing }", file: "main.tex", line: 1, context: null }],
       hints: [],
