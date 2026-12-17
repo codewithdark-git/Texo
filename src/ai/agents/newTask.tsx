@@ -5,15 +5,16 @@
 // side bar's task list and the Agents tab.
 
 import { useEffect, useRef, useState } from "react";
-import { ClipboardCheck, ListTodo, MessageSquareReply, UserCog, Wrench } from "../../components/icons";
+import { ClipboardCheck, Glyph, ListTodo, MessageSquareReply, Pencil, UserCog, Wrench } from "../../components/icons";
 import { Button } from "../../components/Dialog";
 import type { MenuItem } from "../../components/Menu";
 import { profilesApi, type AgentProfile, type RunSummary } from "../../lib/agentsApi";
 import { toast, useUi } from "../../ui";
 import type { Access } from "../aiAccess";
 import { useAiSettings } from "../aiPrefs";
+import { openPaperTab } from "../paper/openPaper";
 import { errorText, startFixerRun, startRun } from "./actions";
-import { openAgentDialog } from "./dialogStore";
+import { newTaskKind, openAgentDialog } from "./dialogStore";
 import { phaseAnnouncements, type PhaseMemory } from "./progress/progressModel";
 
 /** The latest phase change of the runs, for the live region ("Review paper: Reviewers started"). */
@@ -61,13 +62,15 @@ export function useNewTaskItems(project: string): (MenuItem | "divider")[] {
   const startProfile = (p: AgentProfile) => {
     if (p.kind === "fixer") void startRun(project, { kind: "fixer", profileId: p.id, prompt: "", options: { title: p.name } });
     else if (p.kind === "reviewer") openAgentDialog({ type: "review", profile: p });
-    else openAgentDialog({ type: "new", kind: p.kind === "rebuttal" ? "rebuttal" : "task", profile: p });
+    else openAgentDialog({ type: "new", kind: newTaskKind(p.kind), profile: p });
   };
 
   const items: (MenuItem | "divider")[] = [
+    { label: "Write a paper…", hint: "From your idea and results to a first draft", icon: <Glyph name="edit" />, onSelect: openPaperTab },
     { label: "Fix compile errors", hint: "Compiles, fixes and checks again", icon: <Wrench />, onSelect: () => void startFixerRun() },
     { label: "Review paper…", hint: "Reviews it like a venue's reviewers", icon: <ClipboardCheck />, onSelect: () => openAgentDialog({ type: "review" }) },
     { label: "Respond to reviewers…", hint: "Plans and drafts your response letter", icon: <MessageSquareReply />, onSelect: () => openAgentDialog({ type: "new", kind: "rebuttal" }) },
+    { label: "Polish the writing…", hint: "Rewrites stiff passages, section by section", icon: <Pencil />, onSelect: () => openAgentDialog({ type: "new", kind: "polish" }) },
     { label: "Custom task…", hint: "Tell it what to do, attach files", icon: <ListTodo />, onSelect: () => openAgentDialog({ type: "new", kind: "task" }) },
   ];
   if (own.length) {

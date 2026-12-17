@@ -11,9 +11,6 @@ export type Layout = "split" | "code" | "pdf";
 export const VIEWS = ["explorer", "search", "history", "papers", "tasks", "extensions"] as const;
 export type View = (typeof VIEWS)[number];
 
-/** The views on offer; Extensions arrives with stage 4. */
-export const VISIBLE_VIEWS: readonly View[] = VIEWS.filter((v) => v !== "extensions");
-
 export const PANEL_TABS = ["problems", "output"] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];
 
@@ -212,7 +209,7 @@ export function parseLayout(raw: string | null, oldRaw: string | null = null): L
   if (!o) return migrateLayout(oldRaw);
   return {
     ...readShared(o),
-    view: oneOf(VISIBLE_VIEWS, o.view) ? o.view : DEFAULT_LAYOUT.view,
+    view: oneOf(VIEWS, o.view) ? o.view : DEFAULT_LAYOUT.view,
     panelOpen: typeof o.panelOpen === "boolean" ? o.panelOpen : DEFAULT_LAYOUT.panelOpen,
     panelTab: oneOf(PANEL_TABS, o.panelTab) ? o.panelTab : DEFAULT_LAYOUT.panelTab,
     panelHeight: typeof o.panelHeight === "number" ? clampPanel(o.panelHeight) : DEFAULT_LAYOUT.panelHeight,
@@ -327,9 +324,7 @@ export const useLayout = create<LayoutStore>((set, get) => {
       if (partOnScreen("sidebar", get())) close("sidebar", { collapsed: true });
       else open("sidebar", { collapsed: false });
     },
-    showView: (view) => {
-      if (VISIBLE_VIEWS.includes(view)) open("sidebar", { view, collapsed: false });
-    },
+    showView: (view) => open("sidebar", { view, collapsed: false }),
     clickView: (view) => {
       if (get().view === view && partOnScreen("sidebar", get())) close("sidebar", { collapsed: true });
       else get().showView(view);

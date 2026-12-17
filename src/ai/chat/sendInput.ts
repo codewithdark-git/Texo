@@ -15,6 +15,8 @@ export interface SendParts {
   dirtyBuffers: { file: string; text: string }[];
   /** A model picked for this chat ("" or missing: the chat's own). */
   model?: string;
+  /** A skill picked for this message. */
+  skill?: string;
 }
 
 /** An attachment as the backend takes it. */
@@ -22,7 +24,7 @@ export function toAttachmentInput(a: DraftAttachment): ChatAttachmentInput {
   return a.kind === "image" ? { name: a.name, mime: a.mime ?? "image/jpeg", dataUrl: a.dataUrl } : { name: a.name, mime: a.mime ?? "text/plain", text: a.text ?? "" };
 }
 
-export function buildSendInput({ text, attachments, extra = [], currentFile, dirtyBuffers, model }: SendParts): SendInput {
+export function buildSendInput({ text, attachments, extra = [], currentFile, dirtyBuffers, model, skill }: SendParts): SendInput {
   const ready = attachments.filter((a) => a.status === "ready");
   return {
     text,
@@ -30,5 +32,6 @@ export function buildSendInput({ text, attachments, extra = [], currentFile, dir
     currentFile,
     dirtyBuffers,
     ...(model ? { model } : {}),
+    ...(skill ? { skill } : {}),
   };
 }

@@ -443,7 +443,7 @@ export function ChangesetDialog({ project, runId, onClose }: { project: string; 
           confirmLabel="Apply anyway"
           message={
             <>
-              <p>Texo flagged changes that may hide a problem instead of fixing it:</p>
+              <p>Look at these before they go into your files:</p>
               <ul className="mt-2 space-y-1">
                 {confirm.files.map((name) => (
                   <li key={name}>

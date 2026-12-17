@@ -36,11 +36,12 @@ export function peekSession(path: string): SessionEntry | undefined {
 
 const hasDocument = (text: string) => /\\begin\s*\{document\}/.test(text);
 
-/** For an \input file: the main document's class, packages, macros and theorems. */
+/** For an \input file: its document's class, packages, macros and theorems. */
 async function mainContext(path: string, text: string): Promise<Partial<DocContext> | undefined> {
   if (hasDocument(text)) return undefined;
   const ws = useWorkspace.getState();
-  const main = ws.project?.mainDocument;
+  if (!ws.project) return undefined;
+  const main = await api.resolveDocument(ws.project.path, path).then((t) => t.partOf, () => null);
   if (!main || main === path || !/\.(tex|ltx)$/i.test(main)) return undefined;
   let mainText = getModel(main)?.getValue();
   if (mainText === undefined && ws.project) {

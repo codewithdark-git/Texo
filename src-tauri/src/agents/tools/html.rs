@@ -229,23 +229,23 @@ fn tidy(text: &str) -> String {
     out
 }
 
-struct Tag {
-    name: String,
-    closing: bool,
+pub(super) struct Tag {
+    pub(super) name: String,
+    pub(super) closing: bool,
     self_closing: bool,
     /// Bytes from `<` to `>` inclusive.
-    len: usize,
+    pub(super) len: usize,
     attrs: Vec<(String, String)>,
 }
 
 impl Tag {
-    fn attr(&self, name: &str) -> Option<&str> {
+    pub(super) fn attr(&self, name: &str) -> Option<&str> {
         self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 }
 
 /// Parses `<name attr="v" ...>` at the start of `s`.
-fn parse_tag(s: &str) -> Option<Tag> {
+pub(super) fn parse_tag(s: &str) -> Option<Tag> {
     let b = s.as_bytes();
     let mut i = 1;
     let closing = b.get(i) == Some(&b'/');

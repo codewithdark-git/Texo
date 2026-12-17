@@ -39,6 +39,8 @@ pub struct ToolCx {
     /// `None`: no web or literature tools in this run.
     pub net: Option<NetCtx>,
     pub cancel: Cancel,
+    /// `None`: no programs may run (the user hasn't allowed it).
+    pub code: Option<super::code::CodeState>,
     /// `None`: nobody shows progress (tests, chat).
     pub progress: Option<ProgressFn>,
 }
@@ -124,6 +126,7 @@ pub const LIBRARY_SEARCH: &str = "library_search";
 pub const PAPER_DETAILS: &str = "paper_details";
 pub const VERIFY_BIBLIOGRAPHY: &str = "verify_bibliography";
 pub const INSERT_BIBTEX: &str = "insert_bibtex";
+pub use super::collect::{COLLECT, COLLECT_WRITE};
 
 pub const FS_READ: &[&str] = &[LIST_FILES, READ_FILE, SEARCH];
 pub const FS_WRITE: &[&str] = &[EDIT_FILE, WRITE_FILE, DELETE_FILE];
@@ -136,18 +139,27 @@ pub const WEB: &[&str] = &[FETCH_URL, WEB_SEARCH];
 pub const MEMORY: &[&str] = &[READ_MEMORY, REMEMBER];
 pub const REPORT: &[&str] = &[SUBMIT_REPORT];
 pub const PLAN: &[&str] = &[UPDATE_PLAN];
+/// Programs in the project's environment; left out of a run unless the user
+/// allowed it for the project (see `RunCx::run_loop`).
+pub const CODE: &[&str] = super::code::NAMES;
 
 /// Tools whose results are text from outside the project (web pages, paper
 /// metadata and abstracts) that could carry planted instructions. After one
 /// of them ran, `remember` is refused for the rest of the run (or chat turn).
-pub fn brings_outside_text(name: &str) -> bool {
-    LITERATURE.contains(&name) || BIB_WRITE.contains(&name) || WEB.contains(&name)
+/// A skill counts unless its result (`data`) says that Texo wrote it.
+pub fn brings_outside_text(name: &str, data: Option<&Value>) -> bool {
+    (name == crate::skills::USE_SKILL && crate::skills::is_outside(data))
+        || LITERATURE.contains(&name)
+        || BIB_WRITE.contains(&name)
+        || WEB.contains(&name)
+        || COLLECT.contains(&name)
+        || COLLECT_WRITE.contains(&name)
 }
 
 /// Every built-in tool name.
 #[allow(dead_code)] // for the profiles editor
 pub fn all_names() -> Vec<&'static str> {
-    [FS_READ, FS_WRITE, BUILD, LITERATURE, BIB_WRITE, WEB, MEMORY, REPORT, PLAN].concat()
+    [FS_READ, FS_WRITE, BUILD, LITERATURE, BIB_WRITE, WEB, COLLECT, COLLECT_WRITE, MEMORY, REPORT, PLAN, CODE].concat()
 }
 
 /// The built-in tools named in `names` (unknown names skipped). Web and
@@ -157,6 +169,16 @@ pub fn tools_by_name(names: &[&str], net: Option<&NetCtx>) -> Vec<Arc<dyn Tool>>
     let mut out: Vec<Arc<dyn Tool>> = Vec::new();
     let writes = names.iter().any(|n| FS_WRITE.contains(n));
     for name in names {
+        if let Some(t) = super::code::CodeTool::from_name(name) {
+            out.push(Arc::new(t));
+            continue;
+        }
+        if let Some(t) = super::collect::tool(name, net, writes) {
+            if out.iter().all(|o| o.spec().name != *name) {
+                out.push(t);
+            }
+            continue;
+        }
         let Some(b) = Builtin::from_name(name) else { continue };
         if out.iter().any(|t| t.spec().name == *name) {
             continue;
@@ -322,8 +344,8 @@ impl Builtin {
             ),
             DeleteFile => ("Delete a file (the user reviews it first).", schema(json!({"path": path, "reason": reason}), &["path"])),
             CompileCheck => (
-                "Compile the project with your changes in a private copy. Returns the status and the first issues.",
-                schema(json!({}), &[]),
+                "Compile the main document with your changes in a private copy. Returns the status and the first issues. Give `file` to compile the document that file belongs to instead.",
+                schema(json!({"file": path}), &[]),
             ),
             ExplainLog => (
                 "Explain an issue from the last compile_check in plain words (issue number from its list; default: the first error).",
@@ -418,7 +440,7 @@ impl Builtin {
                 .await?
                 .map_err(app)?;
                 let count = text.lines().count();
-                ToolOutput::ok(text, format!("Listed {count} file(s)"))
+                ToolOutput::ok(text, format!("Listed {}", super::super::types::count(count as usize, "file")))
             }
             ReadFile => {
                 let path = need(args, "path")?;
@@ -437,7 +459,7 @@ impl Builtin {
                 .await?
                 .map_err(app)?;
                 let hits = if text.starts_with("No matches") { 0 } else { text.lines().filter(|l| !l.starts_with('…')).count() };
-                ToolOutput::ok(text, format!("Searched for \"{}\": {hits} hit(s)", one_line(&pattern, 60)))
+                ToolOutput::ok(text, format!("Searched for \"{}\": {}", one_line(&pattern, 60), super::super::types::count(hits as usize, "hit")))
             }
             EditFile => {
                 let path = need(args, "path")?;
@@ -462,7 +484,7 @@ impl Builtin {
                 ToolOutput::ok(text, format!("Deleted {}", path.trim()))
             }
             CompileCheck => {
-                let text = build::compile_check(cx.build.clone(), cx.root.clone(), cx.overlay.clone(), &cx.cancel).await.map_err(app)?;
+                let text = build::compile_check_for(cx.build.clone(), cx.root.clone(), cx.overlay.clone(), s(args, "file").filter(|f| !f.trim().is_empty()), &cx.cancel).await.map_err(app)?;
                 let summary = one_line(&text, 160);
                 ToolOutput::ok(text, summary)
             }
@@ -561,7 +583,7 @@ impl Builtin {
                     text.push_str(&format!("\n\nNote: {w}"));
                 }
                 let fine = checks.iter().filter(|c| !c.failed && c.check.status == literature::CitationStatus::Verified).count();
-                let summary = format!("Checked {count} citation(s): {fine} verified, {} to look at", count - fine);
+                let summary = format!("Checked {}: {fine} verified, {} to look at", super::super::types::count(count as usize, "citation"), count - fine);
                 ToolOutput::ok(crate::agents::types::cap(&text, fstools::MAX_RESULT_CHARS), summary)
             }
             InsertBibtex => {
@@ -611,7 +633,7 @@ impl Builtin {
                 let q = need(args, "query")?;
                 let limit = n(args, "limit").unwrap_or(5).clamp(1, 10) as usize;
                 let r = web::web_search(net(cx)?, &q, limit).await.map_err(ai)?;
-                let summary = format!("Searched the web for \"{}\": {} result(s)", one_line(&q, 60), r.hits.len());
+                let summary = format!("Searched the web for \"{}\": {}", one_line(&q, 60), super::super::types::count(r.hits.len(), "result"));
                 ToolOutput::ok(r.to_tool_text(), summary)
             }
             ReadMemory => {
@@ -770,11 +792,13 @@ mod tests {
         for t in &tools {
             let spec = t.spec();
             assert_eq!(spec.parameters["type"], "object", "{}", spec.name);
-            assert!(spec.description.len() < 200, "{}", spec.name);
-            assert_eq!(Builtin::from_name(&spec.name).map(|b| b.name()), Some(spec.name.as_str()));
+            assert!(spec.description.len() < 320, "{}", spec.name);
+            let known = Builtin::from_name(&spec.name).map(|b| b.name()) == Some(spec.name.as_str());
+            assert!(known || CODE.contains(&spec.name.as_str()) || COLLECT.contains(&spec.name.as_str()) || COLLECT_WRITE.contains(&spec.name.as_str()), "{}", spec.name);
         }
         let offline = tools_by_name(&all_names(), None);
         assert!(offline.iter().all(|t| !LITERATURE.contains(&t.spec().name.as_str()) && !WEB.contains(&t.spec().name.as_str())));
+        assert!(offline.iter().all(|t| !brings_outside_text(&t.spec().name, None)));
         assert!(tools_by_name(&["nope", READ_FILE, READ_FILE], None).len() == 1);
         assert!(!Builtin::EditFile.read_only() && Builtin::ReadFile.read_only());
     }

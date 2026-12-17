@@ -134,8 +134,25 @@ export interface Issue {
 
 export type CompileStatus = "success" | "failed" | "aborted" | "timeout" | "noEngine" | "noMainDocument";
 
+/** The document a file belongs to (`document.rs`): what Compile builds while it is open. */
+export interface DocumentTarget {
+  document: string | null;
+  /** Always built, whatever file is open. */
+  pinned: string | null;
+  /** The engine it is built with. */
+  engine: Engine;
+  /** The document asks for that engine itself, whatever the project's setting. */
+  engineRequired: boolean;
+  /** The document the file is part of, which a pin doesn't change. */
+  partOf: string | null;
+  /** Its PDF from an earlier build; `at` is when, in ms since epoch. */
+  built: { path: string; at: number } | null;
+}
+
 export interface CompileResult {
   status: CompileStatus;
+  /** The document that was built; null when there was none. */
+  document: string | null;
   compiler: Compiler | null;
   engine: Engine;
   pdfPath: string | null;
@@ -218,7 +235,11 @@ export const api = {
   detectToolchains: () => invoke<Toolchains>("detect_toolchains"),
   setCompiler: (compiler: Compiler) => invoke<Settings>("set_compiler", { compiler }),
   setEngine: (path: string, engine: Engine) => invoke<ProjectSummary>("set_engine", { path, engine }),
-  compileProject: (path: string) => invoke<CompileResult>("compile_project", { path }),
+  /** Builds the document `file` belongs to; the main document for null. */
+  compileProject: (path: string, file: string | null) => invoke<CompileResult>("compile_project", { path, file }),
+  resolveDocument: (path: string, file: string | null) => invoke<DocumentTarget>("resolve_document", { path, file }),
+  /** Always builds this document; null stops that. */
+  pinDocument: (path: string, file: string | null) => invoke<void>("pin_document", { path, file }),
   abortCompile: (path: string) => invoke<void>("abort_compile", { path }),
   trustProject: (path: string) => invoke<void>("trust_project", { path }),
   saveThumbnail: (path: string, pngBase64: string) => invoke<void>("save_thumbnail", { path, pngBase64 }),
@@ -231,7 +252,7 @@ export const api = {
     invoke<ProjectSummary>("import_archive", { path, name, main }),
   exportProject: (path: string, dest: string, includePdf: boolean) =>
     invoke<void>("export_project", { path, dest, includePdf }),
-  savePdfAs: (path: string, dest: string) => invoke<void>("save_pdf_as", { path, dest }),
+  savePdfAs: (path: string, document: string | null, dest: string) => invoke<void>("save_pdf_as", { path, document, dest }),
   /** Raw bytes of a figure (pdf, png, jpg, jpeg, svg or eps, up to 15 MiB). */
   readAsset: (path: string, file: string) => invoke<ArrayBuffer>("read_asset", { path, file }),
 };
@@ -377,6 +398,7 @@ export interface AiConnectionTest {
 /** A `CompileResult` (or the parts of it) can be passed as is. */
 export interface AiCompileInput {
   status: string;
+  document?: string | null;
   engine?: string | null;
   issues: {
     severity: string;

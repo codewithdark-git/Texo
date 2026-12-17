@@ -349,7 +349,7 @@ function EnvActionRow({ action }: { action: EnvAction }) {
           </span>
         )}
         {state === "done" && (
-          <Button onClick={() => void useCompile.getState().compile()}>
+          <Button onClick={() => void useCompile.getState().compile(false, useCompile.getState().result?.document)}>
             <RotateCcw size={14} /> Compile again
           </Button>
         )}

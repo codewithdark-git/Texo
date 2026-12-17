@@ -137,12 +137,12 @@ fn load_build(root: &Path, src: &Sources, output_pdf: Option<&str>) -> Build {
         .to_string_lossy()
         .into_owned();
     let main_dir = root.join(&src.main_dir);
-    let build = crate::compile::build_dir(root);
+    let built = |ending: &str| crate::compile::built_file(root, main, ending);
     let log_path = first_file(&[
-        build.join(format!("{stem}.log")),
+        built("log"),
         main_dir.join(format!("{stem}.log")),
     ]);
-    let mut pdf_candidates = vec![build.join(format!("{stem}.pdf"))];
+    let mut pdf_candidates = vec![built("pdf")];
     if let Some(out) = output_pdf.and_then(scan::normalize_rel) {
         pdf_candidates.push(root.join(out));
     }
@@ -245,8 +245,8 @@ fn run_on(root: &Path, setup: &ReviewSetup, src: &Sources, build: &Build) -> Vec
     out.push(unused_labels(src));
     if !src.cloud_only.is_empty() {
         let note = format!(
-            "{} file(s) are kept only online (OneDrive) and weren't checked: {}.",
-            src.cloud_only.len(),
+            "{} kept only online (OneDrive), not checked: {}.",
+            crate::agents::types::count(src.cloud_only.len(), "file"),
             src.cloud_only
                 .iter()
                 .take(5)
@@ -920,7 +920,7 @@ fn overfull(build: &Build) -> Check {
             )
         })
         .collect();
-    notes.insert(0, format!("{count} place(s) in total. Rephrasing, \\linebreak, or resizing the figure or table usually fixes it."));
+    notes.insert(0, format!("{} in total. Rephrasing, \\linebreak, or resizing the figure or table usually fixes it.", crate::agents::types::count(count, "place")));
     make(OVERFULL, title, CheckStatus::Warn, findings, notes)
 }
 

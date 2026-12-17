@@ -853,26 +853,25 @@ pub fn export(dir: &Path, dest: &Path, include_pdf: bool, progress: &dyn Fn(u64,
 // ---------------------------------------------------------------------------
 // Save PDF as
 
-/// The project's latest PDF: the copy Texo keeps in the project folder, or
-/// failing that the one in the build folder.
-pub fn latest_pdf(dir: &Path) -> Option<PathBuf> {
-    let meta = project::read_meta(dir)?;
-    if let Some(saved) = meta.output_pdf.as_deref().and_then(|p| crate::fsops::resolve(dir, p).ok()) {
+/// A document's latest PDF (the main document's when none is named): the
+/// copy Texo keeps in the project folder, or failing that the one in the
+/// build folder.
+pub fn latest_pdf(dir: &Path, document: Option<&str>) -> Option<PathBuf> {
+    let document = document.map(str::to_string).or_else(|| project::read_meta(dir)?.main_document)?;
+    if let Some(saved) = project::saved_pdf(dir, &document).and_then(|p| crate::fsops::resolve(dir, &p).ok()) {
         if saved.is_file() {
             return Some(saved);
         }
     }
-    let main = meta.main_document?;
-    let stem = Path::new(&main).file_stem()?.to_string_lossy().into_owned();
-    Some(compile::build_dir(dir).join(format!("{stem}.pdf"))).filter(|p| p.is_file())
+    Some(compile::built_file(dir, &document, "pdf")).filter(|p| p.is_file())
 }
 
 /// Copies the latest PDF to `dest`.
-pub fn save_pdf_as(dir: &Path, dest: &Path) -> AppResult<()> {
+pub fn save_pdf_as(dir: &Path, document: Option<&str>, dest: &Path) -> AppResult<()> {
     if !dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
         return Err(AppError::msg("Choose a file name that ends in .pdf."));
     }
-    let source = latest_pdf(dir).ok_or_else(|| AppError::msg("There's no PDF yet. Compile the project first."))?;
+    let source = latest_pdf(dir, document).ok_or_else(|| AppError::msg("There's no PDF yet. Compile the project first."))?;
     if project::same_path(&source, dest) {
         return Ok(());
     }
@@ -1345,20 +1344,21 @@ mod tests {
         let p = project::create(tmp.path(), "Paper", Template::Blank).unwrap();
         let dir = PathBuf::from(&p.path);
         let dest = tmp.path().join("copy.pdf");
-        assert!(save_pdf_as(&dir, &dest).unwrap_err().to_string().contains("Compile"));
+        assert!(save_pdf_as(&dir, None, &dest).unwrap_err().to_string().contains("Compile"));
 
         // Only the build folder has a PDF yet.
-        fs::create_dir_all(compile::build_dir(&dir)).unwrap();
-        fs::write(compile::build_dir(&dir).join("main.pdf"), "%PDF build").unwrap();
-        save_pdf_as(&dir, &dest).unwrap();
+        let built = compile::built_file(&dir, "main.tex", "pdf");
+        fs::create_dir_all(built.parent().unwrap()).unwrap();
+        fs::write(built, "%PDF build").unwrap();
+        save_pdf_as(&dir, None, &dest).unwrap();
         assert_eq!(fs::read_to_string(&dest).unwrap(), "%PDF build");
 
         // The copy in the project folder is preferred.
         fs::write(tmp.path().join("built.pdf"), "%PDF saved").unwrap();
         project::save_output_pdf(&dir, "main.tex", &tmp.path().join("built.pdf")).unwrap();
-        save_pdf_as(&dir, &dest).unwrap();
+        save_pdf_as(&dir, None, &dest).unwrap();
         assert_eq!(fs::read_to_string(&dest).unwrap(), "%PDF saved");
-        assert!(save_pdf_as(&dir, &tmp.path().join("copy.txt")).is_err());
+        assert!(save_pdf_as(&dir, None, &tmp.path().join("copy.txt")).is_err());
         assert!(!tmp.path().join("copy.pdf.texo-tmp").exists());
     }
 

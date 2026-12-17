@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openWantedPaper } from "../ai/paper/openPaper";
 import { openWantedTask } from "../ai/panel/openTask";
 import { mayClose, saveWith } from "../closing/closeGuard";
 import { PromptDialog } from "../components/Dialog";
@@ -61,6 +62,7 @@ import { ChatSideBar } from "./views/ChatSideBar";
 import { CompileAnnouncer } from "./views/compileNotices";
 import { useCompileOutcome } from "./views/compileState";
 import { ExplorerView } from "./views/ExplorerView";
+import { ExtensionsView } from "./views/ExtensionsView";
 import { HistoryView } from "./views/HistoryView";
 import { PapersView } from "./views/PapersView";
 import { PdfGroup } from "./views/PdfGroup";
@@ -162,6 +164,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
   // A task asked for from outside (a notification) opens once the tabs are back.
   useEffect(() => {
     if (ready) openWantedTask(project.path);
+    if (ready) openWantedPaper();
   }, [ready, project.path]);
 
   // History status for the status bar and the History view; new versions
@@ -288,6 +291,7 @@ export function Workspace({ project }: { project: ProjectSummary }) {
     history: <HistoryView />,
     papers: <PapersView project={project.path} />,
     tasks: <TasksView project={project.path} />,
+    extensions: <ExtensionsView project={project.path} />,
   };
 
   return (

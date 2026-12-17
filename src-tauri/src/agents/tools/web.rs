@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use super::html;
 use super::net::{self, NetCtx, SearchBackend, USER_AGENT};
 use super::pdftext::{self, PdfText};
+use super::polite;
 use crate::ai::error::{AiError, AiResult, Kind};
 
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
@@ -39,7 +40,7 @@ pub const MAX_REDIRECTS: usize = 5;
 /// What the model gets of a page, at most.
 pub const MAX_TEXT_CHARS: usize = 12_000;
 const FETCH_CACHE_TTL: Duration = Duration::from_secs(15 * 60);
-const PER_HOST_INTERVAL: Duration = Duration::from_millis(500);
+pub(super) const PER_HOST_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Marks resolver refusals inside reqwest's error chain.
 const BLOCKED_MARK: &str = "texo-blocked-address";
@@ -300,47 +301,69 @@ impl FetchedPage {
     }
 }
 
-/// Reads one public web page (HTML, PDF or text) as plain text.
-pub async fn fetch_url(ctx: &NetCtx, address: &str) -> AiResult<FetchedPage> {
+/// One answer to a guarded request: where it sends us on, or the reply.
+pub(super) enum Hop {
+    Redirect(Url),
+    Reply(reqwest::Response),
+}
+
+/// Requests one address after the guard checked it. Redirects are not
+/// followed: the caller comes back here with the next address, so every hop
+/// is checked.
+pub(super) async fn hop(ctx: &NetCtx, url: &Url, accept: &str, interval: Duration, deadline: Instant) -> AiResult<Hop> {
+    let client = ctx.fetch.client()?;
+    ctx.fetch.check_url(url).await?;
+    let host = net::host_key(url.as_str());
+    polite::wait_turn(ctx, &host, url.host_str().unwrap_or("That site"), interval).await?;
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(too_slow());
+    }
+    let req = client.get(url.clone()).header(ACCEPT, accept).timeout(left);
+    let resp = ctx.cancel.run(async { req.send().await.map_err(|e| map_fetch_error(&e)) }).await?;
+    polite::note_wait(&host, resp.status(), resp.headers());
+    if !resp.status().is_redirection() || resp.status() == StatusCode::NOT_MODIFIED {
+        return Ok(Hop::Reply(resp));
+    }
+    let Some(next) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok()) else {
+        return Err(AiError::new(Kind::BadResponse, "The page sent a redirect without saying where to."));
+    };
+    let mut next = url.join(next).map_err(|_| AiError::new(Kind::BadResponse, "The page redirected to an invalid address."))?;
+    next.set_fragment(None);
+    Ok(Hop::Redirect(next))
+}
+
+/// A full web address, without its fragment.
+pub(super) fn parse_address(address: &str) -> AiResult<Url> {
+    let bad = || AiError::invalid("Give a full web address, like https://example.org/page.");
     let address = address.trim();
     if address.is_empty() || address.len() > 2048 {
-        return Err(AiError::invalid("Give a full web address, like https://example.org/page."));
+        return Err(bad());
     }
-    let mut url = Url::parse(address).map_err(|_| AiError::invalid("Give a full web address, like https://example.org/page."))?;
+    let mut url = Url::parse(address).map_err(|_| bad())?;
     url.set_fragment(None);
+    Ok(url)
+}
+
+/// Reads one public web page (HTML, PDF or text) as plain text.
+pub async fn fetch_url(ctx: &NetCtx, address: &str) -> AiResult<FetchedPage> {
+    let mut url = parse_address(address)?;
     let cache_key = format!("fetch|{url}");
     if let Some(hit) = net::cache_get::<FetchedPage>(&cache_key) {
         return Ok(hit);
     }
-    let config = &ctx.fetch;
-    let client = config.client()?;
     let deadline = Instant::now() + FETCH_TIMEOUT;
     let mut redirects = 0;
     let resp = loop {
-        config.check_url(&url).await?;
-        net::pace(ctx, &net::host_key(url.as_str()), PER_HOST_INTERVAL).await?;
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(too_slow());
-        }
-        let req = client
-            .get(url.clone())
-            .header(ACCEPT, "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.1")
-            .timeout(left);
-        let resp = ctx.cancel.run(async { req.send().await.map_err(|e| map_fetch_error(&e)) }).await?;
-        if resp.status().is_redirection() && resp.status() != StatusCode::NOT_MODIFIED {
-            let Some(next) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok()) else {
-                return Err(AiError::new(Kind::BadResponse, "The page sent a redirect without saying where to."));
-            };
-            if redirects >= MAX_REDIRECTS {
-                return Err(AiError::new(Kind::BadResponse, "The page redirected too many times."));
+        let accept = "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.1";
+        match hop(ctx, &url, accept, PER_HOST_INTERVAL, deadline).await? {
+            Hop::Reply(resp) => break resp,
+            Hop::Redirect(_) if redirects >= MAX_REDIRECTS => return Err(too_many_redirects()),
+            Hop::Redirect(next) => {
+                redirects += 1;
+                url = next;
             }
-            redirects += 1;
-            url = url.join(next).map_err(|_| AiError::new(Kind::BadResponse, "The page redirected to an invalid address."))?;
-            url.set_fragment(None);
-            continue;
         }
-        break resp;
     };
     let status = resp.status();
     if !status.is_success() {
@@ -406,7 +429,7 @@ fn build_page(url: String, title: Option<String>, kind: PageKind, text: &str, cu
     FetchedPage { url, title, kind, text, truncated: capped || cut, note }
 }
 
-async fn read_capped(ctx: &NetCtx, mut resp: reqwest::Response, deadline: Instant) -> AiResult<(Vec<u8>, bool)> {
+pub(super) async fn read_capped(ctx: &NetCtx, mut resp: reqwest::Response, deadline: Instant) -> AiResult<(Vec<u8>, bool)> {
     let mut body = Vec::new();
     let mut cut = false;
     loop {
@@ -435,7 +458,7 @@ async fn read_capped(ctx: &NetCtx, mut resp: reqwest::Response, deadline: Instan
     Ok((body, cut))
 }
 
-fn content_type(headers: &HeaderMap) -> Option<String> {
+pub(super) fn content_type(headers: &HeaderMap) -> Option<String> {
     headers
         .get(CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -479,7 +502,7 @@ fn sniff(bytes: &[u8]) -> Option<PageKind> {
     }
 }
 
-fn meta_charset(bytes: &[u8]) -> Option<&'static str> {
+pub(super) fn meta_charset(bytes: &[u8]) -> Option<&'static str> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]).to_ascii_lowercase();
     if head.contains("charset=iso-8859-1") || head.contains("charset=\"iso-8859-1\"") || head.contains("charset=windows-1252") || head.contains("charset=\"windows-1252\"") {
         Some("windows-1252")
@@ -489,13 +512,17 @@ fn meta_charset(bytes: &[u8]) -> Option<&'static str> {
 }
 
 /// UTF-8 (lossy), or Latin-1 / Windows-1252 when the page says so.
-fn decode_text(bytes: &[u8], charset: Option<&str>) -> String {
+pub(super) fn decode_text(bytes: &[u8], charset: Option<&str>) -> String {
     match charset {
         Some("iso-8859-1" | "latin1" | "latin-1" | "windows-1252" | "cp1252" | "us-ascii") => {
             bytes.iter().map(|&b| b as char).collect()
         }
         _ => String::from_utf8_lossy(bytes).into_owned(),
     }
+}
+
+pub(super) fn too_many_redirects() -> AiError {
+    AiError::new(Kind::BadResponse, "The page redirected too many times.")
 }
 
 fn too_slow() -> AiError {
@@ -509,7 +536,7 @@ fn unsupported() -> AiError {
     )
 }
 
-fn page_status_error(status: StatusCode) -> AiError {
+pub(super) fn page_status_error(status: StatusCode) -> AiError {
     let code = status.as_u16();
     match code {
         401 | 403 => AiError::new(Kind::Forbidden, format!("The page refused access (error {code}); it may need a login.")),
@@ -520,7 +547,7 @@ fn page_status_error(status: StatusCode) -> AiError {
     }
 }
 
-fn map_fetch_error(err: &reqwest::Error) -> AiError {
+pub(super) fn map_fetch_error(err: &reqwest::Error) -> AiError {
     let mut source: Option<&(dyn std::error::Error + 'static)> = Some(err);
     while let Some(s) = source {
         if s.to_string().contains(BLOCKED_MARK) {
@@ -579,7 +606,7 @@ pub async fn web_search(ctx: &NetCtx, query: &str, limit: usize) -> AiResult<Web
     let Some(backend) = &ctx.search else {
         return Err(AiError::new(
             Kind::NoKey,
-            "Web search isn't set up. Add a Tavily or Brave key, or a SearXNG address, in Settings > Papers and web.",
+            "General web search isn't set up. Use search_sources (Wikipedia, GitHub, Stack Exchange, Hacker News), search_papers or search_datasets instead. The user can turn web search on in Settings > Papers and web.",
         ));
     };
     let limit = limit.clamp(1, 10);
@@ -659,6 +686,24 @@ fn strip_tags(s: &str) -> String {
         html::html_to_text(s).text
     } else {
         s.to_string()
+    }
+}
+
+/// For the tests of the tools built on this guard: a fixed name table, and
+/// optionally the mock server's own address.
+#[cfg(test)]
+pub(super) fn test_config(names: &[(&str, &str)], allow_mock: bool) -> FetchConfig {
+    struct Fixed(std::collections::HashMap<String, Vec<IpAddr>>);
+    impl Lookup for Fixed {
+        fn lookup(&self, host: String) -> Pin<Box<dyn Future<Output = std::io::Result<Vec<IpAddr>>> + Send>> {
+            let r = self.0.get(&host).cloned().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "nx"));
+            Box::pin(async move { r })
+        }
+    }
+    FetchConfig {
+        lookup: Arc::new(Fixed(names.iter().map(|(n, a)| (n.to_string(), vec![a.parse().unwrap()])).collect())),
+        allow: if allow_mock { vec!["127.0.0.1".parse().unwrap()] } else { Vec::new() },
+        client: Arc::new(OnceLock::new()),
     }
 }
 

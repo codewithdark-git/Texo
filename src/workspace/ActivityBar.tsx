@@ -8,7 +8,9 @@ import { formatKeys } from "../commands/registry";
 import { KEYS } from "../commands/shortcuts";
 import { useUi } from "../ui";
 import { keysOfView, VIEW_TITLES } from "./commands";
-import { VISIBLE_VIEWS, type View } from "./layoutStore";
+import { openPaperTab } from "../ai/paper/openPaper";
+import { useAiTabs } from "../ai/tabs/aiTabsStore";
+import { VIEWS, type View } from "./layoutStore";
 
 const ICONS: Record<View, GlyphName> = {
   explorer: "files",
@@ -38,6 +40,7 @@ interface ActivityBarProps {
 
 export function ActivityBar({ shown, onView, tasks }: ActivityBarProps) {
   const root = useRef<HTMLElement>(null);
+  const paper = useAiTabs((s) => s.active === "paper");
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
@@ -49,7 +52,7 @@ export function ActivityBar({ shown, onView, tasks }: ActivityBarProps) {
     all[to].focus();
   };
 
-  const at = shown ? VISIBLE_VIEWS.indexOf(shown) : -1;
+  const at = shown ? VIEWS.indexOf(shown) : -1;
 
   return (
     <nav ref={root} aria-label="Views" onKeyDown={onKeyDown} className="flex w-[52px] shrink-0 flex-col justify-between bg-top pb-1">
@@ -60,9 +63,15 @@ export function ActivityBar({ shown, onView, tasks }: ActivityBarProps) {
           style={{ transform: `translateY(${Math.max(0, at) * 44}px)` }}
           className={`texo-indicator pointer-events-none absolute top-0.5 left-1.5 size-10 rounded-lg bg-top-hover before:absolute before:top-2.5 before:bottom-2.5 before:-left-1.5 before:w-[3px] before:rounded-r-full before:bg-top-accent ${at < 0 ? "opacity-0" : ""}`}
         />
-        {VISIBLE_VIEWS.map((view) => (
+        {VIEWS.map((view) => (
           <ViewButton key={view} view={view} on={shown === view} onClick={() => onView(view)} count={view === "tasks" ? tasks : 0} />
         ))}
+        {/* Not a view: it opens the page in the editor. */}
+        <div className="mt-1 border-t border-top-dim/40 pt-1">
+          <ActivityButton label="Write a paper" on={paper} onClick={openPaperTab}>
+            <Glyph name="edit" size={22} filled={paper} />
+          </ActivityButton>
+        </div>
       </div>
       <div className="flex flex-col items-center">
         <SupportActivityButton />

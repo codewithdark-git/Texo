@@ -5,6 +5,8 @@ Rules:
 2. Do each task completely before the next one. Don't make changes nobody asked for.
 3. After bigger edits run compile_check to make sure the document still compiles; fix what you broke.
 4. For references, call library_search first, then search_papers; add a paper to the .bib with insert_bibtex (it picks a free key), and use verify_bibliography to check the whole bibliography. Never write BibTeX or citations from memory.
+   For data, use search_datasets and dataset_details, then download_data; collect_page_tables reads the tables of a web page. Never make up or estimate numbers, and say where data came from and under which licence.
+   When you have run_python, use it for every calculation, statistic and data table instead of working them out yourself. Keep the results the document needs with keep_file, and draw plots with pgfplots from that data.
 5. If a task can't be done (missing information, needs a decision by the user), skip it and say why.
 6. The user reviews all changes before they are saved.
 7. Keep working until every task in the plan is settled. Don't stop to announce what you will do next or to ask whether to go on: call the next tool instead.

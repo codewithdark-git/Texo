@@ -26,6 +26,9 @@ use crate::ai::error::AiResult;
 pub mod cheat;
 mod chat;
 pub mod fixer;
+pub mod polish;
+pub mod polish_text;
+pub mod paper;
 pub mod rebuttal;
 pub mod reviewer;
 pub mod task;
@@ -136,6 +139,14 @@ pub trait AgentKind: Send + Sync {
     /// that need the user's eye (the fixer's cheat-fix guard). A changeset
     /// with any attention flag is never applied automatically.
     fn check_changes(&self, _changes: &mut [ChangeEntry]) {}
+    /// Whether the user may let its changes be applied without a look.
+    fn may_auto_apply(&self) -> bool {
+        true
+    }
+    /// Its checkpoint stays after it finished (its page reads it).
+    fn keeps_checkpoint(&self) -> bool {
+        false
+    }
     /// Drives the run. The default runs the standard loop once.
     fn drive<'a>(&'a self, cx: &'a RunCx) -> BoxFut<'a, AiResult<Outcome>> {
         Box::pin(async move {
@@ -158,7 +169,9 @@ impl Default for Registry {
                 Arc::new(reviewer::Reviewer),
                 Arc::new(rebuttal::Rebuttal),
                 Arc::new(task::Task),
+                Arc::new(polish::Polish),
                 Arc::new(chat::Chat),
+                Arc::new(paper::Paper),
             ],
         }
     }
@@ -185,17 +198,18 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::tools::registry::{all_names, Builtin};
+    use crate::agents::tools::registry::{all_names, Builtin, CODE, COLLECT, COLLECT_WRITE};
 
     #[test]
     fn built_in_kinds_have_prompts_and_known_tools() {
         let r = Registry::default();
-        assert_eq!(r.ids(), ["fixer", "reviewer", "rebuttal", "task", "chat"]);
+        let collects = [COLLECT, COLLECT_WRITE, CODE].concat();
+        assert_eq!(r.ids(), ["fixer", "reviewer", "rebuttal", "task", "polish", "chat", "paper"]);
         for id in r.ids() {
             let k = r.get(id).unwrap();
             assert!(k.system_prompt().len() > 100, "{id}");
             for t in k.tool_names() {
-                assert!(all_names().contains(&t) && Builtin::from_name(t).is_some(), "{id}: {t}");
+                assert!(all_names().contains(&t) && (Builtin::from_name(t).is_some() || collects.contains(&t)), "{id}: {t}");
             }
         }
         assert_eq!(r.get("fixer").unwrap().limits().max_steps, 16);

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::error::{AppError, AppResult};
 use crate::project;
 
-use super::types::{now, AgentRun, RunStatus};
+use super::types::{now, AgentRun, Attachment, RunStatus};
 
 pub const VERSION: u32 = 1;
 /// Most journals `list` reads (newest first).
@@ -65,8 +65,27 @@ pub fn load(dir: &Path, id: &str) -> AppResult<AgentRun> {
     serde_json::from_slice(&bytes).map_err(|_| AppError::msg("This AI run's record is damaged and can't be read."))
 }
 
+/// What a run was started with, attached files included, kept beside its
+/// journal so a run that stopped can go on or start again with them.
+pub fn save_input(dir: &Path, id: &str, attachments: &[Attachment]) -> AppResult<()> {
+    let path = file(dir, id)?.with_extension("input");
+    Ok(fs::write(path, serde_json::to_vec(attachments)?)?)
+}
+
+/// The attached files of a run; `None` when they weren't kept.
+pub fn load_input(dir: &Path, id: &str) -> Option<Vec<Attachment>> {
+    serde_json::from_slice(&fs::read(file(dir, id).ok()?.with_extension("input")).ok()?).ok()
+}
+
+pub fn remove_input(dir: &Path, id: &str) {
+    if let Ok(path) = file(dir, id) {
+        let _ = fs::remove_file(path.with_extension("input"));
+    }
+}
+
 pub fn remove(dir: &Path, id: &str) -> AppResult<()> {
     let path = file(dir, id)?;
+    remove_input(dir, id);
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -188,7 +207,8 @@ mod tests {
         let phases: Vec<PhaseStatus> = r.progress.phases.iter().map(|p| p.status).collect();
         assert_eq!(phases, [PhaseStatus::Done, PhaseStatus::Failed, PhaseStatus::Skipped]);
         assert_eq!(r.progress.phase("reviewers").unwrap().done, Some(1));
-        assert_eq!(r.progress.plan[0].status, PlanStatus::NotDone);
+        assert_eq!(r.progress.plan[0].status, PlanStatus::Partly);
+        assert!(r.can_continue());
         assert_eq!(r.deadline_at, None);
     }
 }

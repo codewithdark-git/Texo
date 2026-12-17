@@ -455,6 +455,7 @@ export function acceptedEdits(phase: FixPhase): ProposedEdit[] {
 export function compileInput(result: CompileResult): AiCompileInput {
   return {
     status: result.status,
+    document: result.document,
     engine: result.engine,
     issues: result.issues.map(({ severity, message, file, line, context }) => ({ severity, message, file, line, context })),
     hints: result.hints,

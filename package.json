@@ -1,7 +1,7 @@
 {
   "name": "texo",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "packageManager": "pnpm@11.22.0",
   "scripts": {
@@ -9,9 +9,9 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:rust": "node scripts/fetch-tectonic.mjs && cargo test --manifest-path src-tauri/Cargo.toml",
-    "test:tex": "node scripts/fetch-tectonic.mjs && cargo test --manifest-path src-tauri/Cargo.toml -- --ignored",
-    "fetch-engine": "node scripts/fetch-tectonic.mjs",
+    "test:rust": "node scripts/fetch-tectonic.mjs && node scripts/fetch-pi.mjs && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:tex": "node scripts/fetch-tectonic.mjs && node scripts/fetch-pi.mjs && cargo test --manifest-path src-tauri/Cargo.toml -- --ignored",
+    "fetch-engine": "node scripts/fetch-tectonic.mjs && node scripts/fetch-pi.mjs",
     "check": "pnpm typecheck && pnpm test && pnpm test:rust",
     "tauri": "tauri"
   },

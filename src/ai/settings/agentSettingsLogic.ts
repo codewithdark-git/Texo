@@ -3,6 +3,7 @@
 
 import type { AiModel } from "../../lib/api";
 import type { AgentDefaults, AgentKindId, AgentProfile, RoleModels, RoleSet } from "../../lib/agentsApi";
+import { newTaskKind, type AgentDialog } from "../agents/dialogStore";
 
 export const MAX_NAME_CHARS = 80;
 export const MAX_INSTRUCTIONS_CHARS = 8000;
@@ -23,6 +24,7 @@ export const KIND_LABELS: Record<string, string> = {
   fixer: "Fix compile errors",
   reviewer: "Reviewer",
   rebuttal: "Response to reviewers",
+  polish: "Polish the writing",
   task: "Task agent",
   chat: "Chat",
 };
@@ -53,6 +55,11 @@ export const TOOL_LABELS: Record<string, { label: string; help: string }> = {
   verify_citation: { label: "Check citations", help: "Check that a .bib entry matches a real paper." },
   fetch_url: { label: "Open web pages", help: "Read a public web page or PDF." },
   web_search: { label: "Web search", help: "Search the web (only when set up under Papers and web)." },
+  search_sources: { label: "Search open sources", help: "Search Wikipedia, GitHub, Stack Exchange and Hacker News." },
+  search_datasets: { label: "Search datasets", help: "Search Hugging Face, Zenodo, OpenML, DataCite and Figshare." },
+  dataset_details: { label: "Read about datasets", help: "See a dataset's files, licence, columns and how to cite it." },
+  collect_page_tables: { label: "Collect tables", help: "Read the tables of a public web page." },
+  download_data: { label: "Download data", help: "Put a data file of at most 5 MB in the data folder (you review it)." },
   read_memory: { label: "Read memory", help: "Read the project's notes for the agents." },
   remember: { label: "Remember", help: "Add a note to the project's memory." },
   submit_report: { label: "Hand in a report", help: "Finish with a structured report (reviews, response plans)." },
@@ -181,6 +188,28 @@ export function removalOf(p: AgentProfile, onProjectPage: boolean): ProfileRemov
 }
 
 /** Where a profile comes from, next to its name. */
+/** The tools that change the project's files. */
+const WRITE_TOOLS = ["edit_file", "write_file", "delete_file", "insert_bibtex", "keep_file", "download_data"];
+
+/** Only an agent for any task can be either; the others' jobs settle it. */
+export const asksAboutWriting = (kind: string, tools: string[]): boolean => kind === "task" && tools.some((t) => WRITE_TOOLS.includes(t));
+
+/** None of the chosen tools changes files (an empty choice is every tool). */
+export const onlyReports = (tools: string[], chosen: string[]): boolean => ![...checkedTools(tools, chosen)].some((t) => WRITE_TOOLS.includes(t));
+
+/** The tools without those that change files, or with them again. */
+export function setOnlyReports(tools: string[], chosen: string[], report: boolean): string[] {
+  const on = checkedTools(tools, chosen);
+  const next = tools.filter((t) => (WRITE_TOOLS.includes(t) ? !report : on.has(t)));
+  return next.length === tools.length ? [] : next;
+}
+
+/** The start dialog for trying an agent on one section. */
+export function tryDialog(profile: AgentProfile): AgentDialog {
+  const prompt = "Only the introduction, to see how this agent works.";
+  return profile.kind === "reviewer" ? { type: "review", profile, prompt } : { type: "new", kind: newTaskKind(profile.kind), profile, ...(profile.kind === "rebuttal" ? {} : { prompt }) };
+}
+
 export function sourceLabel(p: AgentProfile): string {
   if (p.source === "builtin") return "Built-in";
   if (p.overridesBuiltin) return p.source === "project" ? "Built-in, changed for this project" : "Built-in, changed";

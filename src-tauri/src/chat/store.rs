@@ -80,6 +80,9 @@ pub struct ChatMessage {
     /// Assistant messages: a task the model suggests running ("Run as task").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposed_task: Option<ProposedTask>,
+    /// All of them, when the model suggested more than one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proposed_tasks: Vec<ProposedTask>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -107,12 +110,37 @@ impl ChatMessage {
             context_text: String::new(),
             tools: Vec::new(),
             proposed_task: None,
+            proposed_tasks: Vec::new(),
             model: None,
             usage: None,
             notices: Vec::new(),
             error: None,
             stopped: false,
         }
+    }
+}
+
+impl ChatMessage {
+    /// Adds a suggested task (the same one only once).
+    pub fn suggest(&mut self, task: ProposedTask) {
+        if let Some(first) = &self.proposed_task {
+            if self.proposed_tasks.is_empty() {
+                self.proposed_tasks.push(first.clone());
+            }
+            if !self.proposed_tasks.contains(&task) {
+                self.proposed_tasks.push(task);
+            }
+            if self.proposed_tasks.len() == 1 {
+                self.proposed_tasks.clear();
+            }
+        } else {
+            self.proposed_task = Some(task);
+        }
+    }
+
+    /// Every suggested task, in order.
+    pub fn suggested(&self) -> Vec<&ProposedTask> {
+        if self.proposed_tasks.is_empty() { self.proposed_task.iter().collect() } else { self.proposed_tasks.iter().collect() }
     }
 }
 
@@ -149,6 +177,8 @@ pub enum ContextKind {
     Selection,
     /// An `@file` mention.
     Mention,
+    /// A skill picked with `/name`; `file` is what it is called.
+    Skill,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,0 +1,94 @@
+{
+ "dataset": "scikit-learn/iris",
+ "config": "default",
+ "split": "train",
+ "features": [
+  {
+   "feature_idx": 0,
+   "name": "Id",
+   "type": {
+    "dtype": "int64",
+    "_type": "Value"
+   }
+  },
+  {
+   "feature_idx": 1,
+   "name": "SepalLengthCm",
+   "type": {
+    "dtype": "float64",
+    "_type": "Value"
+   }
+  },
+  {
+   "feature_idx": 2,
+   "name": "SepalWidthCm",
+   "type": {
+    "dtype": "float64",
+    "_type": "Value"
+   }
+  },
+  {
+   "feature_idx": 3,
+   "name": "PetalLengthCm",
+   "type": {
+    "dtype": "float64",
+    "_type": "Value"
+   }
+  },
+  {
+   "feature_idx": 4,
+   "name": "PetalWidthCm",
+   "type": {
+    "dtype": "float64",
+    "_type": "Value"
+   }
+  },
+  {
+   "feature_idx": 5,
+   "name": "Species",
+   "type": {
+    "dtype": "string",
+    "_type": "Value"
+   }
+  }
+ ],
+ "rows": [
+  {
+   "row_idx": 0,
+   "row": {
+    "Id": 1,
+    "SepalLengthCm": 5.1,
+    "SepalWidthCm": 3.5,
+    "PetalLengthCm": 1.4,
+    "PetalWidthCm": 0.2,
+    "Species": "Iris-setosa"
+   },
+   "truncated_cells": []
+  },
+  {
+   "row_idx": 1,
+   "row": {
+    "Id": 2,
+    "SepalLengthCm": 4.9,
+    "SepalWidthCm": 3.0,
+    "PetalLengthCm": 1.4,
+    "PetalWidthCm": 0.2,
+    "Species": "Iris-setosa"
+   },
+   "truncated_cells": []
+  },
+  {
+   "row_idx": 2,
+   "row": {
+    "Id": 3,
+    "SepalLengthCm": 4.7,
+    "SepalWidthCm": 3.2,
+    "PetalLengthCm": 1.3,
+    "PetalWidthCm": 0.2,
+    "Species": "Iris-setosa"
+   },
+   "truncated_cells": []
+  }
+ ],
+ "truncated": true
+}

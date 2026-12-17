@@ -25,7 +25,7 @@ use super::runtime::{AgentRuntime, EnvSource};
 use super::tools::build::BuildEnv;
 use super::tools::registry::BoxFut;
 use super::types::{
-    AgentRun, ApplyResult, Changeset, Decision, MessageEvent, RunSummary, StartRequest, StepEvent, MESSAGE_EVENT,
+    AgentRun, ApplyResult, Changeset, Decision, DirtyBuffer, MessageEvent, RunLimits, RunOptions, RunSummary, StartRequest, StepEvent, MESSAGE_EVENT,
     RUN_UPDATED_EVENT, STEP_EVENT,
 };
 
@@ -87,16 +87,33 @@ impl EnvSource for TauriEnv {
             let vision = super::profiles::vision_fallback(&defaults, settings.provider, &live)
                 .filter(|v| v.model != endpoint.model);
             let net = crate::agents::tools::web_settings::net_ctx(&app, cancel.clone()).await.ok();
-            let build = {
+            let (build, code) = {
                 let state = app.state::<Mutex<AppState>>();
                 let s = state.lock().unwrap_or_else(|e| e.into_inner());
-                BuildEnv {
+                let build = BuildEnv {
                     tools_dir: s.tools_dir.clone(),
                     compiler: s.settings.compiler,
                     trusted: s.settings.trusted_projects.iter().any(|p| crate::project::same_path(p, root)),
-                }
+                };
+                let code = s.settings.allows_code(root).then(|| s.tools_dir.clone());
+                (build, code)
             };
-            Ok(RunEnv { client, endpoint, fallback_models, thinking, policy: RetryPolicy::default(), net, build: Some(build), vision })
+            let tools_dir = build.tools_dir.clone();
+            let data_dir = app.path().app_data_dir().ok();
+            let resources = app.path().resource_dir().ok();
+            let code = code.zip(data_dir.clone()).map(|(tools_dir, data)| super::project_env::CodeEnv {
+                env: super::project_env::ProjectEnv::of(&data, root),
+                tools_dir,
+            });
+            // Looking for Node.js starts it once, off the async runtime.
+            let pi = match resources.zip(data_dir) {
+                Some((res, data)) => tokio::task::spawn_blocking(move || super::pi::PiEngine::find(&res, &tools_dir, &data.join("pi")))
+                    .await
+                    .ok()
+                    .flatten(),
+                None => None,
+            };
+            Ok(RunEnv { client, endpoint, fallback_models, thinking, policy: RetryPolicy::default(), net, build: Some(build), vision, pi, code })
         })
     }
 }
@@ -144,6 +161,57 @@ pub async fn agent_start(
         rt.start(dir, project, request)
     })
     .await
+}
+
+/// What a task will roughly take, before it starts.
+#[tauri::command]
+pub async fn agent_estimate(
+    state: Shared<'_>,
+    rt: State<'_, AgentRuntime>,
+    project: String,
+    kind: String,
+    options: RunOptions,
+) -> AppResult<super::estimate::Estimate> {
+    let dir = project_dir(&state, &project)?;
+    let rt = rt.inner().clone();
+    blocking(move || rt.estimate(&dir, &kind, &options)).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Retried {
+    pub run: RunSummary,
+    /// Attached files that are gone.
+    pub lost: usize,
+}
+
+/// Starts a run's request again from the beginning, as a new run.
+#[tauri::command]
+pub async fn agent_retry(
+    state: Shared<'_>,
+    rt: State<'_, AgentRuntime>,
+    project: String,
+    run_id: String,
+    dirty_buffers: Vec<DirtyBuffer>,
+) -> AppResult<Retried> {
+    let dir = project_dir(&state, &project)?;
+    let rt = rt.inner().clone();
+    blocking(move || rt.retry(dir, &run_id, dirty_buffers).map(|(run, lost)| Retried { run, lost })).await
+}
+
+/// Goes on with a run that stopped early.
+#[tauri::command]
+pub async fn agent_continue(
+    state: Shared<'_>,
+    rt: State<'_, AgentRuntime>,
+    project: String,
+    run_id: String,
+    dirty_buffers: Vec<DirtyBuffer>,
+    limits: RunLimits,
+) -> AppResult<RunSummary> {
+    let dir = project_dir(&state, &project)?;
+    let rt = rt.inner().clone();
+    blocking(move || rt.continue_run(dir, &run_id, dirty_buffers, limits)).await
 }
 
 #[tauri::command]

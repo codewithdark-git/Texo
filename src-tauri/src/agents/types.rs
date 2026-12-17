@@ -168,9 +168,78 @@ pub struct RunOptions {
     /// needs attention).
     #[serde(default)]
     pub auto_apply: bool,
+    /// What the user was looking at and talking about when they started it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<RunContext>,
     /// Anything a kind wants (e.g. a ReviewSetup); passed through as is.
     #[serde(default)]
     pub extra: Option<Value>,
+}
+
+/// Where a task came from: the file open in the editor and the chat.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunContext {
+    /// The file in front in the editor.
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub selection: Option<ContextSelection>,
+    /// The latest messages of the chat, oldest first.
+    #[serde(default)]
+    pub chat: Vec<ContextMessage>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextSelection {
+    pub start_line: u32,
+    pub end_line: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ContextMessage {
+    /// `user` or `assistant`.
+    pub role: String,
+    pub text: String,
+}
+
+impl RunContext {
+    /// In words, for the model.
+    pub fn text(&self) -> String {
+        let mut s = String::new();
+        if let Some(f) = self.file.as_deref().filter(|f| !f.trim().is_empty()) {
+            s.push_str(&format!("\n\nThe user has {} open in the editor", one_line(f, 200)));
+            match &self.selection {
+                Some(sel) => s.push_str(&format!(
+                    ", with lines {} to {} selected:\n<selection>\n{}\n</selection>\nWhen they say \"this\", they most likely mean the selection.",
+                    sel.start_line,
+                    sel.end_line,
+                    cap(&sel.text, 8000)
+                )),
+                None => s.push('.'),
+            }
+        }
+        if !self.chat.is_empty() {
+            s.push_str("\n\nThe chat before this task, for what the request refers to. The request itself decides what to do:");
+            for m in self.chat.iter().rev().take(12).collect::<Vec<_>>().into_iter().rev() {
+                let who = if m.role == "user" { "User" } else { "Assistant" };
+                s.push_str(&format!("\n{who}: {}", cap(m.text.trim(), 2000)));
+            }
+        }
+        s
+    }
+}
+
+/// New limits for a run that is continued; `None` keeps the old one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunLimits {
+    #[serde(default)]
+    pub max_steps: Option<u32>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -320,6 +389,11 @@ pub struct Report {
     pub data: serde_json::Map<String, Value>,
 }
 
+/// "1 file", "3 files".
+pub fn count(n: usize, what: &str) -> String {
+    if n == 1 { format!("1 {what}") } else { format!("{n} {what}s") }
+}
+
 /// A run, as stored in `.texo/ai/runs/<id>.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -382,6 +456,10 @@ pub struct AgentRun {
     /// waits for the user or before it starts working.
     #[serde(default)]
     pub deadline_at: Option<i64>,
+    /// What the kind had finished when it last saved, to continue a run
+    /// that stopped; the kind knows the format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<Value>,
 }
 
 /// The run without big blobs: for lists and the `agent-run-updated` event.
@@ -413,9 +491,25 @@ pub struct RunSummary {
     pub progress: RunProgress,
     pub max_steps: u32,
     pub deadline_at: Option<i64>,
+    /// It stopped early and can go on from where it was.
+    #[serde(default)]
+    pub can_continue: bool,
 }
 
 impl AgentRun {
+    /// The run stopped before it was finished, and there is something to go
+    /// on from: the kind's checkpoint, open tasks of the plan, or a fixer's
+    /// changes.
+    pub fn can_continue(&self) -> bool {
+        let stopped = matches!(self.status, RunStatus::Failed | RunStatus::Cancelled | RunStatus::Interrupted)
+            || (!self.status.is_active() && self.error.is_some());
+        let open = |i: &PlanItem| !matches!(i.status, PlanStatus::Done | PlanStatus::NotDone);
+        stopped
+            && (self.checkpoint.is_some()
+                || self.progress.plan.iter().any(open)
+                || (self.kind == "fixer" && self.changeset.iter().any(|c| c.state == FileState::Pending)))
+    }
+
     pub fn summary(&self) -> RunSummary {
         RunSummary {
             id: self.id.clone(),
@@ -441,6 +535,7 @@ impl AgentRun {
             progress: self.progress.clone(),
             max_steps: self.max_steps,
             deadline_at: self.deadline_at,
+            can_continue: self.can_continue(),
         }
     }
 }
@@ -594,9 +689,57 @@ pub struct RunProgress {
     /// Never written to the journal (only sent to the window).
     #[serde(default)]
     pub activity: Option<Activity>,
+    /// Every running tool, oldest first, when parallel sub-runs have more
+    /// than one (`activity` is the newest). Not in the journal either.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activities: Vec<Activity>,
     /// e.g. papersFound, papersNew, duplicates, keysChecked.
     #[serde(default)]
     pub counts: BTreeMap<String, u64>,
+}
+
+impl RunProgress {
+    /// Adds a running tool.
+    pub fn begin(&mut self, a: Activity) {
+        if self.activities.is_empty() {
+            self.activities.extend(self.activity.take());
+        }
+        self.activities.push(a);
+        self.settle_activity();
+    }
+
+    /// Takes a finished tool out; false when it wasn't there.
+    pub fn end(&mut self, token: u64) -> bool {
+        if self.activity.as_ref().is_some_and(|a| a.token == token) && self.activities.is_empty() {
+            self.activity = None;
+            return true;
+        }
+        let before = self.activities.len();
+        self.activities.retain(|a| a.token != token);
+        if self.activities.len() == before {
+            return false;
+        }
+        self.settle_activity();
+        true
+    }
+
+    /// Changes a running tool: the one with this token, else the newest.
+    pub fn running(&mut self, token: Option<u64>, f: impl Fn(&mut Activity)) -> bool {
+        let Some(token) = token.or(self.activity.as_ref().map(|a| a.token)) else { return false };
+        let mut found = false;
+        for a in self.activities.iter_mut().chain(self.activity.iter_mut()).filter(|a| a.token == token) {
+            f(a);
+            found = true;
+        }
+        found
+    }
+
+    fn settle_activity(&mut self) {
+        self.activity = self.activities.last().cloned();
+        if self.activities.len() < 2 {
+            self.activities.clear();
+        }
+    }
 }
 
 /// Phases whose done/total follow the plan.
@@ -699,13 +842,13 @@ impl RunProgress {
     /// The run ended with `status`: nothing is left running. An active
     /// phase is done on success, failed on a failure or when Texo was
     /// closed, skipped when the user stopped the run; phases not reached
-    /// are skipped. An active task of the plan becomes partly done, not
-    /// done or skipped the same way. The running tool is cleared.
+    /// are skipped. An active task of the plan becomes partly done. The
+    /// running tool is cleared.
     pub fn settle(&mut self, status: RunStatus) {
-        let (phase, task) = match status {
-            RunStatus::Done | RunStatus::AwaitingReview => (PhaseStatus::Done, PlanStatus::Partly),
-            RunStatus::Cancelled => (PhaseStatus::Skipped, PlanStatus::Skipped),
-            RunStatus::Failed | RunStatus::Interrupted => (PhaseStatus::Failed, PlanStatus::NotDone),
+        let phase = match status {
+            RunStatus::Done | RunStatus::AwaitingReview => PhaseStatus::Done,
+            RunStatus::Cancelled => PhaseStatus::Skipped,
+            RunStatus::Failed | RunStatus::Interrupted => PhaseStatus::Failed,
             RunStatus::Queued | RunStatus::Running | RunStatus::AwaitingInput => return,
         };
         let open: Vec<(String, PhaseStatus)> =
@@ -716,7 +859,7 @@ impl RunProgress {
         }
         let mut changed = false;
         for item in self.plan.iter_mut().filter(|i| i.status == PlanStatus::Active) {
-            item.status = task;
+            item.status = PlanStatus::Partly;
             changed = true;
         }
         if changed {
@@ -752,6 +895,9 @@ pub const MAX_DATA_ABSTRACT: usize = 300;
 /// trimmed to 300 characters, other long strings shortened.
 pub fn cap_data(v: &Value) -> Value {
     let mut v = cap_args(v);
+    if let Some(sets) = v.get_mut("datasets").and_then(Value::as_array_mut) {
+        sets.truncate(MAX_DATA_PAPERS);
+    }
     if let Some(papers) = v.get_mut("papers").and_then(Value::as_array_mut) {
         papers.truncate(MAX_DATA_PAPERS);
         for p in papers.iter_mut() {

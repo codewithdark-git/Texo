@@ -10,7 +10,7 @@
 ![Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-475569)
 [![MIT license](https://img.shields.io/badge/license-MIT-16a34a)](LICENSE)
 
-**[Download Texo 2.0 →](https://github.com/codewithdark-git/Texo/releases/latest)**
+**[Download Texo 2.1 →](https://github.com/codewithdark-git/Texo/releases/latest)**
 
 Free · Works offline · No account · Your projects stay plain folders
 
@@ -22,21 +22,24 @@ Free · Works offline · No account · Your projects stay plain folders
 
 - 📁 **Your files stay yours.** A project is an ordinary folder on your disk. It still opens in any other LaTeX editor.
 - ⚡ **Nothing else to install.** A LaTeX engine comes with the app. If you already have MiKTeX or TeX Live, Texo uses it.
+- 📝 **From results to a first draft.** Describe your idea and add your result files. You check the numbers and the outline, and Texo's agents write the draft.
 - 👀 **See the result as you write.** Save, and the PDF beside the editor updates. Every error links to the line that caused it.
 - ✍️ **Code or Visual.** Write LaTeX source, or switch to Visual mode and write in a rendered page, like a word processor.
 - 🤖 **AI help, only if you want it.** Chat about your paper, fix compile errors, get a reviewer-style report, draft your response to reviewers. You bring your own key, and nothing changes until you accept it.
 - 📚 **A paper library for all your projects.** Find papers, check your citations and add BibTeX in one click.
 - ↩️ **Every change can be undone.** Texo keeps a version history of each project, so anything you or the AI did can be rolled back.
 
-## What's new in 2.0
+## What's new in 2.1
 
-- **A new look, three times over.** Blackboard, Cyanotype and Bindery, each in dark and light, with the window's own bar in the same colours on Windows.
-- **A new layout.** Files, search, history, papers and tasks on the left, your text in the middle, the PDF beside it.
-- **Chat and background tasks open as tabs** next to your `.tex` files.
-- **Custom agents that finish.** They plan the whole job, work through it, show why they made each change, and say so when something is left.
-- **The start page opens on the paper you compiled last.**
+- **Write a paper:** from your idea and result files to a first draft, with you checking the facts and the outline on the way.
+- **Tasks continue after a stop,** from the last finished step, even after you close Texo.
+- **Tasks can search** scientific papers, public datasets and open sources such as Wikipedia without an account. To search the whole web, add a Tavily or Brave key, or your own SearXNG server, in Settings.
+- **Python for a project:** a task can analyse your data in an environment of its own, once you allow it.
+- **Polish the writing,** section by section, with citations, labels and maths left alone.
+- **Extensions:** install skills that tell the AI how to do a kind of work.
+- **Compile any `.tex` file** you open, not only the project's main document.
 
-[Read the full release notes →](https://github.com/codewithdark-git/Texo/releases/tag/v2.0.0)
+[Read the full release notes →](https://github.com/codewithdark-git/Texo/releases/tag/v2.1.0)
 
 ## A tour
 
@@ -45,6 +48,12 @@ Free · Works offline · No account · Your projects stay plain folders
 The start page shows the paper you compiled last, with its first page. Your other projects are listed below it.
 
 ![The start page with the latest paper on top and all projects below](docs/screenshots/start.png)
+
+### Write a paper from your results
+
+Open **Write a paper** in the left bar. You describe the idea and tick your result files. Texo lists every number it found, with the file and line it came from, and you correct the list. Then you check the outline. After that several agents find papers to cite, write the sections, draw the charts from your data and read the whole draft.
+
+Result numbers come only from facts you confirmed or a calculation made with them, and a missing result shows as **[TBD]**. It is a first draft: check every claim, number and citation before you use it.
 
 ### Write in Code or Visual mode
 
@@ -56,12 +65,14 @@ Switch any file between **Code** and **Visual** with one click (or Ctrl+Shift+Y)
 
 Press Ctrl+J to open the **Chat** tab next to your files. Answers come with maths and code rendered. Use **+** to attach files or images, or type **/** for an agent:
 
+- **/write** opens the page that takes your idea and results to a first draft.
 - **/fix** compiles your paper and fixes the errors, up to three rounds, until it builds.
 - **/review** reviews your paper like a venue's reviewers would (NeurIPS, ICLR, ACL, CVPR, journals, a thesis committee and more), with an area-chair summary.
 - **/respond** turns your reviews into a plan you approve, then drafts the response letter.
+- **/polish** rewrites stiff passages, section by section.
 - **/task** does what you describe, with files and pictures attached.
 
-Agents work in the background. Each task has its own tab with its plan, every step and the reason for each change. When a task finishes, you review its changes side by side and keep only what you want. If it had to stop early, it says what is left and can continue from there.
+Agents work in the background. Each task has its own tab with its plan, every step and the reason for each change. When a task finishes, you review its changes side by side and keep only what you want. If it had to stop early, or you closed Texo, it continues from the last finished step.
 
 ![A background task with its plan, its steps and the reason for each change](docs/screenshots/task.png)
 
@@ -107,6 +118,7 @@ The AI features are optional, and Texo has no server of its own. Your requests g
 - Projects you download can't run their own build scripts until you trust them, and shell escape is always off.
 - BibTeX fetched from the internet is checked before it goes into your bibliography, so it can't run code when your paper compiles.
 - AI agents work on a private copy of your project. Your files change only after you review and accept their changes.
+- Agents run Python only in projects where you allowed it. This is an environment, not a security sandbox: such a program can reach the rest of your computer, so allow it only for work you trust. Your AI keys never go into it.
 
 ## Keyboard shortcuts
 
@@ -137,7 +149,7 @@ Texo is free and has no ads. If it helps you, use **Support Texo** in the app (i
 
 ## Roadmap
 
-- **Next:** tasks that pick up again after a restart, compiling more kinds of `.tex` projects, Zotero, and a test suite of real arXiv papers.
+- **Next:** Zotero, and a test suite of real arXiv papers.
 - **Later:** a Beamer presentation mode, collaboration, Git sync, and macOS.
 
 Ideas and bug reports are welcome in [Issues](https://github.com/codewithdark-git/Texo/issues).

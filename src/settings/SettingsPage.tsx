@@ -6,6 +6,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, type ComponentType } from
 import { Tabs, panelId } from "../components/ui/Tabs";
 import { Input, inputClass } from "../components/ui/Input";
 import { ProjectAgents } from "../ai/settings/AgentsSettings";
+import { EnvironmentSettings } from "../ai/settings/EnvironmentSettings";
 import { MemorySettings } from "../ai/settings/MemorySettings";
 import { ModelsSettings } from "../ai/settings/ModelsSettings";
 import { PrivacySettings } from "../ai/settings/PrivacySettings";
@@ -41,6 +42,7 @@ const SECTIONS: Record<SectionId, ComponentType<{ project: string }>> = {
   "project.compile": ProjectCompileSection,
   "project.instructions": MemorySettings,
   "project.agents": ProjectAgents,
+  "project.environment": EnvironmentSettings,
 };
 
 const SCOPES: { id: SettingsScope; label: string }[] = [

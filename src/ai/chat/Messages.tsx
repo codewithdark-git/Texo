@@ -6,7 +6,7 @@ import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, ty
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Glyph, FileIcon, Loader2 } from "../../components/icons";
 import { Button } from "../../components/Dialog";
-import type { ChatMessage, ProposedTask, ToolUse } from "../../lib/chatApi";
+import { suggestedTasks, type ChatMessage, type ProposedTask, type ToolUse } from "../../lib/chatApi";
 import { agentsApi } from "../../lib/agentsApi";
 import { errorText } from "../../lib/api";
 import { toast } from "../../ui";
@@ -14,6 +14,7 @@ import { baseName } from "../../workspace/paths";
 import { useRunFocus } from "../agents/focusStore";
 import { useRuns } from "../agents/runsStore";
 import { taskKey, useChat, type PendingAnswer } from "./chatStore";
+import { sentAttachments } from "./sentAttachments";
 import { dirtyBuffers } from "./composerActions";
 import { insertCode } from "./insertCode";
 import { isOpenableLink, renderMarkdown } from "./markdown";
@@ -102,14 +103,21 @@ function UserMessage({ message, sending }: { message: ChatMessage; sending?: boo
           {files.map((a, i) => (
             <SentFile key={`f${i}`} name={a.name} note={a.truncated ? " (start only)" : ""} />
           ))}
-          {context.map((c, i) => (
-            <SentFile
-              key={`c${i}`}
-              name={baseName(c.file)}
-              title={c.file}
-              note={`${c.kind === "selection" && c.startLine ? `, lines ${c.startLine} to ${c.endLine ?? c.startLine}` : ""}${c.truncated ? " (start only)" : ""}`}
-            />
-          ))}
+          {context.map((c, i) =>
+            c.kind === "skill" ? (
+              <li key={`c${i}`} className="flex min-h-5 items-center gap-1.5">
+                <Glyph name="extensions" size={14} />
+                <span className="truncate">With the skill {c.file}</span>
+              </li>
+            ) : (
+              <SentFile
+                key={`c${i}`}
+                name={baseName(c.file)}
+                title={c.file}
+                note={`${c.kind === "selection" && c.startLine ? `, lines ${c.startLine} to ${c.endLine ?? c.startLine}` : ""}${c.truncated ? " (start only)" : ""}`}
+              />
+            ),
+          )}
         </ul>
       )}
     </Block>
@@ -132,8 +140,8 @@ function ToolList({ tools }: { tools: (ToolUse & { running?: boolean })[] }) {
 
 const Aside = ({ children }: { children: ReactNode }) => <p className="mt-1 text-xs text-muted">{children}</p>;
 
-/** "Run as task": hands the suggestion to the task agent. */
-function TaskCard({ task }: { task: ProposedTask }) {
+/** "Run as task": hands the suggestion to your Task agent, with the files sent with the question. */
+function TaskCard({ task, asked }: { task: ProposedTask; asked?: ChatMessage }) {
   const project = useChat((s) => s.project);
   // Kept in the store, not here: the streaming card is replaced by the saved
   // one, and a reopened chat shows the card again (FE-8).
@@ -148,7 +156,9 @@ function TaskCard({ task }: { task: ProposedTask }) {
     try {
       const started = await agentsApi.start(project, {
         kind: "task",
+        profileId: "task",
         prompt,
+        ...(asked ? { attachments: sentAttachments(asked) } : {}),
         dirtyBuffers: dirtyBuffers(),
         options: { title: task.prompt.split("\n")[0].slice(0, 80) },
       });
@@ -177,7 +187,7 @@ function TaskCard({ task }: { task: ProposedTask }) {
   );
 }
 
-function AssistantMessage({ message, last }: { message: ChatMessage; last: boolean }) {
+function AssistantMessage({ message, asked, last }: { message: ChatMessage; asked?: ChatMessage; last: boolean }) {
   const resendLast = useChat((s) => s.resendLast);
   const busy = useChat((s) => (s.current ? !!s.pending[s.current.id] : false));
   return (
@@ -194,14 +204,16 @@ function AssistantMessage({ message, last }: { message: ChatMessage; last: boole
           <div className="min-w-0 flex-1">
             <p className="break-words">{message.error.message}</p>
             {last && (
-              <button type="button" disabled={busy} onClick={() => void resendLast()} className="text-link hover:underline disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => void resendLast(dirtyBuffers())} className="text-link hover:underline disabled:opacity-50">
                 Try again
               </button>
             )}
           </div>
         </div>
       )}
-      {message.proposedTask && <TaskCard task={message.proposedTask} />}
+      {suggestedTasks(message).map((t, i) => (
+        <TaskCard key={i} task={t} asked={asked} />
+      ))}
       {message.model && <Aside>{message.model}</Aside>}
     </Block>
   );
@@ -224,7 +236,9 @@ function StreamingMessage({ pending }: { pending: PendingAnswer }) {
       {a.notices.map((n, i) => (
         <Aside key={i}>{n}</Aside>
       ))}
-      {a.proposedTask && <TaskCard task={a.proposedTask} />}
+      {a.proposedTasks.map((t, i) => (
+        <TaskCard key={i} task={t} asked={pending.user} />
+      ))}
     </Block>
   );
 }
@@ -253,7 +267,7 @@ export function MessageList({ messages, pending }: { messages: ChatMessage[]; pe
       className="min-h-0 flex-1 overflow-y-auto text-sm"
     >
       {messages.map((m, i) =>
-        m.role === "user" ? <UserMessage key={m.id} message={m} /> : <AssistantMessage key={m.id} message={m} last={i === lastAssistant} />,
+        m.role === "user" ? <UserMessage key={m.id} message={m} /> : <AssistantMessage key={m.id} message={m} asked={messages[i - 1]} last={i === lastAssistant} />,
       )}
       {pending && (
         <>

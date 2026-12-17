@@ -1,6 +1,6 @@
 [package]
 name = "texo"
-version = "2.0.0"
+version = "2.1.0"
 description = "Texo — a desktop LaTeX editor"
 edition = "2021"
 license = "MIT"
@@ -42,6 +42,9 @@ keyring = { version = "3.6", features = ["apple-native", "windows-native", "asyn
 git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }
 # Agents: the `search` tool and file globs (already in the tree via other crates).
 regex = "1"
+# Checks downloads (Node.js, Python) and what the user allowed (already in
+# the tree via keyring).
+sha2 = "0.10"
 # Paper library: one SQLite file with full-text search (FTS5). `bundled`
 # compiles SQLite from source, so no system library is needed.
 rusqlite = { version = "0.42.0", features = ["bundled"] }

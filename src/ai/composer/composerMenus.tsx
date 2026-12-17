@@ -1,4 +1,4 @@
-// The lists that open over the chat box: agents for "/", project files for
+// The lists that open over the chat box: agents and skills for "/", project files for
 // "@", and the "+" menu (files, pictures, agents).
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -9,11 +9,14 @@ import type { AgentEntry, AgentIcon } from "./agentMenu";
 import { attachableFiles, suggestFiles } from "./composerLogic";
 
 export const AGENT_ICONS: Record<AgentIcon, GlyphName> = {
+  write: "edit",
   fix: "tools",
   review: "checklist",
   respond: "comment-discussion",
+  polish: "replace",
   task: "tasklist",
   custom: "account",
+  skill: "extensions",
 };
 
 /** The DOM id of the suggestion list, which the box points at. */
@@ -69,7 +72,7 @@ export function SuggestList<T>({ label, items, pick, empty, keyOf, render, onPic
   );
 }
 
-/** An agent in the "/" list: its name and its command. */
+/** An agent or a skill in the "/" list: its name and its command. */
 export function AgentOption({ agent }: { agent: AgentEntry }) {
   return (
     <>

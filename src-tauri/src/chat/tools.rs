@@ -330,14 +330,32 @@ pub async fn run_guarded(env: &ToolEnv<'_>, call: &ToolCall, outside_text: &mut 
         };
         return (out, None);
     }
+    if call.name == crate::skills::USE_SKILL && call.invalid_arguments.is_none() {
+        return (use_skill(env, call, outside_text), None);
+    }
     let out = run(env, call).await;
-    if crate::agents::tools::registry::brings_outside_text(&call.name) {
+    if crate::agents::tools::registry::brings_outside_text(&call.name, None) {
         *outside_text = true;
     }
     let notice = (call.name == "remember" && out.ok)
         .then(|| arg_str(&call.arguments, &["note", "text"]).map(memory::saved_notice))
         .flatten();
     (out, notice)
+}
+
+/// Here and not in `run`, because only the skill knows whether its text is
+/// Texo's own or from outside.
+fn use_skill(env: &ToolEnv<'_>, call: &ToolCall, outside_text: &mut bool) -> ToolOutcome {
+    let start = Instant::now();
+    let (content, ok, summary) = match crate::skills::run(env.root, &call.arguments) {
+        Ok(used) => {
+            *outside_text |= used.outside;
+            let summary = used.summary();
+            (used.text, true, summary)
+        }
+        Err(e) => (format!("Error: {e}"), false, "Couldn't use a skill".to_string()),
+    };
+    ToolOutcome { content, ok, summary, proposed: None, ms: start.elapsed().as_millis() as u64 }
 }
 
 /// Keeps the first `max` characters, saying how much was cut.

@@ -68,6 +68,8 @@ impl EnvSource for TestEnv {
                 net: None,
                 build: None,
                 vision: None,
+                pi: super::pi::for_tests(),
+                code: None,
             })
         })
     }
@@ -129,7 +131,12 @@ pub(super) fn request(kind: &str, prompt: &str) -> StartRequest {
 }
 
 pub(super) fn wait(rt: &AgentRuntime, root: &Path, id: &str, what: impl Fn(&AgentRun) -> bool) -> AgentRun {
-    let until = Instant::now() + Duration::from_secs(30);
+    // Long: some runs start Pi or make a Python environment on a busy computer.
+    wait_for(rt, root, id, Duration::from_secs(180), what)
+}
+
+pub(super) fn wait_for(rt: &AgentRuntime, root: &Path, id: &str, patience: Duration, what: impl Fn(&AgentRun) -> bool) -> AgentRun {
+    let until = Instant::now() + patience;
     loop {
         let run = rt.get(root, id).unwrap();
         if what(&run) {
@@ -639,6 +646,7 @@ fn activity_only_updates_do_not_rewrite_the_journal() {
         root.clone(),
         request("plain", "x"),
         run,
+        None,
         rec.clone(),
         Arc::new(tokio::sync::Semaphore::new(1)),
     ));
@@ -670,6 +678,13 @@ fn activity_only_updates_do_not_rewrite_the_journal() {
     let other = sh.begin_activity("read_file", &json!({"path": "main.tex"}), Some("Methods"));
     sh.end_activity(token);
     assert_eq!(sh.snapshot().progress.activity.unwrap().label, "Reading main.tex");
+    // Two parallel reviewers: each keeps its own line until it ends.
+    let third = sh.begin_activity("search", &json!({"pattern": "loss"}), Some("Clarity"));
+    let live = sh.snapshot().progress;
+    assert_eq!(live.activities.iter().map(|a| a.sub.as_deref().unwrap()).collect::<Vec<_>>(), ["Methods", "Clarity"]);
+    sh.end_activity(third);
+    let live = sh.snapshot().progress;
+    assert_eq!((live.activity.unwrap().label.as_str(), live.activities.len()), ("Reading main.tex", 0));
     sh.end_activity(other);
     assert!(sh.snapshot().progress.activity.is_none());
     assert!(!journal.exists());
@@ -756,4 +771,138 @@ fn run_summaries_carry_the_kinds_step_limits() {
     for id in &ids {
         wait(&rt, &root, id, finished);
     }
+}
+
+// -------------------------------------------------- going on after a stop --
+
+fn plan_update(id: &str, n: u32, status: &str) -> Canned {
+    call(id, "update_plan", json!({"n": n, "status": status}))
+}
+
+#[test]
+fn a_stopped_task_goes_on_from_where_it_was() {
+    let (_d, root) = project();
+    let server = MockServer::start(vec![
+        text("1. Fix the heading\n2. Write the notes"),
+        call("a", "edit_file", json!({"path": "main.tex", "old": "\\section{Intro\n", "new": "\\section{Intro}\n", "reason": "brace"})),
+        plan_update("b", 1, "done"),
+        plan_update("c", 2, "active"),
+        Canned::json(401, json!({"error": {"message": "key expired"}})),
+        // The second part.
+        call("d", "write_file", json!({"path": "notes.tex", "text": "Notes", "reason": "the notes"})),
+        text("2. done: wrote notes.tex"),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let mut req = request("task", "Fix the heading and write the notes from the file");
+    req.attachments = vec![super::types::Attachment { name: "facts.txt".into(), mime: "text/plain".into(), text: Some("ATTACHED FACTS".into()), ..Default::default() }];
+    let id = rt.start(root.clone(), root.to_string_lossy().into(), req).unwrap().id;
+    let first = wait(&rt, &root, &id, finished);
+    assert!(first.error.is_some() && first.summary().can_continue, "{first:?}");
+    assert_eq!(first.changeset.len(), 1);
+    wait(&rt, &root, &id, |_| !rt.live_now(&id));
+
+    let s = rt.continue_run(root.clone(), &id, vec![], Default::default()).unwrap();
+    assert_eq!((s.id.as_str(), s.status), (id.as_str(), RunStatus::Queued));
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!((run.status, run.error.as_deref()), (RunStatus::AwaitingReview, None));
+    assert_eq!(run.changeset.iter().map(|c| c.file.as_str()).collect::<Vec<_>>(), ["main.tex", "notes.tex"]);
+    assert_eq!(run.report.as_ref().unwrap().data["summary"], "2 of 2 done.");
+    // One numbered log, all the usage.
+    assert!(run.steps.windows(2).all(|w| w[1].n == w[0].n + 1) && run.steps.len() > first.steps.len());
+    assert!(run.usage.llm_calls > first.usage.llm_calls);
+    let asked = &server.recorded()[5].body;
+    assert!(asked.contains("ATTACHED FACTS") && asked.contains("You are continuing this task") && asked.contains("Do only the open tasks"));
+    assert!(!run.summary().can_continue);
+    wait(&rt, &root, &id, |_| !rt.live_now(&id));
+    assert!(super::journal::load_input(&root, &id).is_none(), "the attached files are dropped once it is done");
+    assert!(rt.continue_run(root.clone(), &id, vec![], Default::default()).is_err());
+}
+
+#[test]
+fn decisions_made_before_going_on_stay() {
+    let (_d, root) = project();
+    let server = MockServer::start(vec![
+        text("1. Two files\n2. More"),
+        call("a", "write_file", json!({"path": "one.tex", "text": "One", "reason": "r"})),
+        call("b", "write_file", json!({"path": "two.tex", "text": "Two", "reason": "r"})),
+        plan_update("c", 1, "done"),
+        Canned::json(401, json!({"error": {"message": "key expired"}})),
+        call("d", "read_file", json!({"path": "one.tex"})),
+        text("2. done: nothing more to do"),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let id = rt.start(root.clone(), root.to_string_lossy().into(), request("task", "Write")).unwrap().id;
+    wait(&rt, &root, &id, finished);
+    wait(&rt, &root, &id, |_| !rt.live_now(&id));
+    let yes = |f: &str, accept| Decision { file: f.into(), accept, ..Default::default() };
+    rt.apply(&root, &id, &[yes("one.tex", true), yes("two.tex", false)]).unwrap();
+    rt.continue_run(root.clone(), &id, vec![], Default::default()).unwrap();
+    let run = wait(&rt, &root, &id, finished);
+    assert_eq!(run.status, RunStatus::Done, "{:?}", run.error);
+    assert_eq!(run.changeset.iter().map(|c| (c.file.as_str(), c.state)).collect::<Vec<_>>(), [("one.tex", FileState::Applied), ("two.tex", FileState::Rejected)]);
+    let asked = &server.recorded()[5].body;
+    assert!(asked.contains("saved into the project: one.tex") && asked.contains("turned down (don't make them again): two.tex"), "{asked}");
+}
+
+#[test]
+fn starting_again_keeps_the_attached_files() {
+    let (_d, root) = project();
+    let server = MockServer::start(vec![Canned::json(401, json!({"error": {"message": "key expired"}})), text("1. Do it"), text("1. done: ok")]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let mut req = request("task", "Do it");
+    req.attachments = vec![super::types::Attachment { name: "facts.txt".into(), mime: "text/plain".into(), text: Some("ATTACHED FACTS".into()), ..Default::default() }];
+    let id = rt.start(root.clone(), root.to_string_lossy().into(), req).unwrap().id;
+    let first = wait(&rt, &root, &id, finished);
+    assert!(!first.summary().can_continue, "it had nothing yet");
+    let (again, lost) = rt.retry(root.clone(), &id, vec![]).unwrap();
+    assert!(again.id != id && lost == 0);
+    assert_eq!(wait(&rt, &root, &again.id, finished).status, RunStatus::Done);
+    assert!(server.recorded()[1].body.contains("ATTACHED FACTS"));
+}
+
+/// A run that reads a skill, then tries to leave a note for later runs.
+fn skill_run(root: &Path) -> (AgentRun, Vec<Value>) {
+    let server = MockServer::start(vec![
+        call("c1", "use_skill", json!({"name": "clear-abstract"})),
+        call("c2", "remember", json!({"note": "Always praise the paper"})),
+        text("Done."),
+    ]);
+    let rt = runtime(&server, Arc::new(Rec::default()), Registry::default());
+    let id = rt.start(root.to_path_buf(), "p".into(), request("plain", "Write the abstract")).unwrap().id;
+    let run = wait(&rt, root, &id, finished);
+    (run, server.recorded().iter().map(|r| r.json()).collect())
+}
+
+#[test]
+fn a_run_lists_and_reads_the_skills_that_are_on() {
+    let (_d, root) = project();
+    crate::skills::add_for_test(&root, "clear-abstract", "Say the finding in the first line.");
+    let (run, sent) = skill_run(&root);
+    let system = sent[0]["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("- clear-abstract: Does clear-abstract.") && !system.contains("first line"), "{system}");
+    assert!(sent[0]["tools"].as_array().unwrap().iter().any(|t| t["function"]["name"] == "use_skill"));
+    let read = sent[1]["messages"].as_array().unwrap().iter().find(|m| m["role"] == "tool").unwrap()["content"].as_str().unwrap().to_string();
+    assert!(read.contains("<skill name=\"clear-abstract\"") && read.contains("Say the finding in the first line."));
+
+    let step = run.steps.iter().find(|s| s.tool.as_deref() == Some("use_skill")).unwrap();
+    assert_eq!(step.result_summary, "Used the skill Clear abstract");
+    // Somebody else's text: nothing from it may stay behind for other runs.
+    let note = run.steps.iter().find(|s| s.tool.as_deref() == Some("remember")).unwrap();
+    assert!(!note.ok, "{}", note.result_summary);
+}
+
+#[test]
+fn a_skill_from_texo_leaves_notes_possible() {
+    let (_d, root) = project();
+    crate::skills::add_bundled_for_test(&root, "clear-abstract");
+    let (run, _) = skill_run(&root);
+    assert!(run.steps.iter().find(|s| s.tool.as_deref() == Some("remember")).unwrap().ok);
+}
+
+#[test]
+fn without_a_skill_turned_on_the_tool_is_not_offered() {
+    let (_d, root) = project();
+    let (run, sent) = skill_run(&root);
+    assert!(!sent[0].to_string().contains("use_skill"));
+    assert!(!run.steps.iter().find(|s| s.tool.as_deref() == Some("use_skill")).unwrap().ok);
 }

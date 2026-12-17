@@ -18,7 +18,6 @@ import {
   SIDEBAR_MIN,
   useLayout,
   VIEWS,
-  VISIBLE_VIEWS,
   type Columns,
   type FitState,
   type Layout,
@@ -31,9 +30,8 @@ beforeEach(reset);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("views and defaults", () => {
-  it("has six views, with Extensions hidden until stage 4, and two panel tabs", () => {
+  it("has six views and two panel tabs", () => {
     expect(VIEWS).toEqual(["explorer", "search", "history", "papers", "tasks", "extensions"]);
-    expect(VISIBLE_VIEWS).toEqual(["explorer", "search", "history", "papers", "tasks"]);
     expect(PANEL_TABS).toEqual(["problems", "output"]);
   });
 
@@ -132,10 +130,10 @@ describe("parseLayout", () => {
     expect(parseLayout(null)).toEqual(DEFAULT_LAYOUT);
   });
 
-  it("replaces bad fields one by one, and a view that isn't on offer", () => {
+  it("replaces bad fields one by one, and a view there isn't", () => {
     const bad = { view: "outline", sidebar: "x", collapsed: 1, split: null, panelOpen: "yes", panelHeight: 5, panelTab: "log", chatSide: 1, chatWidth: 9999 };
     expect(parseLayout(JSON.stringify({ ...saved, ...bad }))).toMatchObject({ ...DEFAULT_LAYOUT, layout: "code", panelHeight: 100, chatWidth: 640 });
-    expect(parseLayout(JSON.stringify({ ...saved, view: "extensions" })).view).toBe("explorer");
+    expect(parseLayout(JSON.stringify({ ...saved, view: "extensions" })).view).toBe("extensions");
   });
 });
 
@@ -240,12 +238,9 @@ describe("side bar", () => {
     expect(state()).toMatchObject({ view: "history", collapsed: false });
   });
 
-  it("showView never hides it, and ignores a view that isn't on offer", () => {
+  it("showView never hides it", () => {
     state().showView("tasks");
     state().showView("tasks");
-    expect(state()).toMatchObject({ view: "tasks", collapsed: false });
-    state().showView("extensions");
-    state().clickView("extensions");
     expect(state()).toMatchObject({ view: "tasks", collapsed: false });
   });
 

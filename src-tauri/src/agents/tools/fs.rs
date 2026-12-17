@@ -131,7 +131,7 @@ pub fn edit_file(o: &mut Overlay, path: &str, old: &str, new: &str, reason: &str
     let from = e.line.saturating_sub(3).max(1);
     let to = (e.line + e.added_lines.max(1) + 2).min(lines.len());
     let mut out = format!(
-        "Edited {} at line {} ({} line(s) replaced by {}). The file now reads:\n",
+        "Edited {} at line {} (lines replaced: {}, new lines: {}). The file now reads:\n",
         path.trim(),
         e.line,
         e.removed_lines,

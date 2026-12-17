@@ -77,7 +77,7 @@ impl AgentKind for Task {
     }
 
     fn tool_names(&self) -> Vec<&'static str> {
-        [FS_READ, FS_WRITE, BUILD, LITERATURE, BIB_WRITE, WEB, MEMORY, PLAN].concat()
+        [FS_READ, FS_WRITE, BUILD, LITERATURE, BIB_WRITE, WEB, COLLECT, COLLECT_WRITE, MEMORY, PLAN, CODE].concat()
     }
 
     fn limits(&self) -> Limits {
@@ -238,6 +238,16 @@ fn fill_from_plan(results: &mut [TaskResult], plan: &[PlanItem]) {
     }
 }
 
+/// The plan a continued run goes on with: what is done or can't be done
+/// stays, the rest is open again. `None` when there was no plan yet.
+fn reopened(plan: &[PlanItem]) -> Option<Vec<PlanItem>> {
+    let mut plan = plan.to_vec();
+    for i in plan.iter_mut().filter(|i| !matches!(i.status, PlanStatus::Done | PlanStatus::NotDone)) {
+        i.status = PlanStatus::Pending;
+    }
+    (!plan.is_empty()).then_some(plan)
+}
+
 /// The message that sends the model back to the tasks nothing was said about.
 fn go_on(open: &[&TaskResult], repeated: Option<&str>) -> String {
     let list: String = open.iter().map(|r| format!("{}. {}\n", r.n, r.task)).collect();
@@ -258,15 +268,22 @@ async fn drive(kind: &Task, cx: &RunCx) -> AiResult<Outcome> {
     // 1. The plan (recorded as a message step by the loop).
     let root = sh.root.clone();
     let outline = tokio::task::spawn_blocking(move || outline(&root)).await.unwrap_or_default();
-    let plan_out = cx.run_loop(plan_spec(kind, cx, &outline)).await?;
-    let mut tasks = parse_plan(&plan_out.text);
+    let kept = sh.previous.as_ref().and_then(|p| reopened(&p.progress.plan));
+    let (mut tasks, plan_steps) = match &kept {
+        Some(plan) => (plan.iter().map(|i| i.task.clone()).collect(), 0),
+        None => {
+            let out = cx.run_loop(plan_spec(kind, cx, &outline)).await?;
+            (parse_plan(&out.text), out.steps)
+        }
+    };
     if tasks.is_empty() {
         let first = cx.request().prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("Do what the user asked");
         tasks = vec![one_line(first, 200)];
         cx.message(&format!("Plan:\n1. {}", tasks[0]));
     }
     let plan: String = tasks.iter().enumerate().map(|(i, t)| format!("{}. {t}\n", i + 1)).collect();
-    sh.set_plan(plan_items(&tasks));
+    let continued = kept.is_some();
+    sh.set_plan(kept.unwrap_or_else(|| plan_items(&tasks)));
     sh.update(|run| {
         let count = if tasks.len() == 1 { "1 task".to_string() } else { format!("{} tasks", tasks.len()) };
         run.progress.set_phase("plan", PhaseStatus::Done, Some(count), None, None);
@@ -275,17 +292,25 @@ async fn drive(kind: &Task, cx: &RunCx) -> AiResult<Outcome> {
 
     // 2. The work.
     let mut spec = cx.default_spec(kind);
-    let budget = spec.max_steps.saturating_sub(plan_out.steps).max(1);
+    let budget = spec.max_steps.saturating_sub(plan_steps).max(1);
     spec.messages.push(Msg::Assistant { text: format!("Plan:\n{plan}"), tool_calls: Vec::new(), replay: None });
     let mut ask = "Now carry out the plan, task by task. Finish with one line per task, numbered as in the plan: \"1. done: ...\", \"2. partly: ...\" or \"3. not done: ...\"."
         .to_string();
     if spec.tools.iter().any(|t| t.spec().name == UPDATE_PLAN) {
         ask.push_str(" As you go, call update_plan with the task number: status \"active\" when you start a task, then \"done\", \"partly\" or \"notDone\".");
     }
+    if continued {
+        let state: String = sh.snapshot().progress.plan.iter().map(|i| {
+            let s = match i.status { PlanStatus::Done => "done", PlanStatus::NotDone => "not done", _ => "open" };
+            format!("\n{}. {s}{}", i.n, i.note.as_ref().map(|n| format!(": {n}")).unwrap_or_default())
+        }).collect();
+        ask.push_str(&format!("\nSome of it was settled before you stopped. Do only the open tasks.{state}"));
+    }
     ask.push_str(&outline);
     spec.messages.push(Msg::User { content: vec![Part::Text { text: ask }] });
 
     let mut results = parse_summary("", &tasks);
+    fill_from_plan(&mut results, &sh.snapshot().progress.plan);
     let (mut used, mut stalled) = (0u32, 0u32);
     let mut text = String::new();
     let stopped = loop {
@@ -319,7 +344,7 @@ async fn drive(kind: &Task, cx: &RunCx) -> AiResult<Outcome> {
             _ => break Some(out.end_message()),
         };
         if used >= budget {
-            break Some(format!("The agent used all {} of its steps before it finished.", budget + plan_out.steps));
+            break Some(format!("The agent used all {} of its steps before it finished.", budget + plan_steps));
         }
         let moved = repeated.is_none() && (out.steps > 1 || known(&results) > settled_before || plan_now != before);
         stalled = if moved { 0 } else { stalled + 1 };

@@ -10,8 +10,9 @@ import { Glyph, Loader2 } from "../components/icons";
 import { Menu, type MenuItem } from "../components/Menu";
 import { inputClass } from "../components/ui/Input";
 import { api, errorText } from "../lib/api";
-import { useCompile } from "./compileStore";
+import { shownDocument, useCompile } from "./compileStore";
 import { revealSource } from "./EditorPane";
+import { baseName } from "./paths";
 import { useWorkspace } from "./store";
 import { toast } from "../ui";
 import { IconButton } from "./views/ViewHeader";
@@ -66,14 +67,15 @@ export const pdfBridge: { show: ((page: number, rects: Rect[]) => void) | null }
 /** Jumps from a source line to the matching place in the PDF. */
 export async function syncToPdf(file: string, line: number): Promise<boolean> {
   const project = useWorkspace.getState().project?.path;
-  if (!project || !pdfBridge.show) return false;
-  const hit = await invoke<{ page: number; rects: Rect[] } | null>("synctex_forward", { path: project, file, line });
+  const document = shownDocument(useCompile.getState());
+  if (!project || !document || !pdfBridge.show) return false;
+  const hit = await invoke<{ page: number; rects: Rect[] } | null>("synctex_forward", { path: project, document, file, line });
   if (!hit) return false;
   pdfBridge.show(hit.page, hit.rects);
   return true;
 }
 
-/** The PDF of the last compile, under its toolbar. */
+/** The PDF of the last compile, or the one asked for since, under its toolbar. */
 export function PdfViewer() {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
@@ -81,11 +83,14 @@ export function PdfViewer() {
   const eventBus = useRef<EventBus | null>(null);
   const doc = useRef<pdfjs.PDFDocumentProxy | null>(null);
   const loadId = useRef(0);
-  /** The project whose PDF is on screen. */
-  const shownProject = useRef<string | null>(null);
+  /** The project and document whose PDF is on screen. */
+  const shownKey = useRef("");
   const findInput = useRef<HTMLInputElement>(null);
 
   const result = useCompile((s) => s.result);
+  const earlier = useCompile((s) => s.earlier);
+  const shown = useCompile(shownDocument);
+  const pdfPath = result ? result.pdfPath : earlier?.path;
   const compiling = useCompile((s) => s.compiling);
   const project = useWorkspace((s) => s.project?.path);
   const [prefs, setPrefs] = useState(loadPrefs);
@@ -153,11 +158,11 @@ export function PdfViewer() {
   useEffect(() => {
     const viewer = pdfViewer.current;
     const container = containerRef.current;
-    const pdfPath = result?.pdfPath;
     if (!viewer || !container) return;
-    // Another project's PDF must not stay up while this one compiles. (Within
-    // a project, a failed compile keeps the last good PDF on screen.)
-    if (doc.current && shownProject.current !== project) {
+    // Another project's or document's PDF must not stay up under this one's
+    // name. (A failed compile keeps its own last good PDF on screen.)
+    const key = `${project}\n${shown}`;
+    if (doc.current && shownKey.current !== key) {
       loadId.current++;
       viewer.setDocument(null as unknown as pdfjs.PDFDocumentProxy);
       (viewer as unknown as { linkService: PDFLinkService }).linkService.setDocument(null);
@@ -166,7 +171,7 @@ export function PdfViewer() {
       setPages(0);
       setLoading(false);
     }
-    shownProject.current = project ?? null;
+    shownKey.current = key;
     if (!project || !pdfPath) return;
     const id = ++loadId.current;
     const keep = doc.current
@@ -195,7 +200,8 @@ export function PdfViewer() {
         setPages(next.numPages);
         setError(null);
         void previous?.loadingTask.destroy();
-        if (result.status === "success") void saveThumbnail(project, next);
+        // The start page shows the main document, whatever else gets built.
+        if (result?.status === "success" && shown === useWorkspace.getState().project?.mainDocument) void saveThumbnail(project, next);
       } catch (err) {
         if (id === loadId.current) setError(errorText(err));
       } finally {
@@ -203,7 +209,7 @@ export function PdfViewer() {
       }
     })();
     // A new result object means a new compile, even if the path is the same.
-  }, [result, project]);
+  }, [result, earlier, project]);
 
   // Run the search as the query changes.
   useEffect(() => {
@@ -256,7 +262,7 @@ export function PdfViewer() {
   const onDoubleClick = async (e: React.MouseEvent) => {
     const viewer = pdfViewer.current;
     const pageEl = (e.target as HTMLElement).closest<HTMLElement>(".page");
-    if (!viewer || !pageEl || !project) return;
+    if (!viewer || !pageEl || !project || !shown) return;
     const pageNumber = Number(pageEl.dataset.pageNumber);
     const view = viewer.getPageView(pageNumber - 1);
     const box = view.div.getBoundingClientRect();
@@ -265,6 +271,7 @@ export function PdfViewer() {
     try {
       const hit = await invoke<{ file: string; line: number } | null>("synctex_inverse", {
         path: project,
+        document: shown,
         page: pageNumber,
         x: px - left,
         y: top - py,
@@ -280,7 +287,7 @@ export function PdfViewer() {
     const ws = useWorkspace.getState();
     if (!ws.active || !ws.cursor) return flash("Put the cursor in a .tex file first.");
     try {
-      if (!(await syncToPdf(ws.active, ws.cursor.line))) flash("That line has no position in the PDF.");
+      if (!(await syncToPdf(ws.active, ws.cursor.line))) flash(shown ? `That line has no position in the PDF of ${baseName(shown)}.` : "Compile first to find your place in the PDF.");
     } catch (err) {
       flash(errorText(err));
     }
@@ -303,7 +310,6 @@ export function PdfViewer() {
     }
   };
 
-  const pdfPath = result?.pdfPath;
   const knownZoom = ZOOMS.some(([v]) => v === scale);
   const more: MenuItem[] = [
     {
@@ -312,7 +318,7 @@ export function PdfViewer() {
       onSelect: () => updatePrefs({ dark: !prefs.dark }),
     },
   ];
-  if (pdfPath && project) more.push({ label: "Save PDF as…", icon: <Glyph name="save-as" />, onSelect: () => void savePdfCopy(project, pdfPath) });
+  if (pdfPath && project) more.push({ label: "Save PDF as…", icon: <Glyph name="save-as" />, onSelect: () => void savePdfCopy(project, shown, pdfPath) });
   if (pdfPath) more.push({ label: "Open in your PDF app", icon: <Glyph name="link-external" />, onSelect: () => void openPath(pdfPath) });
 
   return (
@@ -456,8 +462,8 @@ function showLocation(viewer: PDFViewer, pageNumber: number, rects: Rect[]) {
   }
 }
 
-/** Asks where to save a copy of the latest PDF, then copies it there. */
-async function savePdfCopy(project: string, pdfPath: string) {
+/** Asks where to save a copy of the document's latest PDF, then copies it there. */
+async function savePdfCopy(project: string, document: string | null, pdfPath: string) {
   const stem = (pdfPath.split(/[\\/]/).pop() ?? "document").replace(/\.pdf$/i, "");
   const dest = await saveDialog({
     title: "Save PDF as",
@@ -466,7 +472,7 @@ async function savePdfCopy(project: string, pdfPath: string) {
   });
   if (!dest) return;
   try {
-    await api.savePdfAs(project, dest);
+    await api.savePdfAs(project, document, dest);
     toast(`PDF saved to ${dest.split(/[\\/]/).pop()}`);
   } catch (err) {
     toast(errorText(err), "error");

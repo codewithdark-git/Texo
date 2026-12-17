@@ -7,7 +7,8 @@ import { ChevronRight, Glyph } from "../../../components/icons";
 import type { Step } from "../../../lib/agentsApi";
 import { PaperStrip } from "../../../library/PaperStrip";
 import { plainSummary } from "../runsStore";
-import { groupSteps, stepPapers, stepReason, type StepGroup } from "./progressModel";
+import { DatasetStrip } from "./DatasetStrip";
+import { groupSteps, stepDatasets, stepFailed, stepPapers, stepReason, type StepGroup } from "./progressModel";
 
 const ms = (n: number) => (n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`);
 
@@ -28,6 +29,7 @@ export function StepRow({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
   const detail = step.result || step.text || "";
   const reason = stepReason(step);
+  const ok = !stepFailed(step);
   return (
     <li>
       <button
@@ -38,12 +40,12 @@ export function StepRow({ step }: { step: Step }) {
         className="flex w-full items-start gap-1.5 px-1 py-0.5 text-left enabled:hover:bg-surface-2"
       >
         <span className="mt-0.5 shrink-0">
-          <StepIcon step={step} />
+          <StepIcon step={{ ...step, ok }} />
         </span>
         <span className="min-w-0 flex-1">
           {step.sub && <span className="mr-1 text-muted">{step.sub}:</span>}
           {step.tool && <span className="mr-1.5 font-mono text-xs">{step.tool}</span>}
-          <span className={step.ok ? "text-muted" : "text-danger"}>{stepLine(step)}</span>
+          <span className={ok ? "text-muted" : "text-danger"}>{stepLine(step)}</span>
           {reason && <span className="block">{reason}</span>}
         </span>
         {step.ms > 0 && <span className="shrink-0 text-xs tabular-nums text-muted">{ms(step.ms)}</span>}
@@ -61,9 +63,19 @@ function groupPapers(g: StepGroup): unknown[] {
   return g.steps.flatMap(stepPapers).slice(0, MAX_PAPERS);
 }
 
+/** The datasets the group's steps found, each once. */
+function groupDatasets(g: StepGroup) {
+  const seen = new Set<string>();
+  return g.steps.flatMap(stepDatasets).filter((d) => {
+    const key = `${d.source} ${d.id}`;
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
 function Group({ group }: { group: StepGroup }) {
   const [open, setOpen] = useState(false);
   const papers = groupPapers(group);
+  const datasets = groupDatasets(group);
   if (group.count === 1)
     return (
       <>
@@ -71,6 +83,11 @@ function Group({ group }: { group: StepGroup }) {
         {papers.length > 0 && (
           <li className="ml-6 py-0.5">
             <PaperStrip papers={papers} />
+          </li>
+        )}
+        {datasets.length > 0 && (
+          <li className="ml-6 py-0.5">
+            <DatasetStrip datasets={datasets} />
           </li>
         )}
       </>
@@ -111,6 +128,11 @@ function Group({ group }: { group: StepGroup }) {
       {papers.length > 0 && (
         <div className="ml-6 py-0.5">
           <PaperStrip papers={papers} />
+        </div>
+      )}
+      {datasets.length > 0 && (
+        <div className="ml-6 py-0.5">
+          <DatasetStrip datasets={datasets} />
         </div>
       )}
     </li>

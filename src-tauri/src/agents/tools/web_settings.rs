@@ -12,6 +12,7 @@
 //! `web_tools_update_settings`.
 
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -21,6 +22,7 @@ use tauri::{AppHandle, Manager as _};
 
 use super::literature::SourceSet;
 use super::net::{NetCtx, SearchBackend};
+use super::sources::OpenSet;
 use crate::ai::error::{AiError, AiResult, Kind};
 use crate::ai::http::Cancel;
 use crate::ai::keystore::{KeyStore, SecretBackend, SecretStatus, ServiceSecret, SystemKeyring};
@@ -47,6 +49,8 @@ pub struct WebSettings {
     pub contact_email: Option<String>,
     /// The paper sources the search may ask (all on by default).
     pub sources: SourceSet,
+    /// The open dataset and search services (all on by default).
+    pub open_sources: OpenSet,
 }
 
 /// A change from the UI. Missing fields stay as they are; an empty string
@@ -60,6 +64,8 @@ pub struct WebSettingsPatch {
     pub contact_email: Option<String>,
     /// Switches for single sources; missing ones stay as they are.
     pub sources: Option<SourcesPatch>,
+    /// The same for the open dataset and search services, by name.
+    pub open_sources: Option<BTreeMap<String, bool>>,
 }
 
 /// A change to the paper sources: `None` leaves a source as it is.
@@ -147,6 +153,9 @@ impl WebPrefs {
         }
         if let Some(p) = patch.sources {
             p.apply(&mut s.sources);
+        }
+        if let Some(p) = &patch.open_sources {
+            s.open_sources.apply(p)?;
         }
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
@@ -269,6 +278,7 @@ impl WebTools {
         ctx.openalex_key = self.keys.get_secret(ServiceSecret::Openalex).map(|(k, _)| k);
         ctx.s2_key = self.keys.get_secret(ServiceSecret::SemanticScholar).map(|(k, _)| k);
         ctx.sources = settings.sources;
+        ctx.open = settings.open_sources;
         ctx.contact_email = settings.contact_email.clone();
         ctx.search = self.search_backend(&settings);
         ctx
@@ -421,6 +431,20 @@ mod tests {
         let st = t.clear_key(ServiceSecret::SemanticScholar).unwrap();
         assert!(!st.s2_key);
         assert!(t.net_ctx(Cancel::default()).s2_key.is_none());
+    }
+
+    #[test]
+    fn open_sources_can_be_switched_off_one_by_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = tools(dir.path());
+        assert_eq!(t.status().settings.open_sources, OpenSet::default());
+        let set = |name: &str, on: bool| t.update(&WebSettingsPatch { open_sources: Some(BTreeMap::from([(name.to_string(), on)])), ..Default::default() });
+        set("zenodo", false).unwrap();
+        let st = set("github", false).unwrap();
+        assert!(!st.settings.open_sources.zenodo && !st.settings.open_sources.github && st.settings.open_sources.openml);
+        assert!(set("bing", true).is_err());
+        assert!(!tools(dir.path()).net_ctx(Cancel::default()).open.zenodo, "kept on disk");
+        assert!(serde_json::to_string(&st).unwrap().contains("\"openSources\":{\"huggingface\":true,\"zenodo\":false"));
     }
 
     #[test]

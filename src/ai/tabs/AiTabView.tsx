@@ -1,16 +1,18 @@
 // The parts of the tabs that aren't files (Chat, Agents, Papers, Settings, the
-// run tabs): what each shows in the tab strip (icon, name, badge), the content
+// run and skill tabs): what each shows in the tab strip (icon, name, badge), the content
 // that takes the editor area while one is in front, and the hook that keeps the tabs in step with the project
 // (restore on open, a file shown puts the file in front, a deleted run's tab
 // closes).
 
 import { useEffect } from "react";
-import { BookOpen, ListTodo, MessagesSquare, Settings } from "../../components/icons";
+import { BookOpen, Glyph, ListTodo, MessagesSquare, Settings } from "../../components/icons";
 import { isActive, type RunSummary } from "../../lib/agentsApi";
 import { ProgressRing } from "../../components/ui/ProgressRing";
 import { StatusDot } from "../../components/ui/StatusDot";
 import { LibraryPanel } from "../../library/LibraryPanel";
 import { SettingsPage } from "../../settings/SettingsPage";
+import { SkillPage } from "../../skills/SkillPage";
+import { titleFromName } from "../../skills/skillsLogic";
 import { onOpenFile, useWorkspace } from "../../workspace/store";
 import { AgentsTab } from "../agents/AgentsTab";
 import { health, runFraction } from "../agents/progress/progressModel";
@@ -18,8 +20,9 @@ import { RunView } from "../agents/RunCard";
 import { kindLabel, useRuns } from "../agents/runsStore";
 import { ChatTab } from "../chat/ChatTab";
 import { useChat } from "../chat/chatStore";
+import { PaperPage } from "../paper/PaperPage";
 import { useAiPanel } from "../panel/aiPanelStore";
-import { runIdOf, runsListed, runTabKeeper, showFileInFront, useAiTabs, type AiTabId } from "./aiTabsStore";
+import { runIdOf, runsListed, runTabKeeper, showFileInFront, skillOf, useAiTabs, type AiTabId } from "./aiTabsStore";
 
 /** The tab's DOM id (the strip's `role=tab`), so its panel can point at it. */
 export const aiTabDomId = (id: AiTabId) => `editor-tab-ai-${id.replace(/[^\w-]/g, "_")}`;
@@ -29,8 +32,11 @@ export const AI_TAB_PANEL_ID = "editor-ai-panel";
 export function aiTabLabel(id: AiTabId, run?: Pick<RunSummary, "title" | "kind">): string {
   if (id === "chat") return "Chat";
   if (id === "agents") return "Background tasks";
+  if (id === "paper") return "Write a paper";
   if (id === "papers") return "Papers";
   if (id === "settings") return "Settings";
+  const skill = skillOf(id);
+  if (skill) return titleFromName(skill);
   return run ? run.title.trim() || kindLabel(run.kind) : "Task";
 }
 
@@ -62,10 +68,14 @@ export function AiTabLabel({ id }: { id: AiTabId }) {
         <MessagesSquare size={16} className="shrink-0 text-muted" />
       ) : id === "agents" ? (
         <ListTodo size={16} className="shrink-0 text-muted" />
+      ) : id === "paper" ? (
+        <Glyph name="edit" size={16} className="shrink-0 text-muted" />
       ) : id === "papers" ? (
         <BookOpen size={16} className="shrink-0 text-muted" />
       ) : id === "settings" ? (
         <Settings size={16} className="shrink-0 text-muted" />
+      ) : skillOf(id) ? (
+        <Glyph name="extensions" className="shrink-0 text-muted" />
       ) : (
         <RunTabIcon run={run} />
       )}
@@ -83,6 +93,7 @@ export function AiTabLabel({ id }: { id: AiTabId }) {
 /** The editor area while one of these tabs is in front. */
 export function AiTabView({ project, tab }: { project: string; tab: AiTabId }) {
   const runId = runIdOf(tab);
+  const skill = skillOf(tab);
   return (
     <div
       key={tab}
@@ -95,10 +106,14 @@ export function AiTabView({ project, tab }: { project: string; tab: AiTabId }) {
         <ChatTab project={project} />
       ) : tab === "agents" ? (
         <AgentsTab project={project} />
+      ) : tab === "paper" ? (
+        <PaperPage project={project} />
       ) : tab === "papers" ? (
         <PapersTab project={project} />
       ) : tab === "settings" ? (
         <SettingsPage project={project} />
+      ) : skill ? (
+        <SkillPage project={project} name={skill} />
       ) : (
         runId && <RunView project={project} runId={runId} />
       )}

@@ -25,7 +25,7 @@ use tokio::sync::{oneshot, OwnedSemaphorePermit, Semaphore};
 
 use crate::ai::error::{AiError, AiResult, Kind};
 use crate::ai::http::{Cancel, Endpoint};
-use crate::ai::llm::{self, LlmRequest, LlmSession, Msg, Part, RetryPolicy, StopReason, StreamEvent, ToolChoice};
+use crate::ai::llm::{self, LlmReply, LlmRequest, LlmSession, Msg, Part, RetryPolicy, StopReason, StreamEvent, ToolCall, ToolChoice};
 
 use super::journal;
 use super::kinds::{AgentKind, ModelRole};
@@ -33,9 +33,9 @@ use super::overlay::Overlay;
 use super::tools::build::BuildEnv;
 use super::tools::fs::MAX_RESULT_CHARS;
 use super::tools::net::NetCtx;
-use super::tools::registry::{brings_outside_text, tools_by_name, Control, ProgressFn, Tool, ToolCx, REMEMBER};
+use super::tools::registry::{brings_outside_text, tools_by_name, Control, ProgressFn, Tool, ToolCx, COMPILE_CHECK, REMEMBER};
 use super::types::{
-    cap, cap_args, cap_data, now, one_line, Activity, AgentRun, MessageEvent, Phase, PhaseStatus, PlanItem, ProgressUpdate,
+    cap, cap_args, cap_data, now, one_line, Activity, AgentRun, FileState, MessageEvent, Phase, PhaseStatus, PlanItem, ProgressUpdate,
     Report, RunStatus, RunSummary, Step, StepEvent, StepKind,
 };
 
@@ -67,6 +67,10 @@ pub struct RunEnv {
     /// Describes attached images for a model that can't see them (the
     /// vision fallback). `None`: such images are skipped with a note.
     pub vision: Option<super::attach::VisionFallback>,
+    /// The Pi agent engine; `None`: Texo's built-in loop.
+    pub pi: Option<super::pi::PiEngine>,
+    /// Programs may run in the project's environment (the user allowed it).
+    pub code: Option<super::project_env::CodeEnv>,
 }
 
 /// State of one run shared by the runtime, the loop and the commands.
@@ -76,6 +80,8 @@ pub struct RunShared {
     pub request: super::types::StartRequest,
     pub run: Mutex<AgentRun>,
     pub overlay: Arc<Mutex<Overlay>>,
+    /// The run as it was when it stopped, when this one continues it.
+    pub previous: Option<AgentRun>,
     pub cancel: Cancel,
     pub events: Arc<dyn Events>,
     next_step: AtomicU32,
@@ -89,6 +95,9 @@ pub struct RunShared {
     /// A web or literature tool ran in this run: its text could carry
     /// planted instructions, so `remember` is refused from then on.
     pub outside_text: AtomicBool,
+    /// What the user wrote to the running agent and it hasn't read yet;
+    /// `None` while no loop would read it.
+    said: Mutex<Option<Vec<String>>>,
     /// Numbers activities (see [`Activity::token`]).
     next_activity: AtomicU64,
     /// The throttle of activity-only updates.
@@ -113,25 +122,36 @@ impl RunShared {
         root: PathBuf,
         request: super::types::StartRequest,
         run: AgentRun,
+        previous: Option<AgentRun>,
         events: Arc<dyn Events>,
         sem: Arc<Semaphore>,
     ) -> Self {
-        let overlay = Overlay::new(&root, request.dirty_buffers.iter().map(|b| (b.file.clone(), b.text.clone())));
+        let mut overlay = Overlay::new(&root, request.dirty_buffers.iter().map(|b| (b.file.clone(), b.text.clone())));
+        for c in previous.iter().flat_map(|p| &p.changeset).filter(|c| !settled(c)) {
+            if let Err(e) = overlay.restore(c) {
+                eprintln!("texo: a change of the stopped run couldn't be taken over: {e}");
+            }
+        }
+        let earlier = previous.as_ref().map(|p| p.steps.as_slice()).unwrap_or_default();
+        let outside = earlier.iter().any(|s| s.tool.as_deref().is_some_and(|t| brings_outside_text(t, s.data.as_ref())));
+        let next = earlier.iter().map(|s| s.n).max().unwrap_or(0) + 1;
         RunShared {
             id: run.id.clone(),
             root,
             request,
             run: Mutex::new(run),
             overlay: Arc::new(Mutex::new(overlay)),
+            previous,
             cancel: Cancel::default(),
             events,
-            next_step: AtomicU32::new(1),
+            next_step: AtomicU32::new(next),
             input: Mutex::new(None),
             permit: Mutex::new(None),
             sem,
             deadline: Mutex::new(None),
             deleted: AtomicBool::new(false),
-            outside_text: AtomicBool::new(false),
+            outside_text: AtomicBool::new(outside),
+            said: Mutex::new(None),
             next_activity: AtomicU64::new(1),
             activity_emit: Mutex::new(ActivityEmit::default()),
         }
@@ -153,10 +173,12 @@ impl RunShared {
             lock(&self.activity_emit).pending = false;
             // The running tool is only for the window, never the journal.
             let activity = run.progress.activity.take();
+            let activities = std::mem::take(&mut run.progress.activities);
             if let Err(e) = journal::save(&self.root, &run) {
                 eprintln!("texo: couldn't save the AI run journal: {e}");
             }
             run.progress.activity = activity;
+            run.progress.activities = activities;
             run.summary()
         };
         self.events.run_updated(&summary);
@@ -221,43 +243,28 @@ impl RunShared {
             ..Default::default()
         };
         self.update_activity(true, |run| {
-            run.progress.activity = Some(activity);
+            run.progress.begin(activity);
             true
         });
         token
     }
 
-    /// Clears the activity, unless another call (a parallel sub-run) has
-    /// replaced it since.
+    /// The tool finished; those of parallel sub-runs stay.
     pub fn end_activity(self: &Arc<Self>, token: u64) {
-        self.update_activity(true, |run| match &run.progress.activity {
-            Some(a) if a.token == token => {
-                run.progress.activity = None;
-                true
-            }
-            _ => false,
-        });
+        self.update_activity(true, |run| run.progress.end(token));
     }
 
     /// Applies progress a tool sent while running.
     pub fn progress(self: &Arc<Self>, update: ProgressUpdate) {
+        // The call this comes from, when it is told from inside it.
+        let token = CALL.try_with(|t| *t).ok();
         match update {
-            ProgressUpdate::Detail(text) => self.update_activity(false, |run| match run.progress.activity.as_mut() {
-                Some(a) => {
-                    a.detail = Some(one_line(&text, 160));
-                    true
-                }
-                None => false,
-            }),
-            ProgressUpdate::Source(chip) => self.update_activity(false, |run| match run.progress.activity.as_mut() {
-                Some(a) => {
-                    match a.sources.iter_mut().find(|c| c.source == chip.source) {
-                        Some(c) => *c = chip,
-                        None => a.sources.push(chip),
-                    }
-                    true
-                }
-                None => false,
+            ProgressUpdate::Detail(text) => self.update_activity(false, |run| run.progress.running(token, |a| a.detail = Some(one_line(&text, 160)))),
+            ProgressUpdate::Source(chip) => self.update_activity(false, |run| {
+                run.progress.running(token, |a| match a.sources.iter_mut().find(|c| c.source == chip.source) {
+                    Some(c) => *c = chip.clone(),
+                    None => a.sources.push(chip.clone()),
+                })
             }),
             ProgressUpdate::Count { key, by } => self.count(&key, by),
             ProgressUpdate::Phase { id, status, detail, done, total } => self.set_phase(&id, status, detail, done, total),
@@ -293,9 +300,22 @@ impl RunShared {
         Arc::new(move |u| sh.progress(u))
     }
 
-    /// The overlay's changes as the run's changeset (decisions not made yet).
+    /// The overlay's changes as the run's changeset (decisions not made
+    /// yet), with what was decided before the run was continued.
     pub fn sync_changes(&self, run: &mut AgentRun) {
-        run.changeset = lock(&self.overlay).changes();
+        run.changeset = self.with_settled(lock(&self.overlay).changes());
+    }
+
+    /// `changes` and the files already applied or rejected before the run
+    /// was continued (unless it changed them again).
+    pub fn with_settled(&self, mut changes: Vec<super::types::ChangeEntry>) -> Vec<super::types::ChangeEntry> {
+        for c in self.previous.iter().flat_map(|p| &p.changeset).filter(|c| settled(c)) {
+            if !changes.iter().any(|n| n.file == c.file) {
+                changes.push(c.clone());
+            }
+        }
+        changes.sort_by(|a, b| a.file.cmp(&b.file));
+        changes
     }
 
     /// Records a step (numbered here), saves and emits it.
@@ -329,11 +349,43 @@ impl RunShared {
     }
 
     /// Time left for the run; `None` once it is used up.
-    fn remaining(&self) -> Option<Duration> {
+    pub(crate) fn remaining(&self) -> Option<Duration> {
         match *lock(&self.deadline) {
             None => Some(Duration::from_secs(24 * 3600)),
             Some(d) => d.checked_duration_since(Instant::now()).filter(|r| !r.is_zero()),
         }
+    }
+
+    /// A message from the user to the agent while it works: it reads it
+    /// before its next step. False when nothing would read it any more.
+    pub fn say(&self, text: &str) -> bool {
+        match lock(&self.said).as_mut() {
+            Some(q) => q.push(text.to_string()),
+            None => return false,
+        }
+        self.record(message_step(&format!("You: {text}"), StepKind::Message, true, None), false);
+        true
+    }
+
+    fn said(&self) -> Vec<String> {
+        lock(&self.said).as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// A loop reads the user's messages until the guard is dropped.
+    fn take_messages(self: &Arc<Self>) -> Listening {
+        lock(&self.said).get_or_insert_with(Vec::new);
+        Listening(self.clone())
+    }
+
+    /// The agent is done: true when a message came in meanwhile (it goes on
+    /// then); otherwise no more are taken.
+    fn close_messages(&self) -> bool {
+        let mut q = lock(&self.said);
+        let more = q.as_ref().is_some_and(|q| !q.is_empty());
+        if !more {
+            *q = None;
+        }
+        more
     }
 
     /// Hands the user's answer to a run waiting in `awaiting_input`.
@@ -342,6 +394,19 @@ impl RunShared {
             Some(tx) => tx.send(input),
             None => Err(input),
         }
+    }
+}
+
+/// The user decided about this file already.
+fn settled(c: &super::types::ChangeEntry) -> bool {
+    matches!(c.state, FileState::Applied | FileState::Rejected)
+}
+
+struct Listening(Arc<RunShared>);
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        *lock(&self.0.said) = None;
     }
 }
 
@@ -379,6 +444,9 @@ pub struct LoopSpec {
     pub thinking: Option<bool>,
     /// Stream the answer text as `agent-message` events.
     pub stream: bool,
+    /// What the run log says in place of the answer, when the answer is data
+    /// for Texo and not something to read.
+    pub answer_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -473,6 +541,7 @@ impl RunCx {
             fallback_models: None,
             thinking: None,
             stream: kind.role() == ModelRole::Chat,
+            answer_note: None,
         }
     }
 
@@ -519,12 +588,12 @@ impl RunCx {
     /// Runs several loops at once (e.g. a reviewer ensemble); results in
     /// the order of `specs`. They share the run's overlay, steps and cancel.
     pub async fn sub_runs(&self, specs: Vec<LoopSpec>) -> Vec<AiResult<LoopOutcome>> {
-        self.sub_runs_with(specs, |_| {}).await
+        self.sub_runs_with(specs, |_, _| {}).await
     }
 
-    /// [`Self::sub_runs`], calling `done(i)` as each loop ends (in the
+    /// [`Self::sub_runs`], calling `done(i, result)` as each loop ends (in the
     /// order they end).
-    pub async fn sub_runs_with(&self, specs: Vec<LoopSpec>, mut done: impl FnMut(usize)) -> Vec<AiResult<LoopOutcome>> {
+    pub async fn sub_runs_with(&self, specs: Vec<LoopSpec>, mut done: impl FnMut(usize, &AiResult<LoopOutcome>)) -> Vec<AiResult<LoopOutcome>> {
         let mut set = tokio::task::JoinSet::new();
         let count = specs.len();
         for (i, spec) in specs.into_iter().enumerate() {
@@ -534,8 +603,8 @@ impl RunCx {
         let mut out: Vec<Option<AiResult<LoopOutcome>>> = (0..count).map(|_| None).collect();
         while let Some(joined) = set.join_next().await {
             if let Ok((i, r)) = joined {
+                done(i, &r);
                 out[i] = Some(r);
-                done(i);
             }
         }
         out.into_iter()
@@ -551,164 +620,312 @@ impl RunCx {
         }
     }
 
-    /// The standard tool loop.
-    pub async fn run_loop(&self, spec: LoopSpec) -> AiResult<LoopOutcome> {
-        let sh = self.shared.clone();
-        let sub = spec.sub.clone();
-        let mut ep = self.env.endpoint.clone();
-        if let Some(m) = spec.model.clone().filter(|m| !m.trim().is_empty()) {
-            ep.model = m;
+    /// The agent loop: Pi drives it when it is installed ([`super::pi`]),
+    /// Texo's own loop otherwise (and from where Pi left off if it fails).
+    /// Both share [`Self::ask`] and [`Self::run_call`].
+    pub async fn run_loop(&self, mut spec: LoopSpec) -> AiResult<LoopOutcome> {
+        // A loop with one step has no room to read a guide first.
+        if spec.max_steps > 1 && !spec.tools.is_empty() {
+            spec.tools.extend(crate::skills::tool(&self.tool_cx.root));
         }
-        let mut session = LlmSession::new(ep);
-        let tool_specs: Vec<_> = spec.tools.iter().map(|t| t.spec()).collect();
-        let mut messages = spec.messages.clone();
-        let mut seen: HashMap<String, u32> = HashMap::new();
-        let mut summaries: HashMap<String, String> = HashMap::new();
-        let mut nudged = false;
-        let mut last_text = String::new();
-        let mut steps = 0u32;
-        while steps < spec.max_steps {
-            sh.cancel.check()?;
-            let Some(remaining) = sh.remaining() else {
-                return Ok(LoopOutcome { text: last_text, report: None, end: LoopEnd::TimeLimit, steps, messages });
-            };
-            steps += 1;
-            if compact(&mut messages, self.budget_chars(session.model()), &summaries) {
-                // What was read is gone from the conversation: reading it
-                // again is what it was told to do, not a repeat.
-                seen.clear();
+        if self.tool_cx.code.is_none() {
+            spec.tools.retain(|t| !super::tools::code::NAMES.contains(&t.spec().name.as_str()));
+        }
+        let spec = Arc::new(spec);
+        let book = Arc::new(Mutex::new(Book::default()));
+        let mut talk = Talk::new(self, &spec);
+        let _steer = spec.sub.is_none().then(|| self.shared.take_messages());
+        if let Some(pi) = self.env.pi.clone() {
+            match super::pi::drive(self, &pi, &spec, &book, &mut talk).await? {
+                super::pi::Ended::Outcome(o) => return Ok(*o),
+                super::pi::Ended::Broke(why) => {
+                    eprintln!("texo: Pi stopped: {why}");
+                    self.shared.notice(if talk.steps == 0 {
+                        "Pi couldn't start, so Texo's built-in agent does this task."
+                    } else {
+                        "Pi stopped unexpectedly, so Texo's built-in agent carries on from here."
+                    });
+                }
             }
-            let req = LlmRequest {
-                system: spec.system.clone(),
-                messages: messages.clone(),
-                tools: tool_specs.clone(),
-                tool_choice: ToolChoice::Auto,
-                thinking: spec.thinking.unwrap_or(self.env.thinking),
-                fallback_models: spec.fallback_models.clone().unwrap_or_else(|| self.env.fallback_models.clone()),
-                policy: self.env.policy.clone(),
-                ..Default::default()
+        }
+        self.builtin_loop(&spec, &book, talk).await
+    }
+
+    async fn builtin_loop(&self, spec: &Arc<LoopSpec>, book: &Arc<Mutex<Book>>, mut talk: Talk) -> AiResult<LoopOutcome> {
+        loop {
+            let reply = match self.ask(spec, book, &mut talk).await? {
+                Asked::Reply(r) => r,
+                Asked::End(end) => return Ok(talk.outcome(end, None)),
             };
-            let events = sh.events.clone();
-            let (run_id, sub_label) = (sh.id.clone(), sub.clone());
-            let mut sink = move |ev: StreamEvent| {
-                let (text, reset) = match ev {
-                    StreamEvent::Text(t) => (t, false),
-                    StreamEvent::Reset => (String::new(), true),
-                    StreamEvent::Notice(_) => return,
-                };
-                events.message(&MessageEvent { run_id: run_id.clone(), sub: sub_label.clone(), text, reset });
-            };
-            let client = self.env.client.clone();
-            let call = session.complete(&client, &req, &sh.cancel, if spec.stream { Some(&mut sink) } else { None });
-            let reply = match tokio::time::timeout(remaining, call).await {
-                Err(_) => return Ok(LoopOutcome { text: last_text, report: None, end: LoopEnd::TimeLimit, steps, messages }),
-                Ok(r) => r?,
-            };
-            sh.update(|run| {
-                run.usage.input_tokens += reply.usage.input_tokens;
-                run.usage.output_tokens += reply.usage.output_tokens;
-                run.usage.llm_calls += 1;
-                run.model = reply.model.clone();
-            });
-            for n in &reply.notices {
-                sh.record(message_step(&n.message(), StepKind::Message, true, sub.as_deref()), false);
-            }
-            let text = reply.text.trim().to_string();
-            messages.push(reply.to_msg());
             if reply.tool_calls.is_empty() {
-                if text.is_empty() && !nudged {
-                    nudged = true;
-                    messages.push(Msg::user("Please continue: call a tool, or give your final answer."));
-                    continue;
+                match self.answered(spec, &mut talk, &reply) {
+                    Some(text) => return Ok(talk.finished(text)),
+                    None => continue,
                 }
-                let mut final_text = text;
-                if reply.stop == StopReason::MaxTokens {
-                    final_text.push_str("\n\n(The answer was cut off at the model's length limit.)");
-                }
-                if !final_text.trim().is_empty() {
-                    sh.record(message_step(&final_text, StepKind::Message, false, sub.as_deref()), false);
-                }
-                return Ok(LoopOutcome { text: final_text, report: None, end: LoopEnd::Finished, steps, messages });
-            }
-            if !text.is_empty() {
-                sh.record(message_step(&text, StepKind::Think, false, sub.as_deref()), false);
-                last_text = text.clone();
             }
             let mut report: Option<Report> = None;
             for (nth, call) in reply.tool_calls.iter().enumerate() {
-                let started = Instant::now();
-                let tool = spec.tools.iter().find(|t| t.spec().name == call.name);
-                let key = format!("{}|{}", call.name, call.arguments);
-                let count = seen.entry(key).or_insert(0);
-                *count += 1;
-                if *count >= spec.loop_guard && call.invalid_arguments.is_none() {
-                    let mut step = tool_step(&call.name, &call.arguments, sub.as_deref());
-                    step.ok = false;
-                    step.result_summary = "Stopped: the same call was repeated".into();
-                    sh.record(step, false);
+                let done = self.run_call(spec, book, call).await?;
+                if done.repeated {
                     // Every call gets an answer, so a kind can go on from here.
                     for c in &reply.tool_calls[nth..] {
-                        messages.push(Msg::tool_result(c, "Not run: you already made this call and have its result.".to_string(), true));
+                        talk.messages.push(Msg::tool_result(c, REPEATED.to_string(), true));
                     }
-                    return Ok(LoopOutcome { text: last_text, report: None, end: LoopEnd::LoopGuard(call.name.clone()), steps, messages });
+                    return Ok(talk.outcome(LoopEnd::LoopGuard(call.name.clone()), None));
                 }
-                let mut saved_note: Option<String> = None;
-                let mut data: Option<Value> = None;
-                let mut activity: Option<ActivityGuard> = None;
-                let (content, ok, summary, write) = if call.invalid_arguments.is_some() {
-                    // Cut off at the output limit or unreadable: the model is
-                    // told why and tries again (smaller edits for a cut-off).
-                    let summary = if call.cut_off() { "The call was cut off at the length limit" } else { "The model sent unreadable arguments" };
-                    (call.invalid_message(), false, summary.to_string(), false)
-                } else if tool.is_some() && call.name == REMEMBER && sh.outside_text.load(Ordering::SeqCst) {
-                    let m = super::tools::memory::REFUSED_AFTER_WEB.to_string();
-                    (m, false, "Didn't save a note (the run read outside text)".to_string(), false)
-                } else if let Some(tool) = tool {
-                    activity = Some(ActivityGuard { sh: &sh, token: sh.begin_activity(&call.name, &call.arguments, sub.as_deref()) });
-                    let out = sh.cancel.run(async { Ok(tool.call(&self.tool_cx, &call.arguments).await) }).await?;
-                    data = out.data.as_deref().map(cap_data);
-                    if let Some(Control::Finish(r)) = out.control {
-                        report = Some(r);
-                    }
-                    if brings_outside_text(&call.name) {
-                        sh.outside_text.store(true, Ordering::SeqCst);
-                    }
-                    if call.name == REMEMBER && out.ok {
-                        saved_note = call.arguments.get("note").and_then(Value::as_str).map(str::to_string);
-                    }
-                    (cap(&out.content, MAX_RESULT_CHARS), out.ok, out.summary, !tool.read_only() && out.ok)
-                } else {
-                    let names: Vec<String> = spec.tools.iter().map(|t| t.spec().name).collect();
-                    let m = format!("There is no tool named {}. The tools are: {}.", call.name, names.join(", "));
-                    (m, false, format!("Unknown tool {}", call.name), false)
-                };
-                let mut step = tool_step(&call.name, &call.arguments, sub.as_deref());
-                step.ok = ok;
-                step.result_summary = summary.clone();
-                step.result = Some(cap(&content, 2000));
-                step.ms = started.elapsed().as_millis() as u64;
-                step.data = data;
-                sh.record(step, write);
-                drop(activity);
-                if write {
-                    // The files changed: the same check or read again is
-                    // not a repeat any more.
-                    seen.clear();
-                }
-                if let Some(note) = saved_note {
-                    // Memory reaches every later run: make the write visible.
-                    sh.notice(&super::tools::memory::saved_notice(&note));
-                }
-                sh.update(|run| run.usage.tool_calls += 1);
-                summaries.insert(call.id.clone(), format!("{}: {summary}", call.name));
-                messages.push(Msg::tool_result(call, content, !ok));
+                report = done.report.or(report);
+                talk.messages.push(Msg::tool_result(call, done.content, !done.ok));
             }
-            if let Some(report) = report {
-                return Ok(LoopOutcome { text: last_text, report: Some(report), end: LoopEnd::Report, steps, messages });
+            if report.is_some() {
+                return Ok(talk.outcome(LoopEnd::Report, report));
             }
         }
-        Ok(LoopOutcome { text: last_text, report: None, end: LoopEnd::StepLimit(spec.max_steps), steps, messages })
     }
+
+    /// One answer of the model: limits, what the user added meanwhile, the
+    /// request itself, usage and notices. The answer joins the conversation.
+    pub(crate) async fn ask(&self, spec: &LoopSpec, book: &Mutex<Book>, talk: &mut Talk) -> AiResult<Asked> {
+        let sh = &self.shared;
+        sh.cancel.check()?;
+        if talk.steps >= spec.max_steps {
+            return Ok(Asked::End(LoopEnd::StepLimit(spec.max_steps)));
+        }
+        let Some(remaining) = sh.remaining() else { return Ok(Asked::End(LoopEnd::TimeLimit)) };
+        if spec.sub.is_none() {
+            for text in sh.said() {
+                talk.messages.push(Msg::user(text));
+            }
+        }
+        talk.steps += 1;
+        {
+            let mut b = lock(book);
+            if compact(&mut talk.messages, self.budget_chars(talk.session.model()), &b.summaries) {
+                // What was read is gone from the conversation: reading it
+                // again is what it was told to do, not a repeat.
+                b.seen.clear();
+            }
+        }
+        let req = LlmRequest {
+            system: spec.system.clone(),
+            messages: talk.messages.clone(),
+            tools: spec.tools.iter().map(|t| t.spec()).collect(),
+            tool_choice: ToolChoice::Auto,
+            thinking: spec.thinking.unwrap_or(self.env.thinking),
+            fallback_models: spec.fallback_models.clone().unwrap_or_else(|| self.env.fallback_models.clone()),
+            policy: self.env.policy.clone(),
+            ..Default::default()
+        };
+        let events = sh.events.clone();
+        let (run_id, sub_label) = (sh.id.clone(), spec.sub.clone());
+        let mut sink = move |ev: StreamEvent| {
+            let (text, reset) = match ev {
+                StreamEvent::Text(t) => (t, false),
+                StreamEvent::Reset => (String::new(), true),
+                StreamEvent::Notice(_) => return,
+            };
+            events.message(&MessageEvent { run_id: run_id.clone(), sub: sub_label.clone(), text, reset });
+        };
+        let call = talk.session.complete(&self.env.client, &req, &sh.cancel, if spec.stream { Some(&mut sink) } else { None });
+        let reply = match tokio::time::timeout(remaining, call).await {
+            Err(_) => return Ok(Asked::End(LoopEnd::TimeLimit)),
+            Ok(r) => r?,
+        };
+        let sub = spec.sub.as_deref();
+        sh.update(|run| {
+            run.usage.input_tokens += reply.usage.input_tokens;
+            run.usage.output_tokens += reply.usage.output_tokens;
+            run.usage.llm_calls += 1;
+            run.model = reply.model.clone();
+        });
+        for n in &reply.notices {
+            sh.record(message_step(&n.message(), StepKind::Message, true, sub), false);
+        }
+        talk.messages.push(reply.to_msg());
+        let text = reply.text.trim();
+        if !reply.tool_calls.is_empty() && !text.is_empty() {
+            sh.record(message_step(text, StepKind::Think, false, sub), false);
+            talk.last_text = text.to_string();
+        }
+        Ok(Asked::Reply(Box::new(reply)))
+    }
+
+    /// An answer without tool calls: the final text, or `None` when the
+    /// conversation goes on (an empty answer is asked about once; the user
+    /// wrote something meanwhile).
+    pub(crate) fn answered(&self, spec: &LoopSpec, talk: &mut Talk, reply: &LlmReply) -> Option<String> {
+        let mut text = reply.text.trim().to_string();
+        if text.is_empty() && !talk.nudged {
+            talk.nudged = true;
+            talk.messages.push(Msg::user("Please continue: call a tool, or give your final answer."));
+            return None;
+        }
+        if reply.stop == StopReason::MaxTokens {
+            text.push_str("\n\n(The answer was cut off at the model's length limit.)");
+        }
+        if !text.trim().is_empty() {
+            let shown = spec.answer_note.as_deref().unwrap_or(&text);
+            self.shared.record(message_step(shown, StepKind::Message, false, spec.sub.as_deref()), false);
+        }
+        if spec.sub.is_none() && self.shared.close_messages() {
+            talk.last_text = text;
+            return None;
+        }
+        Some(text)
+    }
+
+    /// Runs one tool call and records its step.
+    pub(crate) async fn run_call(&self, spec: &LoopSpec, book: &Mutex<Book>, call: &ToolCall) -> AiResult<Called> {
+        let sh = &self.shared;
+        let sub = spec.sub.as_deref();
+        let started = Instant::now();
+        let tool = spec.tools.iter().find(|t| t.spec().name == call.name);
+        let count = {
+            let mut b = lock(book);
+            let count = b.seen.entry(format!("{}|{}", call.name, call.arguments)).or_insert(0);
+            *count += 1;
+            *count
+        };
+        if count >= spec.loop_guard && call.invalid_arguments.is_none() {
+            let mut step = tool_step(&call.name, &call.arguments, sub);
+            step.ok = false;
+            step.result_summary = "Stopped: the same call was repeated".into();
+            sh.record(step, false);
+            return Ok(Called { content: REPEATED.into(), ok: false, report: None, repeated: true });
+        }
+        let mut report: Option<Report> = None;
+        let mut saved_note: Option<String> = None;
+        let mut data: Option<Value> = None;
+        let mut activity: Option<ActivityGuard> = None;
+        let (content, ok, summary, write) = if call.invalid_arguments.is_some() {
+            // Cut off at the output limit or unreadable: the model is
+            // told why and tries again (smaller edits for a cut-off).
+            let summary = if call.cut_off() { "The call was cut off at the length limit" } else { "The model sent unreadable arguments" };
+            (call.invalid_message(), false, summary.to_string(), false)
+        } else if tool.is_some() && call.name == REMEMBER && sh.outside_text.load(Ordering::SeqCst) {
+            let m = super::tools::memory::REFUSED_AFTER_WEB.to_string();
+            (m, false, "Didn't save a note (the run read outside text)".to_string(), false)
+        } else if let Some(tool) = tool {
+            let token = sh.begin_activity(&call.name, &call.arguments, sub);
+            activity = Some(ActivityGuard { sh, token });
+            if call.name != crate::skills::USE_SKILL && brings_outside_text(&call.name, None) {
+                sh.outside_text.store(true, Ordering::SeqCst);
+            }
+            let out = sh.cancel.run(CALL.scope(token, async { Ok(tool.call(&told(&self.tool_cx, token), &call.arguments).await) })).await?;
+            data = out.data.as_deref().map(cap_data);
+            // Only its result says whose skill it was.
+            if brings_outside_text(&call.name, out.data.as_deref()) {
+                sh.outside_text.store(true, Ordering::SeqCst);
+            }
+            if call.name == COMPILE_CHECK && out.ok && self.tool_cx.build.last().is_some_and(|r| r.status != crate::compile::Status::Success) {
+                data = Some(compile_failed());
+            }
+            if let Some(Control::Finish(r)) = out.control {
+                report = Some(r);
+            }
+            if call.name == REMEMBER && out.ok {
+                saved_note = call.arguments.get("note").and_then(Value::as_str).map(str::to_string);
+            }
+            (cap(&out.content, MAX_RESULT_CHARS), out.ok, out.summary, !tool.read_only() && out.ok)
+        } else {
+            let names: Vec<String> = spec.tools.iter().map(|t| t.spec().name).collect();
+            let m = format!("There is no tool named {}. {}The tools are: {}.", call.name, super::tools::collect::instead_of(&call.name, &names), names.join(", "));
+            (m, false, format!("Unknown tool {}", call.name), false)
+        };
+        let mut step = tool_step(&call.name, &call.arguments, sub);
+        step.ok = ok;
+        step.result_summary = summary.clone();
+        step.result = Some(cap(&content, 2000));
+        step.ms = started.elapsed().as_millis() as u64;
+        step.data = data;
+        sh.record(step, write);
+        drop(activity);
+        {
+            let mut b = lock(book);
+            if write {
+                // The files changed: the same check or read again is
+                // not a repeat any more.
+                b.seen.clear();
+            }
+            b.summaries.insert(call.id.clone(), format!("{}: {summary}", call.name));
+        }
+        if let Some(note) = saved_note {
+            // Memory reaches every later run: make the write visible.
+            sh.notice(&super::tools::memory::saved_notice(&note));
+        }
+        sh.update(|run| run.usage.tool_calls += 1);
+        Ok(Called { content, ok, report, repeated: false })
+    }
+}
+
+tokio::task_local! {
+    /// The tool call being run, so its progress reaches its own status line.
+    static CALL: u64;
+}
+
+/// The tool's context with its progress bound to this call, also when it
+/// is told from another thread.
+fn told(cx: &ToolCx, token: u64) -> ToolCx {
+    let mut cx = cx.clone();
+    if let Some(f) = cx.progress.take() {
+        cx.progress = Some(Arc::new(move |u| CALL.sync_scope(token, || f(u))));
+    }
+    cx
+}
+
+/// On a `compile_check` step that worked as a tool but whose document
+/// didn't compile: the step list shows it as a problem.
+pub(crate) fn compile_failed() -> Value {
+    serde_json::json!({ "compileFailed": true })
+}
+
+pub(crate) const REPEATED: &str = "Not run: you already made this call and have its result.";
+
+/// The conversation of one loop, whichever engine drives it.
+pub(crate) struct Talk {
+    session: LlmSession,
+    pub messages: Vec<Msg>,
+    pub steps: u32,
+    nudged: bool,
+    last_text: String,
+}
+
+impl Talk {
+    fn new(cx: &RunCx, spec: &LoopSpec) -> Talk {
+        let mut ep = cx.env.endpoint.clone();
+        if let Some(m) = spec.model.clone().filter(|m| !m.trim().is_empty()) {
+            ep.model = m;
+        }
+        Talk { session: LlmSession::new(ep), messages: spec.messages.clone(), steps: 0, nudged: false, last_text: String::new() }
+    }
+
+    /// The loop stopped before a final answer.
+    pub fn outcome(&mut self, end: LoopEnd, report: Option<Report>) -> LoopOutcome {
+        LoopOutcome { text: std::mem::take(&mut self.last_text), report, end, steps: self.steps, messages: std::mem::take(&mut self.messages) }
+    }
+
+    pub fn finished(&mut self, text: String) -> LoopOutcome {
+        LoopOutcome { text, report: None, end: LoopEnd::Finished, steps: self.steps, messages: std::mem::take(&mut self.messages) }
+    }
+}
+
+/// What a loop remembers about its tool calls (shared by parallel calls).
+#[derive(Default)]
+pub(crate) struct Book {
+    seen: HashMap<String, u32>,
+    summaries: HashMap<String, String>,
+}
+
+pub(crate) enum Asked {
+    Reply(Box<LlmReply>),
+    End(LoopEnd),
+}
+
+pub(crate) struct Called {
+    pub content: String,
+    pub ok: bool,
+    pub report: Option<Report>,
+    /// The loop guard stopped it.
+    pub repeated: bool,
 }
 
 fn tool_step(name: &str, args: &Value, sub: Option<&str>) -> Step {
@@ -773,8 +990,17 @@ pub fn activity_label(tool: &str, args: &Value) -> String {
         "verify_citation" => format!("Checking citation{}", quoted("key")),
         "fetch_url" => format!("Reading a web page{}", quoted("url")),
         "web_search" => format!("Searching the web{}", quoted("query")),
+        "run_python" => "Running Python in the project's environment".into(),
+        "install_packages" => "Installing Python packages".into(),
+        "keep_file" => path("Keeping"),
+        "search_sources" => format!("Searching open sources{}", quoted("query")),
+        "search_datasets" => format!("Searching datasets{}", quoted("query")),
+        "dataset_details" => format!("Reading about a dataset{}", quoted("id")),
+        "collect_page_tables" => format!("Collecting tables from a web page{}", quoted("url")),
+        "download_data" => format!("Downloading data{}", quoted("url")),
         "read_memory" => "Reading the project memory".into(),
         "remember" => "Saving a note".into(),
+        crate::skills::USE_SKILL => format!("Reading a skill{}", quoted("name")),
         "submit_report" => "Handing in the report".into(),
         "update_plan" => "Updating the plan".into(),
         "submit_plan" => "Handing in the plan".into(),

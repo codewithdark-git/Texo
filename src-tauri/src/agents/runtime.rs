@@ -30,7 +30,7 @@ use super::tools::build::BuildState;
 use super::tools::memory;
 use super::tools::registry::{BoxFut, ToolCx};
 use super::types::{
-    now, one_line, AgentRun, ApplyResult, Changeset, Decision, FileState, RunStatus, RunSummary, StartRequest,
+    now, one_line, AgentRun, ApplyResult, Attachment, Changeset, Decision, DirtyBuffer, FileState, RunLimits, RunStatus, RunSummary, StartRequest, StepKind,
 };
 
 /// Runs working at the same time; more wait in the queue.
@@ -127,8 +127,19 @@ impl AgentRuntime {
         *lock(&self.inner.limit)
     }
 
+    #[cfg(test)]
+    pub fn live_now(&self, id: &str) -> bool {
+        self.live(id).is_some()
+    }
+
     fn live(&self, id: &str) -> Option<Arc<RunShared>> {
         lock(&self.inner.live).get(id).cloned()
+    }
+
+    /// What a task will roughly take.
+    pub fn estimate(&self, root: &Path, kind: &str, options: &super::types::RunOptions) -> AppResult<super::estimate::Estimate> {
+        let k = self.inner.kinds.get(kind).ok_or_else(|| AppError::msg("Texo doesn't know this kind of task."))?;
+        Ok(super::estimate::estimate(root, k.id(), options, k.limits()))
     }
 
     /// Starts a run in the background; it is `queued` until a slot frees.
@@ -138,7 +149,7 @@ impl AgentRuntime {
             .kinds
             .get(&request.kind)
             .ok_or_else(|| AppError::msg(format!("Texo doesn't know an agent called \"{}\".", request.kind.trim())))?;
-        if request.prompt.trim().is_empty() && request.attachments.is_empty() && kind.id() != "fixer" {
+        if request.prompt.trim().is_empty() && request.attachments.is_empty() && !matches!(kind.id(), "fixer" | "reviewer" | "polish") {
             return Err(AppError::msg("Write what the agent should do first."));
         }
         // Refuse unusable attachments now, before anything is queued.
@@ -167,8 +178,20 @@ impl AgentRuntime {
             ..Default::default()
         };
         journal::save(&root, &run)?;
+        // Files taken from the project are read again; the others exist
+        // nowhere else.
+        if request.attachments.iter().any(|a| a.path.is_none()) {
+            if let Err(e) = journal::save_input(&root, &run.id, &request.attachments) {
+                eprintln!("texo: couldn't keep the attached files of an AI run: {e}");
+            }
+        }
+        Ok(self.launch(root, request, run, None, kind))
+    }
+
+    /// Queues a run that is written down already.
+    fn launch(&self, root: PathBuf, request: StartRequest, run: AgentRun, previous: Option<AgentRun>, kind: Arc<dyn AgentKind>) -> RunSummary {
         let summary = run.summary();
-        let shared = Arc::new(RunShared::new(root, request, run, self.inner.events.clone(), self.inner.sem.clone()));
+        let shared = Arc::new(RunShared::new(root, request, run, previous, self.inner.events.clone(), self.inner.sem.clone()));
         lock(&self.inner.live).insert(shared.id.clone(), shared.clone());
         self.inner.events.run_updated(&summary);
         let inner = self.inner.clone();
@@ -178,7 +201,66 @@ impl AgentRuntime {
             lock(&shared.permit).take();
             lock(&inner.live).remove(&shared.id);
         });
-        Ok(summary)
+        summary
+    }
+
+    /// The request that started a run, with its attached files. The second
+    /// value counts files that are gone.
+    fn request_of(&self, root: &Path, run: &AgentRun, dirty_buffers: Vec<DirtyBuffer>) -> (StartRequest, usize) {
+        let attachments = journal::load_input(root, &run.id).unwrap_or_else(|| {
+            let kept = run.attachments.iter().filter(|a| a.path.as_ref().is_some_and(|p| root.join(p).is_file()));
+            kept.map(|a| Attachment { name: a.name.clone(), mime: a.mime.clone(), path: a.path.clone(), ..Default::default() }).collect()
+        });
+        let lost = run.attachments.len().saturating_sub(attachments.len());
+        let request = StartRequest {
+            kind: run.kind.clone(),
+            profile_id: run.profile_id.clone(),
+            prompt: run.prompt.clone(),
+            attachments,
+            dirty_buffers,
+            options: run.options.clone(),
+        };
+        (request, lost)
+    }
+
+    /// Starts a finished run's request again from the beginning, as a new
+    /// run. Returns how many attached files are gone, too.
+    pub fn retry(&self, root: PathBuf, id: &str, dirty_buffers: Vec<DirtyBuffer>) -> AppResult<(RunSummary, usize)> {
+        let run = self.get(&root, id)?;
+        let (request, lost) = self.request_of(&root, &run, dirty_buffers);
+        Ok((self.start(root, run.project, request)?, lost))
+    }
+
+    /// Goes on with a run that stopped early, from what it had done: its
+    /// changes not decided yet, its plan and its checkpoint. `limits`
+    /// replaces the step and time limits.
+    pub fn continue_run(&self, root: PathBuf, id: &str, dirty_buffers: Vec<DirtyBuffer>, limits: RunLimits) -> AppResult<RunSummary> {
+        let _guard = lock(&self.inner.edit);
+        if self.live(id).is_some() {
+            return Err(AppError::msg("This task is still working."));
+        }
+        let previous = self.get(&root, id)?;
+        if !previous.can_continue() {
+            return Err(AppError::msg("There is nothing to continue in this task. Start it again instead."));
+        }
+        let kind = self.inner.kinds.get(&previous.kind).ok_or_else(|| AppError::msg("Texo doesn't know this kind of task any more."))?;
+        let (mut request, _) = self.request_of(&root, &previous, dirty_buffers);
+        request.options.max_steps = limits.max_steps.or(request.options.max_steps);
+        request.options.timeout_secs = limits.timeout_secs.or(request.options.timeout_secs);
+        let budget = request.options.max_steps.unwrap_or(kind.limits().max_steps).clamp(1, 200);
+        let run = AgentRun {
+            status: RunStatus::Queued,
+            started_at: now(),
+            finished_at: None,
+            error: None,
+            awaiting: None,
+            deadline_at: None,
+            max_steps: previous.steps.len() as u32 + budget,
+            options: request.options.clone(),
+            ..previous.clone()
+        };
+        journal::save(&root, &run)?;
+        Ok(self.launch(root, request, run, Some(previous), kind))
     }
 
     /// The project's runs, newest first (live runs as they are now).
@@ -248,6 +330,12 @@ impl AgentRuntime {
     pub fn respond(&self, id: &str, input: Value) -> AppResult<()> {
         let sh = self.live(id).ok_or_else(|| AppError::msg("That run isn't running any more."))?;
         sh.respond(input).map_err(|_| AppError::msg("That run isn't waiting for an answer."))
+    }
+
+    /// Passes a message from the user to a working agent. False when it
+    /// can't take one now.
+    pub fn say(&self, id: &str, text: &str) -> bool {
+        self.live(id).is_some_and(|sh| sh.say(text))
     }
 
     pub fn changeset(&self, root: &Path, id: &str) -> AppResult<Changeset> {
@@ -347,6 +435,11 @@ async fn drive(inner: &Inner, sh: &Arc<RunShared>, kind: &dyn AgentKind) -> AiRe
         let p = attach::prepare(&o, &sh.request.prompt, &sh.request.attachments, vision)
             .map_err(|e| AiError::new(Kind::InvalidInput, e.to_string()))?;
         for (dest, text) in &p.saves {
+            // A run that goes on did this before; the user may even have
+            // decided about the file.
+            if sh.previous.as_ref().is_some_and(|prev| prev.changeset.iter().any(|c| c.file == *dest)) {
+                continue;
+            }
             o.write(dest, text, "Attachment saved into the project").map_err(|e| AiError::new(Kind::InvalidInput, e.to_string()))?;
         }
         p
@@ -369,7 +462,8 @@ async fn drive(inner: &Inner, sh: &Arc<RunShared>, kind: &dyn AgentKind) -> AiRe
     });
 
     let build = Arc::new(BuildState::new(&sh.id, env.build.clone()));
-    let _cleanup = Cleanup(build.clone());
+    let code = env.code.clone().map(|c| super::tools::code::CodeState::new(&sh.id, c));
+    let _cleanup = Cleanup(build.clone(), code.clone());
     let tool_cx = ToolCx {
         root: sh.root.clone(),
         run_id: sh.id.clone(),
@@ -377,12 +471,13 @@ async fn drive(inner: &Inner, sh: &Arc<RunShared>, kind: &dyn AgentKind) -> AiRe
         overlay: sh.overlay.clone(),
         build,
         net: env.net.clone(),
+        code,
         cancel: sh.cancel.clone(),
         progress: Some(sh.progress_sink()),
     };
     let cx = RunCx {
         shared: sh.clone(),
-        system_extra: system_extra(&sh.root, &sh.request),
+        system_extra: system_extra(&sh.root, &sh.request, sh.previous.as_ref()),
         env,
         tool_cx,
         user_parts: prepared.parts,
@@ -392,16 +487,19 @@ async fn drive(inner: &Inner, sh: &Arc<RunShared>, kind: &dyn AgentKind) -> AiRe
 }
 
 /// Removes the shadow compile folder however the run ends.
-struct Cleanup(Arc<BuildState>);
+struct Cleanup(Arc<BuildState>, Option<super::tools::code::CodeState>);
 
 impl Drop for Cleanup {
     fn drop(&mut self) {
         self.0.cleanup();
+        if let Some(c) = &self.1 {
+            c.cleanup();
+        }
     }
 }
 
 /// Project facts, profile instructions and memory for the system prompt.
-fn system_extra(root: &Path, req: &StartRequest) -> String {
+fn system_extra(root: &Path, req: &StartRequest, previous: Option<&AgentRun>) -> String {
     let mut s = String::new();
     if let Some(meta) = project::read_meta(root) {
         s.push_str("\n\nThe project");
@@ -421,9 +519,42 @@ fn system_extra(root: &Path, req: &StartRequest) -> String {
     if let Some(i) = req.options.instructions.as_deref().map(str::trim).filter(|i| !i.is_empty()) {
         s.push_str(&format!("\n\nInstructions from the user's profile:\n{}", super::types::cap(i, super::profiles::MAX_INSTRUCTIONS_CHARS)));
     }
+    if let Some(c) = &req.options.context {
+        s.push_str(&c.text());
+    }
     let mem = memory::read(root);
     if !mem.trim().is_empty() {
         s.push_str(&format!("\n\n{}\n{}", memory::PROMPT_HEADING, super::types::cap(mem.trim(), 3000)));
+    }
+    s.push_str(&crate::skills::prompt(root));
+    if let Some(p) = previous {
+        s.push_str(&earlier_work(p));
+    }
+    s
+}
+
+/// Steps of the earlier part a continued run is told about.
+const EARLIER_STEPS: usize = 40;
+
+/// What a continued run is told about the part before it stopped.
+fn earlier_work(p: &AgentRun) -> String {
+    let mut s = "\n\nYou are continuing this task: an earlier part of it stopped before it was finished. Don't do finished work again. Read a file again before you change it.".to_string();
+    let files = |pick: &dyn Fn(FileState) -> bool| p.changeset.iter().filter(|c| pick(c.state)).map(|c| c.file.as_str()).collect::<Vec<_>>().join(", ");
+    for (what, list) in [
+        ("Files you changed (you see your versions)", files(&|f| matches!(f, FileState::Pending | FileState::Conflict))),
+        ("Changes the user saved into the project", files(&|f| f == FileState::Applied)),
+        ("Changes the user turned down (don't make them again)", files(&|f| f == FileState::Rejected)),
+    ] {
+        if !list.is_empty() {
+            s.push_str(&format!("\n{what}: {list}."));
+        }
+    }
+    let steps: Vec<&str> = p.steps.iter().filter(|s| s.kind == StepKind::ToolCall && s.ok).map(|s| s.result_summary.as_str()).collect();
+    if !steps.is_empty() {
+        s.push_str("\nWhat you did last:");
+        for step in &steps[steps.len().saturating_sub(EARLIER_STEPS)..] {
+            s.push_str(&format!("\n- {step}"));
+        }
     }
     s
 }
@@ -436,10 +567,10 @@ async fn finish(sh: &Arc<RunShared>, kind: &dyn AgentKind, result: AiResult<Outc
     // For every kind: build configuration, scripts and shell escape.
     super::safety::check(&mut changes);
     sh.update(|run| {
-        run.changeset = changes;
+        run.changeset = sh.with_settled(changes);
         run.finished_at = Some(now());
         run.awaiting = None;
-        let has_changes = !run.changeset.is_empty();
+        let has_changes = run.changeset.iter().any(|c| !matches!(c.state, FileState::Applied | FileState::Rejected));
         match result {
             Ok(o) => {
                 run.final_message = o.message;
@@ -469,11 +600,19 @@ async fn finish(sh: &Arc<RunShared>, kind: &dyn AgentKind, result: AiResult<Outc
         run.deadline_at = None;
     });
     let run = sh.snapshot();
+    // A finished run needs its attached files and its checkpoint no more.
+    if run.error.is_none() && matches!(run.status, RunStatus::Done | RunStatus::AwaitingReview) {
+        journal::remove_input(&sh.root, &sh.id);
+        if run.checkpoint.is_some() && !kind.keeps_checkpoint() {
+            sh.update(|run| run.checkpoint = None);
+        }
+    }
     let auto = run.options.auto_apply
+        && kind.may_auto_apply()
         && run.status == RunStatus::AwaitingReview
         // Half a job is never saved without the user seeing it.
         && run.error.is_none()
-        && run.changeset.iter().all(|c| c.attention.is_empty() && c.state == FileState::Pending)
+        && run.changeset.iter().filter(|c| c.state != FileState::Applied && c.state != FileState::Rejected).all(|c| c.attention.is_empty() && c.state == FileState::Pending)
         && !sh.deleted.load(Ordering::SeqCst);
     if !auto {
         return;
@@ -482,7 +621,7 @@ async fn finish(sh: &Arc<RunShared>, kind: &dyn AgentKind, result: AiResult<Outc
     let label = kind.label().to_string();
     let applied = tokio::task::spawn_blocking(move || {
         let decisions: Vec<Decision> =
-            run.changeset.iter().map(|c| Decision { file: c.file.clone(), accept: true, ..Default::default() }).collect();
+            run.changeset.iter().filter(|c| c.state == FileState::Pending).map(|c| Decision { file: c.file.clone(), accept: true, ..Default::default() }).collect();
         let plan = changeset::plan(&root, &run, &decisions, &label)?;
         let outcome = match &plan.request {
             Some(req) => Some(crate::history::apply_changeset(&root, req)?),

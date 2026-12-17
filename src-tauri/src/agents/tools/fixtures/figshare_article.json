@@ -1,0 +1,37 @@
+{
+ "files": [
+  {
+   "id": 72488956,
+   "name": "Table 4_Exploratory assessment of spray-disinfection practices and airborne microbial indicators in beef cattle sheds.xlsx",
+   "size": 84512,
+   "is_link_only": false,
+   "download_url": "https://ndownloader.figshare.com/files/72488956",
+   "supplied_md5": "ae347d2942f2adee6d1087fe575f201d",
+   "computed_md5": "ae347d2942f2adee6d1087fe575f201d",
+   "mimetype": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  }
+ ],
+ "authors": [
+  {
+   "full_name": "Jiancheng Qi"
+  },
+  {
+   "full_name": "Fangyuan Huang"
+  }
+ ],
+ "figshare_url": "https://frontiersin.figshare.com/articles/dataset/Table_4_Exploratory_assessment_of_spray-disinfection_practices_and_airborne_microbial_indicators_in_beef_cattle_sheds_xlsx/35295334",
+ "description": "<p>Indoor air quality in cattle sheds significantly affects the health of both cattle and workers. Poor management often results in infectious disease outbreaks and reduced beef production. Spray disinfection is commonly employed to improve air quality, yet its parameters are usually determined by f",
+ "license": {
+  "value": 1,
+  "name": "CC BY 4.0",
+  "url": "https://creativecommons.org/licenses/by/4.0/"
+ },
+ "citation": "Qi, Jiancheng; Huang, Fangyuan; Yu, Xin; Wang, Yixin; Mo, Quan; Gan, Linli; et al. (2026). Table 4_Exploratory assessment of spray-disinfection practices and airborne microbial indicators in beef cattle sheds.xlsx. Frontiers. Dataset. https://doi.org/10.3389/fvets.2026.1944885.s001",
+ "id": 35295334,
+ "title": "Table 4_Exploratory assessment of spray-disinfection practices and airborne microbial indicators in beef cattle sheds.xlsx",
+ "doi": "10.3389/fvets.2026.1944885.s001",
+ "published_date": "2026-12-11T12:46:29Z",
+ "size": 84512,
+ "defined_type_name": "dataset",
+ "url_public_html": "https://frontiersin.figshare.com/articles/dataset/Table_4_Exploratory_assessment_of_spray-disinfection_practices_and_airborne_microbial_indicators_in_beef_cattle_sheds_xlsx/35295334"
+}

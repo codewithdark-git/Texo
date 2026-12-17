@@ -24,7 +24,7 @@ use crate::error::{AppError, AppResult};
 use crate::AppState;
 
 pub mod checklist;
-mod pages;
+pub(crate) mod pages;
 mod scan;
 pub mod venues;
 

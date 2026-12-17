@@ -8,12 +8,14 @@ import { Button, Modal } from "../../components/Dialog";
 import { Choice, Toggle } from "../../components/settingsControls";
 import { inputClass, textareaClass } from "../../components/ui/Input";
 import { errorText } from "../../lib/api";
-import { agentsApi, newProfile, profilesApi, type AgentProfile, type ProfileScope, type RunSummary } from "../../lib/agentsApi";
+import { agentsApi, newProfile, profilesApi, type AgentProfile, type ProfileScope, type RunContext, type RunSummary } from "../../lib/agentsApi";
 import { reviewApi, type Check, type ReviewSetup, type Strictness, type VenuePreset } from "../../lib/reviewApi";
 import { toast } from "../../ui";
 import { revealSource } from "../../workspace/EditorPane";
 import { dirtyBuffers } from "../chat/composerActions";
 import { useAiPanel } from "../panel/aiPanelStore";
+import { EstimateLine, useEstimate } from "../agents/EstimateLine";
+import { LimitFields, limitsOf, NO_LIMITS } from "../agents/LimitFields";
 import { ProfileModelPicker } from "../agents/NewTaskDialog";
 import { ChecklistView } from "./ChecklistView";
 import {
@@ -39,12 +41,16 @@ export interface ReviewSetupDialogProps {
   initialProfileId?: string | null;
   /** Words for the Focus field (e.g. typed in the chat box); the profile's own focus is kept when empty. */
   initialFocus?: string;
+  /** The model picked in the chat box. */
+  initialModel?: string;
+  /** What you were looking at and talking about. */
+  context?: RunContext;
   onClose: () => void;
   /** Called after the run was started (the dialog closes itself). */
   onStarted?: (run: RunSummary) => void;
 }
 
-export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onClose, onStarted }: ReviewSetupDialogProps) {
+export function ReviewSetupDialog({ project, initialProfileId, initialFocus, initialModel, context, onClose, onStarted }: ReviewSetupDialogProps) {
   const [presets, setPresets] = useState<VenuePreset[] | null>(null);
   const [profiles, setProfiles] = useState<AgentProfile[]>([]);
   const [profileId, setProfileId] = useState<string>(initialProfileId || "reviewer");
@@ -55,7 +61,10 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
   const [checking, setChecking] = useState(false);
   const [starting, setStarting] = useState(false);
   const [savingAs, setSavingAs] = useState(false);
-  const [model, setModel] = useState("");
+  const [model, setModel] = useState(initialModel ?? "");
+  const [limits, setLimits] = useState(NO_LIMITS);
+  const chosenLimits = limitsOf(limits);
+  const estimate = useEstimate(project, "reviewer", { ...chosenLimits, extra: { review: { reviewers: setup?.reviewers ?? 3 } } });
 
   useEffect(() => {
     let live = true;
@@ -107,10 +116,14 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
   };
 
   const start = async () => {
-    if (!setup || problems.length || starting) return;
+    if (!setup || problems.length || starting || !chosenLimits) return;
+    const request = reviewRequest(setup, preset, { profile, exports, dirtyBuffers: dirtyBuffers(), model });
     setStarting(true);
     try {
-      const run = await agentsApi.start(project, reviewRequest(setup, preset, { profile, exports, dirtyBuffers: dirtyBuffers(), model }));
+      const run = await agentsApi.start(project, {
+        ...request,
+        options: { ...request.options, ...chosenLimits, ...(context ? { context } : {}) },
+      });
       toast("The review started. It runs in the background; you find the report under Background tasks.", "success");
       useAiPanel.getState().show("agents");
       onStarted?.(run);
@@ -330,6 +343,11 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         </ul>
       )}
 
+      <div className="mt-4 space-y-3">
+        <LimitFields stepsLabel="Steps for each reviewer, at most" value={limits} onChange={setLimits} usual={estimate ? { steps: estimate.maxSteps, minutes: estimate.maxMinutes } : undefined} />
+        <EstimateLine estimate={estimate} />
+      </div>
+
       {savingAs ? (
         <SaveProfileForm
           project={project}
@@ -354,7 +372,7 @@ export function ReviewSetupDialog({ project, initialProfileId, initialFocus, onC
         )}
         <span className="flex-1" />
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={() => void start()} disabled={starting || problems.length > 0}>
+        <Button variant="primary" onClick={() => void start()} disabled={starting || problems.length > 0 || !chosenLimits}>
           {starting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Start review
         </Button>
       </div>

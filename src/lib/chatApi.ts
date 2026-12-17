@@ -29,7 +29,8 @@ export interface StoredAttachment {
 }
 
 export interface ContextItem {
-  kind: "currentFile" | "selection" | "mention";
+  /** `skill`: picked with "/name"; `file` is what it is called. */
+  kind: "currentFile" | "selection" | "mention" | "skill";
   file: string;
   startLine?: number;
   endLine?: number;
@@ -67,11 +68,19 @@ export interface ChatMessage {
   contextText?: string;
   tools?: ToolUse[];
   proposedTask?: ProposedTask;
+  /** All of them, when there is more than one (see `suggestedTasks`). */
+  proposedTasks?: ProposedTask[];
   model?: string;
   usage?: ChatUsage;
   notices?: string[];
   error?: ChatMessageError;
   stopped?: boolean;
+}
+
+/** Every task an answer suggests, in order. */
+export function suggestedTasks(m: Pick<ChatMessage, "proposedTask" | "proposedTasks">): ProposedTask[] {
+  if (m.proposedTasks?.length) return m.proposedTasks;
+  return m.proposedTask ? [m.proposedTask] : [];
 }
 
 export interface Chat {
@@ -123,8 +132,12 @@ export interface ChatSendRequest {
   currentFile?: ChatCurrentFile;
   /** Unsaved editor buffers, read instead of the files on disk. */
   dirtyBuffers?: { file: string; text: string }[];
+  /** "Try again": the id of the saved message to answer once more, in place of the answer it got. */
+  resend?: string;
   /** A model for this message; remembered for the chat. */
   model?: string;
+  /** A skill whose instructions go along with this message, by name. */
+  skill?: string;
 }
 
 export type ChatEventBody =
@@ -145,12 +158,12 @@ export interface StreamingAnswer {
   notices: string[];
   /** Tools in order; `running` while the tool works. */
   tools: (ToolUse & { running: boolean })[];
-  proposedTask: ProposedTask | null;
+  proposedTasks: ProposedTask[];
   done: ChatMessage | null;
 }
 
 export function emptyAnswer(): StreamingAnswer {
-  return { text: "", notices: [], tools: [], proposedTask: null, done: null };
+  return { text: "", notices: [], tools: [], proposedTasks: [], done: null };
 }
 
 /** Applies one event to the live answer (pure; for the chat store). */
@@ -172,13 +185,13 @@ export function applyChatEvent(a: StreamingAnswer, e: ChatEventBody): StreamingA
       return { ...a, tools };
     }
     case "proposedTask":
-      return { ...a, proposedTask: e.task };
+      return a.proposedTasks.some((t) => t.prompt === e.task.prompt && t.files.join() === e.task.files.join()) ? a : { ...a, proposedTasks: [...a.proposedTasks, e.task] };
     case "done":
       return {
         text: e.message.text,
         notices: e.message.notices ?? a.notices,
         tools: (e.message.tools ?? []).map((t) => ({ ...t, running: false })),
-        proposedTask: e.message.proposedTask ?? null,
+        proposedTasks: suggestedTasks(e.message),
         done: e.message,
       };
     case "userMessage":

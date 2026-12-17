@@ -11,6 +11,7 @@ import { ENGINE_NAMES } from "./CompileControls";
 import { useCompile } from "./compileStore";
 import { showsVisual } from "./editorBridge";
 import { useLayout } from "./layoutStore";
+import { baseName } from "./paths";
 import { getModel, useWorkspace } from "./store";
 import { compileSummary } from "./views/compileState";
 import { useTaskCounts } from "./views/taskList";
@@ -85,7 +86,7 @@ function CompileState() {
   const result = useCompile((s) => s.result);
   const ago = useCompiledAgo();
   if (!compiling && !result) return null;
-  const summary = result ? compileSummary(result) : "";
+  const summary = result ? compileSummary(result, result.document ? baseName(result.document) : undefined) : "";
   const title = compiling ? "Compiling. Click for the output." : `${[summary, ago].filter(Boolean).join(", ")}. Click for the output.`;
   const failed = result?.status === "failed" || result?.status === "timeout";
   return (
@@ -110,7 +111,10 @@ function CompileState() {
 /** The window-wide bar at the bottom: the project on the left, the file in front on the right. */
 export function StatusBar({ project }: { project: string }) {
   const { cursor, saving, status, active, modes } = useWorkspace();
-  const engine = useWorkspace((s) => s.project?.engine ?? "pdflatex");
+  const setting = useWorkspace((s) => s.project?.engine ?? "pdflatex");
+  // A document can ask for another engine than the project's.
+  const target = useCompile((s) => (s.target?.engineRequired ? s.target : null));
+  const engine = target?.engine ?? setting;
   const isText = useWorkspace((s) => (s.active ? s.views[s.active]?.kind === "text" : false));
   // What is on the right is about the file, so it goes while something else is in front.
   const fileShows = useAiTabs((s) => s.active === null) && isText;
@@ -157,7 +161,9 @@ export function StatusBar({ project }: { project: string }) {
         </Item>
       )}
       {fileShows && <span className="shrink-0 px-1.5">{languageText(active, showsVisual(active, modes))}</span>}
-      <Item title="The engine that compiles this project. Click to change it." onClick={() => useUi.getState().openSettings("project.compile")}>
+      <Item
+        title={target?.document ? `${baseName(target.document)} needs ${ENGINE_NAMES[engine]}. Click for the project's engine.` : "The engine that compiles this project. Click to change it."}
+        onClick={() => useUi.getState().openSettings("project.compile")}>
         {ENGINE_NAMES[engine]}
       </Item>
     </footer>

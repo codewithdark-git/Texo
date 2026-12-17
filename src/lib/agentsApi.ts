@@ -11,7 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ReviewSetup } from "./reviewApi";
 
-export type AgentKindId = "fixer" | "reviewer" | "rebuttal" | "task" | "chat" | (string & {});
+export type AgentKindId = "fixer" | "reviewer" | "rebuttal" | "task" | "polish" | "chat" | "paper" | (string & {});
 
 export type RunStatus =
   | "queued"
@@ -108,6 +108,8 @@ export interface RunProgress {
   phases: Phase[];
   plan: PlanItem[];
   activity: Activity | null;
+  /** Every running tool, oldest first, when parallel sub-runs have more than one (`activity` is the newest). */
+  activities?: Activity[];
   /** e.g. papersFound, papersNew, duplicates, keysChecked. */
   counts: Record<string, number>;
 }
@@ -205,6 +207,14 @@ export interface DirtyBuffer {
   text: string;
 }
 
+/** Where a task came from: the file in front in the editor and the chat. */
+export interface RunContext {
+  file?: string;
+  selection?: { startLine: number; endLine: number; text: string };
+  /** The latest messages, oldest first. */
+  chat?: { role: "user" | "assistant"; text: string }[];
+}
+
 export interface RunOptions {
   title?: string | null;
   model?: string | null;
@@ -223,6 +233,8 @@ export interface RunOptions {
   profileName?: string | null;
   /** Apply when the run finishes, unless something needs attention. */
   autoApply?: boolean;
+  /** What you were looking at and talking about when you started it. */
+  context?: RunContext;
   /**
    * Kind-specific settings. Reviewer: `{review?: ReviewSetup, export?: "md" | "tex" | "both" | ("md"|"tex")[]}`
    * (export writes review.md / review.tex through the changeset). Rebuttal: `{reviewRunId?: string, reviewReport?: ReviewReport}`
@@ -345,6 +357,14 @@ export interface RunSummary {
   maxSteps?: number;
   /** When the run's time limit ends (seconds since 1970); null while it waits for you. */
   deadlineAt?: number | null;
+  /** It stopped early and can go on from where it was. */
+  canContinue?: boolean;
+}
+
+/** New limits for a run that goes on; left out: as before. */
+export interface RunLimits {
+  maxSteps?: number | null;
+  timeoutSecs?: number | null;
 }
 
 export interface AgentRun {
@@ -376,6 +396,8 @@ export interface AgentRun {
   progress?: RunProgress;
   maxSteps?: number;
   deadlineAt?: number | null;
+  /** What a paper run has finished so far (src/ai/paper/paperTypes.ts). */
+  checkpoint?: unknown;
 }
 
 export interface ApplyResult {
@@ -405,13 +427,36 @@ export const AGENT_RUN_UPDATED_EVENT = "agent-run-updated";
 export const AGENT_STEP_EVENT = "agent-step";
 export const AGENT_MESSAGE_EVENT = "agent-message";
 
+/** What a task will roughly take (src-tauri/src/agents/estimate.rs). */
+export interface Estimate {
+  words: number;
+  sections: number;
+  /** Requests to the model, from … to. */
+  calls: [number, number];
+  tokens: [number, number];
+  /** Null until a task has finished in this project. */
+  minutes: [number, number] | null;
+  basedOn: number;
+  /** When it stops at the latest. */
+  maxSteps: number;
+  maxMinutes: number;
+}
+
 export const agentsApi = {
+  estimate: (project: string, kind: string, options: RunOptions) => invoke<Estimate>("agent_estimate", { project, kind, options }),
   start: (project: string, request: StartRequest) => invoke<RunSummary>("agent_start", { project, request }),
   list: (project: string) => invoke<RunSummary[]>("agent_list", { project }),
   get: (project: string, runId: string) => invoke<AgentRun>("agent_get", { project, runId }),
   cancel: (runId: string) => invoke<boolean>("agent_cancel", { runId }),
   /** Answer a run in `awaiting_input` (e.g. an approved or edited plan). */
   respond: (runId: string, input: unknown) => invoke<void>("agent_respond", { runId, input }),
+  /** A message to a working agent: it reads it before its next step. */
+  say: (runId: string, text: string) => invoke<void>("agent_say", { runId, text }),
+  /** The same request from the beginning, as a new run; `lost` counts attached files that are gone. */
+  retry: (project: string, runId: string, dirtyBuffers: DirtyBuffer[]) => invoke<{ run: RunSummary; lost: number }>("agent_retry", { project, runId, dirtyBuffers }),
+  /** Goes on with a run that stopped early: its changes, plan and attached files are kept. */
+  continue: (project: string, runId: string, dirtyBuffers: DirtyBuffer[], limits: RunLimits = {}) =>
+    invoke<RunSummary>("agent_continue", { project, runId, dirtyBuffers, limits }),
   changeset: (project: string, runId: string) => invoke<Changeset>("agent_changeset", { project, runId }),
   apply: (project: string, runId: string, decisions: Decision[]) =>
     invoke<ApplyResult>("agent_apply", { project, runId, decisions }),
@@ -663,6 +708,8 @@ export interface ProfilesView {
   builtinIds: string[];
   /** Files or profiles that couldn't be read (plain words). */
   warnings: string[];
+  /** Names of agents that came with this project and are off until you allow them. */
+  waiting?: string[];
 }
 
 export interface MemoryInfo {
@@ -671,7 +718,7 @@ export interface MemoryInfo {
   maxBytes: number;
 }
 
-export const BUILTIN_PROFILE_IDS = ["fixer", "reviewer", "rebuttal", "task", "chat"] as const;
+export const BUILTIN_PROFILE_IDS = ["fixer", "reviewer", "rebuttal", "task", "polish", "chat"] as const;
 export const MEMORY_MAX_BYTES = 8 * 1024;
 
 export const profilesApi = {
@@ -685,6 +732,8 @@ export const profilesApi = {
     invoke<ProfilesView>("agent_profiles_delete", { project: project ?? null, scope, id }),
   /** Undo the user's changes to a built-in profile (global and project). */
   reset: (id: string, project?: string | null) => invoke<ProfilesView>("agent_profiles_reset", { project: project ?? null, id }),
+  /** Turns on the agents that came with the project. */
+  allowProject: (project: string) => invoke<ProfilesView>("agent_profiles_allow", { project }),
   saveDefaults: (defaults: AgentDefaults, project?: string | null) =>
     invoke<ProfilesView>("agent_defaults_save", { project: project ?? null, defaults }),
 };

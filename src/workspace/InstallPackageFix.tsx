@@ -51,7 +51,7 @@ export function InstallPackageFix({ pkg }: { pkg: string }) {
       if (outcome.output) setLines(outcome.output.split("\n").slice(-MAX_LINES));
       if (outcome.ok) {
         toast(`Installed ${pkg}. Compiling again…`, "success");
-        void useCompile.getState().compile();
+        void useCompile.getState().compile(false, useCompile.getState().result?.document);
       } else {
         setShowOutput(true);
       }

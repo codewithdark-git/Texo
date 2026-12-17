@@ -28,6 +28,7 @@ import { toast, useUi } from "../../ui";
 import { useWorkspace } from "../../workspace/store";
 import {
   addFallback,
+  asksAboutWriting,
   checkedTools,
   defaultSteps,
   kindLabel,
@@ -35,6 +36,7 @@ import {
   MAX_INSTRUCTIONS_CHARS,
   modelChoices,
   moveUp,
+  onlyReports,
   profileChanged,
   profileProblems,
   removalOf,
@@ -42,13 +44,16 @@ import {
   roleOf,
   ROLE_LABELS,
   ROLES,
+  setOnlyReports,
   sourceLabel,
   toggleTool,
   toolLabel,
+  tryDialog,
   withRole,
   type ProfileRemoval,
   type Role,
 } from "./agentSettingsLogic";
+import { openAgentDialog } from "../agents/dialogStore";
 import { InlineConfirm } from "./InlineConfirm";
 import { updateAi, useProviders } from "./useProviders";
 
@@ -187,6 +192,14 @@ function Profiles({
           {w}
         </p>
       ))}
+      {project && !!view.waiting?.length && (
+        <div className="mb-3 space-y-2 border-l border-warning pl-3">
+          <p>
+            This project came with its own agents: {view.waiting.join(", ")}. They are off, because their instructions were written by whoever made the project. Allow them if you trust that person.
+          </p>
+          <Button onClick={() => void profilesApi.allowProject(project).then(onView, (err) => toast(errorText(err), "error"))}>Allow them</Button>
+        </div>
+      )}
       <ul className="border-y border-border py-1">
         {view.profiles.map((p) => {
           const on = !creating && editing?.id === p.id;
@@ -270,8 +283,8 @@ function ProfileEditor({
   const patch = (p: Partial<AgentProfile>) => setEdited({ ...draft, ...p });
   const on = checkedTools(tools, draft.tools);
 
-  const save = async () => {
-    if (problems.length || busy) return;
+  const save = async (): Promise<AgentProfile | null> => {
+    if (problems.length || busy) return null;
     setBusy(true);
     try {
       // The open project is named either way, so a new profile's id can't clash with one of its own.
@@ -282,11 +295,19 @@ function ProfileEditor({
       toast(`Saved “${draft.name.trim()}”.`, "success");
       setEdited(null);
       onView(v, id);
+      return v.profiles.find((p) => p.id === id) ?? null;
     } catch (err) {
       toast(errorText(err), "error");
+      return null;
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Saves what was changed, then opens the start dialog asking for one section only. */
+  const tryIt = async () => {
+    const saved = isNew || changed ? await save() : profile;
+    if (saved) openAgentDialog(tryDialog(saved));
   };
 
   const remove = async () => {
@@ -378,6 +399,30 @@ function ProfileEditor({
         <LiveNote live={live} />
       </div>
 
+      {asksAboutWriting(draft.kind, tools) && (
+        <fieldset>
+          <legend className="mb-1.5">May this agent change files, or only report?</legend>
+          {[
+            { report: false, label: "Change files", help: "You see every change before it is saved, unless you turn on automatic saving." },
+            { report: true, label: "Only report", help: "It reads and answers. It can't edit, add or delete anything." },
+          ].map((o) => (
+            <label key={o.label} className="flex items-start gap-2 py-0.5">
+              <input
+                type="radio"
+                name={`writes-${draftKey}`}
+                className="mt-px size-4 shrink-0 accent-accent"
+                checked={onlyReports(tools, draft.tools) === o.report}
+                onChange={() => patch({ tools: setOnlyReports(tools, draft.tools, o.report), ...(o.report ? { autoApply: false } : {}) })}
+              />
+              <span>
+                {o.label}
+                <span className="block text-xs text-muted">{o.help}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
       {tools.length > 0 && (
         <fieldset>
           <legend className="mb-1.5">What it may use{draft.tools.length === 0 ? " (everything)" : ""}</legend>
@@ -447,6 +492,11 @@ function ProfileEditor({
         <Button variant="primary" onClick={() => void save()} disabled={busy || (!isNew && !changed) || problems.length > 0}>
           {busy && <Loader2 size={14} className="animate-spin" />} {project ? "Save for this project" : "Save"}
         </Button>
+        {openProject && draft.kind !== "fixer" && (
+          <Button onClick={() => void tryIt()} disabled={busy || problems.length > 0} title="Starts it on one section of the open project">
+            {isNew || changed ? "Save and try it" : "Try it"}
+          </Button>
+        )}
         {!isNew && changed && (
           <Button onClick={() => setEdited(null)} disabled={busy}>
             Undo changes

@@ -35,12 +35,20 @@ pub fn budget_chars(caps: &ModelCaps) -> usize {
     }
 }
 
+/// Said before the project files of an earlier message.
+pub const OLD_COPY: &str = "[Project files as they were when this message was sent. They may have changed since: use read_file for what they say now.]\n";
+
 /// What the model sees of a stored user message (earlier images become a
 /// short note; only the newest message carries image data).
 pub fn user_text(m: &ChatMessage) -> String {
     let mut out = String::new();
     if !m.context_text.is_empty() {
-        out.push_str(&m.context_text);
+        if m.context.is_empty() {
+            out.push_str(&m.context_text);
+        } else {
+            out.push_str(OLD_COPY);
+            out.push_str(&m.context_text);
+        }
         out.push_str("\n\n");
     }
     let images: Vec<&str> =
@@ -55,7 +63,7 @@ pub fn user_text(m: &ChatMessage) -> String {
 /// What the model sees of a stored assistant message.
 fn assistant_text(m: &ChatMessage) -> Option<String> {
     let mut t = m.text.trim().to_string();
-    if let Some(task) = &m.proposed_task {
+    for task in m.suggested() {
         t.push_str(&format!("\n\n(I suggested a task: {})", clip_line(&task.prompt, 300)));
     }
     if t.trim().is_empty() {

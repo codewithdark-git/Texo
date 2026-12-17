@@ -177,7 +177,9 @@ const snaps = new Lru<Snapshot | null>(400);
 // (it saves them first, so that is what it compiles) and kept with the
 // compile once it finishes.
 let pendingTexts: Map<string, string> | null = null;
-let compiledTexts: { finishedAt: number; texts: Map<string, string> } | null = null;
+// Kept for a few compiles: the user can go back to another document's.
+const compiledTexts = new Map<number, Map<string, string>>();
+const MAX_COMPILED_TEXTS = 4;
 
 function openTexts(): Map<string, string> {
   const texts = new Map<string, string>();
@@ -206,18 +208,19 @@ function watchStores() {
       snaps.clear();
       if (s.finishedAt === null) {
         // A reset (project closed or switched): nothing is current any more.
-        compiledTexts = null;
+        compiledTexts.clear();
         pendingTexts = null;
         dropAll();
-      } else {
-        compiledTexts = { finishedAt: s.finishedAt, texts: pendingTexts ?? new Map() };
+      } else if (!compiledTexts.has(s.finishedAt)) {
+        compiledTexts.set(s.finishedAt, pendingTexts ?? new Map());
         pendingTexts = null;
+        if (compiledTexts.size > MAX_COMPILED_TEXTS) compiledTexts.delete(compiledTexts.keys().next().value as number);
       }
     }
   });
   useWorkspace.subscribe((s, prev) => {
     if (s.project?.path !== prev.project?.path) {
-      compiledTexts = null;
+      compiledTexts.clear();
       pendingTexts = null;
       dropAll();
     }
@@ -231,7 +234,7 @@ watchStores();
  * would be the right one).
  */
 export function compiledLines(req: SnapshotRequest, finishedAt: number): [number, number] | null {
-  const compiled = compiledTexts?.finishedAt === finishedAt ? compiledTexts.texts.get(req.path) : undefined;
+  const compiled = compiledTexts.get(finishedAt)?.get(req.path);
   if (compiled === undefined) {
     // Not recorded: the file was opened after the compile started, so it was
     // compiled as it is on disk. Unsaved edits mean its lines may have moved.
@@ -328,11 +331,12 @@ export function snapshot(req: SnapshotRequest): Promise<Snapshot | null> {
     const known = snaps.get(key);
     if (known !== undefined) return known;
     const project = useWorkspace.getState().project?.path;
-    if (!project) return null;
+    const document = useCompile.getState().result?.document;
+    if (!project || !document) return null;
     const [a, b] = range;
     const lines = probeLines(a, b);
     const forward = (line: number) =>
-      invoke<ForwardHit | null>("synctex_forward", { path: project, file: req.path, line }).catch(() => null);
+      invoke<ForwardHit | null>("synctex_forward", { path: project, document, file: req.path, line }).catch(() => null);
     const hits = await Promise.all(lines.map(forward));
     // Inner lines that print nothing (`\centering`) come back as whatever
     // came before the block, the same answer as its opening line: drop those.

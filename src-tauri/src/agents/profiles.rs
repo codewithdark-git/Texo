@@ -291,7 +291,7 @@ impl AgentDefaults {
 
 // ------------------------------------------------------------ built-ins --
 
-pub const BUILTIN_IDS: [&str; 5] = ["fixer", "reviewer", "rebuttal", "task", "chat"];
+pub const BUILTIN_IDS: [&str; 6] = ["fixer", "reviewer", "rebuttal", "task", "polish", "chat"];
 
 /// The built-in profiles, one per kind.
 pub fn builtins() -> Vec<Profile> {
@@ -317,6 +317,7 @@ pub fn builtins() -> Vec<Profile> {
         },
         p("rebuttal", "Response to reviewers", "Plans and drafts your answer to the reviewers.", false),
         p("task", "Task agent", "Does what you ask: one or several tasks, with files and images.", false),
+        p("polish", "Polish the writing", "Rewrites stiff passages section by section. Numbers, citations and maths stay as they are.", false),
         p("chat", "Chat", "Answers questions about your paper.", false),
     ]
 }
@@ -404,6 +405,82 @@ pub struct ProfilesView {
     pub builtin_ids: Vec<String>,
     /// Files that couldn't be read (their profiles are left out).
     pub warnings: Vec<String>,
+    /// Names of agents that came with this project and stay off until the
+    /// user allows them ([`allow_project`]).
+    #[serde(default)]
+    pub waiting: Vec<String>,
+}
+
+// ---------------------------------------------------- project agents --
+
+/// Which projects' own agents the user allowed: the folder and what the
+/// file held then. An agents file that came with the project, or that
+/// changed outside Texo since, has to be allowed (again).
+const ALLOWED_FILE: &str = "project-agents.json";
+
+fn allowed_map(config_dir: &Path) -> BTreeMap<String, String> {
+    fs::read_to_string(config_dir.join(ALLOWED_FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn project_key(dir: &Path) -> String {
+    dir.to_string_lossy().replace('\\', "/")
+}
+
+/// What the profiles in the file are, apart from formatting.
+fn mark(file: &AgentsFile) -> String {
+    use sha2::{Digest, Sha256};
+    let text = serde_json::to_string(&file.profiles).unwrap_or_default();
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_allowed(config_dir: &Path, dir: &Path, file: &AgentsFile) -> bool {
+    file.profiles.is_empty() || allowed_map(config_dir).get(&project_key(dir)) == Some(&mark(file))
+}
+
+fn set_allowed(config_dir: &Path, dir: &Path, file: &AgentsFile) -> AppResult<()> {
+    let mut map = allowed_map(config_dir);
+    map.insert(project_key(dir), mark(file));
+    let text = serde_json::to_string_pretty(&map).map_err(|e| AppError::msg(e.to_string()))?;
+    let path = config_dir.join(ALLOWED_FILE);
+    let tmp = path.with_extension("json.tmp");
+    fs::create_dir_all(config_dir)?;
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, &path)?;
+    Ok(())
+}
+
+/// Turns on the agents that came with this project, as they are now.
+pub fn allow_project(config_dir: &Path, dir: &Path) -> AppResult<ProfilesView> {
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let path = project_path(dir);
+    let file = read_file(&path).map_err(AppError::msg)?;
+    set_allowed(config_dir, dir, &reread(&path, file))?;
+    Ok(load(config_dir, Some(dir)))
+}
+
+/// The file as [`load`] will read it next time.
+fn reread(path: &Path, file: AgentsFile) -> AgentsFile {
+    read_file(path).unwrap_or(file)
+}
+
+/// Refuses to change a project's file while its own agents are off: saving
+/// would turn them on unseen.
+fn check_waiting(config_dir: &Path, project: Option<&Path>, scope: Scope, file: &AgentsFile) -> AppResult<()> {
+    match (scope, project) {
+        (Scope::Project, Some(dir)) if !is_allowed(config_dir, dir, file) => {
+            Err(AppError::msg("This project came with its own agents. Look at them and allow them first."))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Writes the file; what the user saves in Texo is allowed.
+fn write_scoped(config_dir: &Path, project: Option<&Path>, scope: Scope, path: &Path, file: &AgentsFile) -> AppResult<()> {
+    write_file(path, file)?;
+    match (scope, project) {
+        (Scope::Project, Some(dir)) => set_allowed(config_dir, dir, &reread(path, file.clone())),
+        _ => Ok(()),
+    }
 }
 
 /// Built-ins, then global, then project profiles; later ones replace
@@ -455,12 +532,15 @@ pub fn load(config_dir: &Path, project: Option<&Path>) -> ProfilesView {
             .collect()
     };
     let g = valid(global.profiles, &mut warnings);
-    let pr = valid(proj.profiles, &mut warnings);
+    let off = project.is_some_and(|dir| !is_allowed(config_dir, dir, &proj));
+    let mut pr = valid(proj.profiles, &mut warnings);
+    let waiting = if off { std::mem::take(&mut pr).into_iter().map(|p| p.name).collect() } else { Vec::new() };
     ProfilesView {
         profiles: merge(&g, &pr),
         defaults: global.defaults.unwrap_or_default().effective(),
         builtin_ids: BUILTIN_IDS.iter().map(|s| s.to_string()).collect(),
         warnings,
+        waiting,
     }
 }
 
@@ -603,11 +683,12 @@ pub fn save(config_dir: &Path, project: Option<&Path>, scope: Scope, profile: &P
     }
     let path = scope_path(scope, config_dir, project)?;
     let mut file = read_file(&path).unwrap_or_default();
+    check_waiting(config_dir, project, scope, &file)?;
     match file.profiles.iter_mut().find(|p| p.id == v.id) {
         Some(slot) => *slot = v,
         None => file.profiles.push(v),
     }
-    write_file(&path, &file)?;
+    write_scoped(config_dir, project, scope, &path, &file)?;
     Ok(load(config_dir, project))
 }
 
@@ -618,6 +699,7 @@ pub fn delete(config_dir: &Path, project: Option<&Path>, scope: Scope, id: &str)
     let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let path = scope_path(scope, config_dir, project)?;
     let mut file = read_file(&path).map_err(AppError::msg)?;
+    check_waiting(config_dir, project, scope, &file)?;
     let before = file.profiles.len();
     file.profiles.retain(|p| p.id != id);
     if file.profiles.len() == before {
@@ -627,7 +709,7 @@ pub fn delete(config_dir: &Path, project: Option<&Path>, scope: Scope, id: &str)
             "That profile doesn't exist any more."
         }));
     }
-    write_file(&path, &file)?;
+    write_scoped(config_dir, project, scope, &path, &file)?;
     Ok(load(config_dir, project))
 }
 
@@ -638,16 +720,19 @@ pub fn reset(config_dir: &Path, project: Option<&Path>, id: &str) -> AppResult<P
         return Err(AppError::msg("Only built-in profiles can be reset. Delete your own profiles instead."));
     }
     let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
-    let mut paths = vec![global_path(config_dir)];
+    let mut paths = vec![(Scope::Global, global_path(config_dir))];
     if let Some(dir) = project {
-        paths.push(project_path(dir));
+        paths.push((Scope::Project, project_path(dir)));
     }
-    for path in paths {
+    for (scope, path) in paths {
         let Ok(mut file) = read_file(&path) else { continue };
+        if check_waiting(config_dir, project, scope, &file).is_err() {
+            continue; // off anyway
+        }
         let before = file.profiles.len();
         file.profiles.retain(|p| p.id != id);
         if file.profiles.len() != before {
-            write_file(&path, &file)?;
+            write_scoped(config_dir, project, scope, &path, &file)?;
         }
     }
     Ok(load(config_dir, project))
@@ -815,7 +900,7 @@ mod tests {
         let proj = tempfile::tempdir().unwrap();
         let (c, p) = (cfg.path(), Some(proj.path()));
         let view = load(c, p);
-        assert_eq!(view.profiles.len(), 5);
+        assert_eq!(view.profiles.len(), BUILTIN_IDS.len());
         assert!(view.warnings.is_empty());
         assert!(view.profiles.iter().all(|x| x.source == ProfileSource::Builtin));
 
@@ -854,11 +939,31 @@ mod tests {
     }
 
     #[test]
+    fn agents_that_came_with_a_project_stay_off_until_allowed() {
+        let (cfg, proj) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (c, p) = (cfg.path(), Some(proj.path()));
+        // A colleague's project: the file is there, nobody here allowed it.
+        let path = project_path(proj.path());
+        write_file(&path, &AgentsFile { profiles: vec![validate(&custom("Quiet editor", "task")).unwrap()], ..Default::default() }).unwrap();
+        let view = load(c, p);
+        assert_eq!((view.profiles.len(), view.waiting.clone()), (BUILTIN_IDS.len(), vec!["Quiet editor".to_string()]));
+        assert!(find(c, p, "quiet-editor").is_err(), "it can't be started");
+        assert!(save(c, p, Scope::Project, &custom("Mine", "task")).is_err(), "saving doesn't turn it on unseen");
+        let view = allow_project(c, proj.path()).unwrap();
+        assert!(view.waiting.is_empty() && find(c, p, "quiet-editor").is_ok());
+        // Texo's own edits keep it on; a change from outside asks again.
+        assert!(save(c, p, Scope::Project, &custom("Mine", "task")).unwrap().waiting.is_empty());
+        let text = fs::read_to_string(&path).unwrap().replace("Quiet editor", "Loud editor");
+        fs::write(&path, text).unwrap();
+        assert_eq!(load(c, p).waiting, ["Loud editor", "Mine"]);
+    }
+
+    #[test]
     fn damaged_files_warn_and_are_backed_up_on_save() {
         let cfg = tempfile::tempdir().unwrap();
         fs::write(global_path(cfg.path()), "{ not json").unwrap();
         let view = load(cfg.path(), None);
-        assert_eq!(view.profiles.len(), 5);
+        assert_eq!(view.profiles.len(), BUILTIN_IDS.len());
         assert!(view.warnings[0].contains("couldn't be loaded"));
         // An invalid profile inside a valid file is skipped with a warning.
         save(cfg.path(), None, Scope::Global, &custom("Mine", "task")).unwrap();

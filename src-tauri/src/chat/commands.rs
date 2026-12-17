@@ -10,7 +10,7 @@ use std::sync::{LazyLock, Mutex};
 use tauri::{AppHandle, Emitter, Manager as _, State};
 
 use super::engine::{self, ChatEvent, ChatSendRequest, EventBody, TurnConfig, VisionHelper};
-use super::store::{self, Chat, ChatMessage, ChatSummary};
+use super::store::{self, Chat, ChatMessage, ChatRole, ChatSummary};
 use super::CHAT_EVENT;
 use crate::agents::tools::net::NetCtx;
 use crate::agents::tools::web_settings;
@@ -179,9 +179,18 @@ pub async fn ai_chat_send(
         chat_model(provider, explicit.as_deref(), settings.models.get(&provider).map(String::as_str));
     let (client, ep) = ai.llm_endpoint(model, &cancel).await?;
 
-    let prepared = {
-        let (dir, req) = (dir.clone(), request.clone());
-        blocking(move || engine::prepare(&dir, &req)).await?
+    let resend = request.resend.clone().filter(|id| !id.is_empty());
+    let prepared = match &resend {
+        Some(id) => {
+            let message = chat.messages.iter().rev().find(|m| m.role == ChatRole::User).filter(|m| &m.id == id).cloned();
+            let message = message.ok_or_else(|| AiError::invalid("That message isn't the last one in this chat any more."))?;
+            let (dir, req) = (dir.clone(), request.clone());
+            blocking(move || Ok(engine::prepare_again(&dir, &req, &message))).await?
+        }
+        None => {
+            let (dir, req) = (dir.clone(), request.clone());
+            blocking(move || engine::prepare(&dir, &req)).await?
+        }
     };
 
     // Save the user's message first, so it survives whatever happens next.
@@ -193,6 +202,9 @@ pub async fn ai_chat_send(
                 c.auto_title_from(&user.text);
                 if remember_model.is_some() {
                     c.model = remember_model;
+                }
+                if let Some(at) = resend.and_then(|id| c.messages.iter().position(|m| m.id == id)) {
+                    c.messages.truncate(at);
                 }
                 c.messages.push(user);
             })

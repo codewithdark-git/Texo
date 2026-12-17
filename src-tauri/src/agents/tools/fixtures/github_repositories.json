@@ -1,0 +1,35 @@
+{
+ "total_count": 2204,
+ "items": [
+  {
+   "full_name": "overleaf/overleaf",
+   "html_url": "https://github.com/overleaf/overleaf",
+   "description": "A web-based collaborative LaTeX editor",
+   "stargazers_count": 18413,
+   "language": "JavaScript",
+   "license": {
+    "key": "agpl-3.0",
+    "name": "GNU Affero General Public License v3.0",
+    "spdx_id": "AGPL-3.0",
+    "url": "https://api.github.com/licenses/agpl-3.0",
+    "node_id": "MDc6TGljZW5zZTE="
+   },
+   "pushed_at": "2026-09-17T13:21:12Z"
+  },
+  {
+   "full_name": "alexandervdm/gummi",
+   "html_url": "https://github.com/alexandervdm/gummi",
+   "description": "Simple LaTeX editor",
+   "stargazers_count": 802,
+   "language": "C",
+   "license": {
+    "key": "mit",
+    "name": "MIT License",
+    "spdx_id": "MIT",
+    "url": "https://api.github.com/licenses/mit",
+    "node_id": "MDc6TGljZW5zZTEz"
+   },
+   "pushed_at": "2024-11-21T18:57:47Z"
+  }
+ ]
+}

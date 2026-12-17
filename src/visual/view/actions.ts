@@ -6,6 +6,7 @@ import { TextSelection, type Command } from "prosemirror-state";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { schema } from "../core";
 import { getEditorPrefs } from "../../lib/editorPrefs";
+import { ownDocument } from "../../workspace/documents";
 import { useWorkspace } from "../../workspace/store";
 import { baseName, joinPath, parentDir } from "../../workspace/paths";
 import {
@@ -256,7 +257,7 @@ async function importImage(env: VisualEnv) {
   });
   if (!picked || Array.isArray(picked)) return;
   const ws = useWorkspace.getState();
-  const main = ws.project?.mainDocument ?? env.path;
+  const main = ownDocument(env.path) ?? env.path;
   const dest = joinPath(parentDir(main), "figures");
   await ws.importFiles(dest, [picked]);
   const name = picked.split(/[\\/]/).pop() ?? "";

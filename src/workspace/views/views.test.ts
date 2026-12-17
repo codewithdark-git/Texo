@@ -8,7 +8,10 @@ import type { LibraryPaper } from "../../lib/libraryApi";
 // These load Monaco or pdf.js, which need a browser. The stores are stood in
 // for by plain ones, so each test sets what the views see.
 const stores = vi.hoisted(() => ({ compile: {} as Record<string, unknown>, workspace: {} as Record<string, unknown> }));
-vi.mock("../compileStore", () => ({ useCompile: Object.assign((pick: (s: unknown) => unknown) => pick(stores.compile), { getState: () => stores.compile }) }));
+vi.mock("../compileStore", () => ({
+  useCompile: Object.assign((pick: (s: unknown) => unknown) => pick(stores.compile), { getState: () => stores.compile }),
+  shownDocument: (s: { result: { document: string | null } | null; earlier: { document: string } | null }) => (s.result ? s.result.document : (s.earlier?.document ?? null)),
+}));
 vi.mock("../store", () => ({
   useWorkspace: Object.assign((pick: (s: unknown) => unknown) => pick(stores.workspace), { getState: () => stores.workspace }),
   getModel: () => undefined,
@@ -35,24 +38,24 @@ vi.mock("../../ai/aiAccess", () => ({ useAccess: () => [{ state: "ready" }, () =
 import { useAiTabs } from "../../ai/tabs/aiTabsStore";
 import { ChatSideBar } from "./ChatSideBar";
 import { CompileAnnouncer } from "./compileNotices";
-import { compileBlock, compileNews, compileOutcome, compileSummary, problemsByFile } from "./compileState";
+import { compileBlock, compileNews, compileOutcome, compileSummary, pdfName, problemsByFile } from "./compileState";
 import { DEFAULT_EXPLORER, parseExplorer } from "./explorerPrefs";
 import { OutputPanel } from "./OutputPanel";
 import { paperSections } from "./PapersView";
-import { pdfAge, PdfGroup, pdfName } from "./PdfGroup";
+import { pdfAge, PdfGroup } from "./PdfGroup";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { shortElapsed, taskCounts, taskLine, taskSections } from "./taskList";
 import { findTasks, TaskRow, taskMenu } from "./TasksView";
 
 const issue = (over: Partial<Issue> = {}): Issue => ({ severity: "error", message: "Undefined control sequence", file: "main.tex", line: 6, ...over }) as Issue;
 const result = (over: Partial<CompileResult> = {}): CompileResult =>
-  ({ status: "success", pdfPath: "C:/p/main.pdf", issues: [], hints: [], rcIgnored: false, durationMs: 2100, log: "FULL LOG", output: "console", ...over }) as CompileResult;
+  ({ status: "success", document: "paper/main.tex", pdfPath: "C:/p/main.pdf", issues: [], hints: [], rcIgnored: false, durationMs: 2100, log: "FULL LOG", output: "console", ...over }) as CompileResult;
 const run = (over: Partial<RunSummary> = {}): RunSummary =>
   ({ id: "r1", kind: "task", title: "Tidy the intro", status: "running", createdAt: 0, startedAt: 0, finishedAt: null, stepCount: 3, lastStep: "Reading main.tex", pendingFiles: 0, conflictFiles: 0, needsAttention: false, hasReport: false, error: null, awaiting: null, ...over }) as unknown as RunSummary;
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
 
 beforeEach(() => {
-  stores.compile = { compiling: false, result: null, finishedAt: null, output: [], toolchains: { pdflatex: true }, error: null, trust: () => {}, refreshToolchains: () => {} };
+  stores.compile = { compiling: false, building: null, target: null, kept: {}, earlier: null, result: null, finishedAt: null, output: [], toolchains: { pdflatex: true }, error: null, trust: () => {}, refreshToolchains: () => {} };
   stores.workspace = { project: { mainDocument: "paper/main.tex", engine: "pdflatex" } };
   useAiTabs.setState({ tabs: [], active: null });
 });
@@ -76,6 +79,8 @@ describe("what a compile means", () => {
 
   it("sums a compile up", () => {
     expect(compileSummary(result())).toBe("Compiled in 2.1 s");
+    expect(compileSummary(result(), "main.tex")).toBe("Compiled main.tex in 2.1 s");
+    expect(compileSummary(result({ status: "failed", pdfPath: null }), "main.tex")).toBe("main.tex failed with no PDF after 2.1 s");
     expect(compileSummary(result({ status: "failed", issues: [issue()], durationMs: 900 }))).toBe("Failed with 1 error after 900 ms");
   });
 
@@ -125,6 +130,24 @@ describe("ProblemsPanel", () => {
     expect(show()).toContain("Check again");
   });
 
+  it("says which engine a document is missing", () => {
+    stores.compile.result = result({ status: "noEngine", pdfPath: null, hints: ["talk.tex needs LuaLaTeX, which isn't installed on this computer."] });
+    const out = show();
+    expect(out).toContain("talk.tex needs LuaLaTeX");
+    expect(out).toContain("Compile again");
+    expect(out).not.toContain("No LaTeX installation found");
+  });
+
+  it("says when the problems are another document's", () => {
+    stores.compile.result = result({ document: "poster.tex" });
+    stores.compile.target = { document: "paper/main.tex", built: null };
+    expect(show()).toContain("This is from poster.tex. The open file builds main.tex.");
+    stores.compile.target = { document: "paper/main.tex", pinned: "paper/main.tex", built: null };
+    expect(show()).toContain("This is from poster.tex. Compile builds main.tex.");
+    stores.compile.target = { document: "poster.tex", built: null };
+    expect(show()).not.toContain("This is from");
+  });
+
   it("says what to do before the first compile", () => {
     expect(show()).toContain("Press Compile (Ctrl+Enter)");
   });
@@ -143,9 +166,37 @@ describe("OutputPanel", () => {
 });
 
 describe("PdfGroup", () => {
-  it("names the PDF after the main document", () => {
-    expect(pdfName("paper/main.tex")).toBe("main.pdf");
-    expect(pdfName(null)).toBe("PDF");
+  const show = () => html(createElement(PdfGroup, { project: "p" }));
+
+  it("names the PDF after the document that was built", () => {
+    expect(pdfName("main.tex")).toBe("main.pdf");
+    expect(pdfName("notes.v2/main.tex")).toBe("notes.v2/main.pdf");
+    stores.compile.result = result({ document: "poster.tex" });
+    stores.compile.finishedAt = Date.now();
+    const out = show();
+    expect(out).toContain('title="poster.pdf"');
+    expect(out).toContain("poster.tex, ");
+    // Two files called main.tex are told apart by their folder.
+    stores.workspace.files = [{ path: "a/main.tex", isDir: false }, { path: "b/main.tex", isDir: false }];
+    stores.compile.result = result({ document: "b/main.tex" });
+    expect(show()).toContain('title="b/main.pdf"');
+  });
+
+  it("offers the open document's PDF, or a compile when it has none", () => {
+    stores.compile.result = result({ document: "poster.tex" });
+    stores.compile.target = { document: "paper/main.tex", built: null };
+    expect(show()).toContain("Compile main.tex</button>");
+    stores.compile.kept = { "paper/main.tex": { result: result() } };
+    expect(show()).toContain("Show main.pdf</button>");
+    stores.compile.kept = {};
+    stores.compile.target = { document: "paper/main.tex", built: { path: "x.pdf", at: 1 } };
+    expect(show()).toContain("Show main.pdf</button>");
+    // Also before anything was compiled.
+    stores.compile.result = null;
+    expect(show()).toContain("main.tex has a PDF from before.");
+    // While the right one is on its way there is nothing to offer.
+    stores.compile.compiling = true;
+    expect(show()).not.toContain("from before");
   });
 
   it("never calls a failed compile's PDF fresh", () => {
@@ -153,6 +204,7 @@ describe("PdfGroup", () => {
     expect(pdfAge("paper/main.tex", { compiling: false, status: "success", finishedAt: at })).toBe("main.tex, 2 min ago");
     expect(pdfAge("main.tex", { compiling: false, status: "failed", finishedAt: at })).toBe("The last compile failed");
     expect(pdfAge("main.tex", { compiling: true, status: "success", finishedAt: at })).toBe("Compiling…");
+    expect(pdfAge("main.tex", { compiling: true, building: "poster.tex", finishedAt: at })).toBe("Compiling poster.tex…");
   });
 
   it("keeps the viewer mounted under a notice", () => {

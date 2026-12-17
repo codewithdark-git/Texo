@@ -235,13 +235,16 @@ impl SyncTex {
         let reach = |r: &Record| if r.x <= x + 0.5 { x - r.x } else { (r.x - x) * 1.5 };
         let best = match container {
             Some(b) => {
+                // A chapter's last paragraph often ends in the file that pulls
+                // it in, so the box names that file; the words in it don't.
+                let inside = |r: &Record| r.x >= b.x - 0.5 && r.x <= b.x + b.w + 0.5;
                 let on_line: Vec<&Record> = records
                     .iter()
-                    .filter(|r| r.kind == Kind::Point && r.input == b.input && (r.y - b.y).abs() < 0.5)
+                    .filter(|r| r.kind == Kind::Point && (r.input == b.input || inside(r)) && (r.y - b.y).abs() < 0.5)
                     .collect();
                 // Some records near the paragraph's start also carry the
                 // paragraph-end line; skip them when the words say otherwise.
-                let text: Vec<&Record> = on_line.iter().copied().filter(|r| r.line != b.line).collect();
+                let text: Vec<&Record> = on_line.iter().copied().filter(|r| (r.input, r.line) != (b.input, b.line)).collect();
                 let pool = if text.is_empty() { on_line } else { text };
                 pool.into_iter().min_by(|p, q| reach(p).total_cmp(&reach(q))).unwrap_or(b)
             }
@@ -343,5 +346,16 @@ mod tests {
         let st = SyncTex::parse(text, |p| p.strip_prefix("./").map(str::to_string));
         // A click on the first word ("Replace", x ≈ 76 bp).
         assert_eq!(st.inverse(1, 76.0, 716.0).unwrap().line, 73);
+    }
+
+    #[test]
+    fn inverse_finds_a_chapter_whose_last_paragraph_ends_in_its_parent() {
+        // The words are on line 3 of the chapter; the paragraph ends on line 8
+        // of main.tex, so that is what its box says.
+        let text = "SyncTeX Version:1\nInput:1:./main.tex\nInput:2:./ch/one.tex\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\n\
+                    (1,8:4736286,47209025:30785865,494239,139502\n\
+                    x1,8:4736286,47209025\ng2,3:7402212,47209025\nk1,8:35522151,47209025\n)\n}1\n";
+        let st = SyncTex::parse(text, |p| p.strip_prefix("./").map(str::to_string));
+        assert_eq!(st.inverse(1, 130.0, 716.0).unwrap(), InverseResult { file: "ch/one.tex".into(), line: 3 });
     }
 }

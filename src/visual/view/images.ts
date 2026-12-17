@@ -1,12 +1,12 @@
 // Finds and loads the images figures point at, the way LaTeX would look for
-// them: next to the main document, next to this file, then \graphicspath,
+// them: next to the document, next to this file, then \graphicspath,
 // trying the usual extensions. PDFs show their first page.
 
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { api } from "../../lib/api";
+import { lookupFolders } from "../../workspace/documents";
 import { useWorkspace } from "../../workspace/store";
-import { parentDir } from "../../workspace/paths";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -29,8 +29,7 @@ function join(dir: string, rel: string): string {
 export function resolveImage(path: string, fromFile: string, graphicsPaths: string[]): string | null {
   const ws = useWorkspace.getState();
   const files = new Set(ws.files.filter((f) => !f.isDir).map((f) => f.path));
-  const main = ws.project?.mainDocument;
-  const dirs = [main ? parentDir(main) : "", parentDir(fromFile)];
+  const dirs = lookupFolders(fromFile);
   const base = [...dirs];
   for (const g of graphicsPaths) for (const d of base) dirs.push(join(d, g));
   const clean = path.trim().replace(/^\.\//, "");
